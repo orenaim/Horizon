@@ -7,6 +7,11 @@ pr: —
 
 ## Notes for the next run
 
+- 2026-12-05 Designer run 2: fly-test worked (preview_start "horizon", pane shown, 60 fps). Top
+  `ready` item is now the **Reset on approach fix** (slug suggestion: `approach-trim-fix`), then
+  Touchdown report card. Tip for testing in the pane: `computer` key presses are taps; to hold a
+  control, dispatch `keydown`/`keyup` on `window` via javascript_tool (the sim reads a key set).
+
 Autopilot was set up on 2026-12-05. Nothing in flight yet.
 
 - 2026-12-05 Designer: roadmap groomed; top `ready` item is **Touchdown report card**

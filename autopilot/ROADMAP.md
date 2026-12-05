@@ -12,9 +12,30 @@ Groomed 2026-12-05 (Designer). Correction to the seed: there is **no landing gra
 silence. So the first slice is to make every touchdown say how you did. The roadmap now
 alternates feedback / senses / beauty / goals so no two similar items ship back to back.
 
+Groomed 2026-12-05 (Designer, run 2, after a real fly-test at 60 fps: TBM, Grand Canyon, air
+start, a canyon run and a hands-off "Reset on approach"). Changes: the approach-reset bug goes to
+the top because it breaks a shipped feature and the Landing Challenge is built on it; new `ready`
+item **Scenic air start**; new ideas **Canyon colour & close-range detail** and **Sense of speed**.
+
 ## Up next
 
-1. **Touchdown report card** — `ready` · S
+1. **Fix: "Reset on approach" doesn't hold the glidepath** — `ready` · S · bug
+   Why: a shipped feature that should hand you an easy, stable final instead dives you into the
+   ground short of the runway. The Landing Challenge (below) is built on it, so fix it first.
+   Seen 2026-12-05, TBM at KGCN runway 03, hands off the controls: started at 95 KIAS / 7,338 ft,
+   throttle set to 16 %. Speed crept up every second (95 → 117 kt) and it sank ~1,100 ft/min instead
+   of the ~500 ft/min a 3° path needs, so it touched down ~45 s into a 90 s final, short of the
+   runway ("Came down away from a runway"). (I chopped the throttle at the very end, too late to matter.)
+   Build: in `resetOnApproach()` (src/main.js ~3426) the computed pitch/throttle don't balance the
+   aircraft in the sim's actual flight model. Check each aircraft hands-off: either correct the trim
+   math (alpha from the same lift/drag terms `step()` uses, incl. flap lift) or run the sim a few
+   hidden physics steps and iterate pitch/throttle until gamma and speed are steady before handing
+   over. Also re-trim if the path was steepened for terrain.
+   Done when: for all five aircraft at KGCN 03, PHNL 08L and one more area, a hands-off approach
+   holds speed within ±5 kt and stays within ±1° of the path until 100 ft above the runway, and
+   touches down on the runway; no physics-feel changes outside this reset (this is set-up, not feel).
+
+2. **Touchdown report card** — `ready` · S
    Why fun: every flight ends in a landing, and right now a great one is met with silence.
    This is the cheapest "I want to try that again" in the game.
    Build: extend the `impact` passed to `onTouchdown` (or read `world.state` at that moment) with
@@ -30,7 +51,7 @@ alternates feedback / senses / beauty / goals so no two similar items ship back 
    live in one constant per aircraft class (light / turboprop / jet / A380 can be gentler);
    no card on the takeoff roll; README "Current scope" mentions graded landings accurately.
 
-2. **Engine & world sound** — `ready` · M
+3. **Engine & world sound** — `ready` · M
    Why fun: flight with no sound feels dead; sound is half of "cinematic".
    Build: procedural Web Audio (no new deps, no downloads): one engine voice per class
    (piston: low pulsing harmonic stack tied to RPM; turboprop: whine + prop thrum; jet: filtered
@@ -42,7 +63,7 @@ alternates feedback / senses / beauty / goals so no two similar items ship back 
    before the first gesture; no clicks/pops at loop points; framerate unchanged.
    Slice if needed: (a) engine + wind + mute toggle, (b) chirp, stall horn, gear/flap, cockpit muffle.
 
-3. **Photo mode** — `ready` · S
+4. **Photo mode** — `ready` · S
    Why fun: the scenery is the star; let players capture and share it.
    Build: `O` (and a pause-menu button) freezes the sim and hides all UI; drag orbits around the
    aircraft, wheel dollies, `[`/`]` or a slider sets FOV (20–90°), a small light toolbar
@@ -52,7 +73,21 @@ alternates feedback / senses / beauty / goals so no two similar items ship back 
    Done when: you can frame a shot of the aircraft over the Grand Canyon from below and save a
    clean PNG with no HUD; resuming continues the flight with no jolt; README Controls updated.
 
-4. **Landing Challenge + personal bests** — `ready` · S (depends on 1)
+5. **Scenic air start** — `ready` · S
+   Why fun: "Air start" today drops you at ~8,500 ft over the departure airport, pointing at
+   flat plateau; the canyon is a minute away. The first ten seconds should be the money shot.
+   Each area's blurb already describes a hero line ("cross the rim… follow the gorge west").
+   Build: one hand-picked air-start pose per area (position, altitude AGL, heading, speed) on its
+   hero line: e.g. Grand Canyon just over the South Rim at Grandview Point heading north-west, low
+   over the gorge; Hawaiʻi off Diamond Head heading along Waikīkī; Tahoe over Emerald Bay; Teton
+   abeam the Grand Teton's east face; Rainier at the summit's shoulder; Moab over Dead Horse Point.
+   Store them next to the area's `blurb`. "Air start" uses that pose (keep the airport-based air
+   start reachable when a non-default departure airport is picked). Trimmed level at cruise.
+   Done when: picking any area + Air start puts the landmark in frame within the first 3 s, the
+   aircraft is level and stable hands-off, terrain clearance ≥ 1,000 ft, and the setup preview /
+   copy describe it accurately.
+
+6. **Landing Challenge + personal bests** — `ready` · S (depends on 1 and 2)
    Why fun: turns the report card into a goal you replay to beat.
    Build: a "Challenge" toggle next to Runway / Air start in setup. It reuses `resetOnApproach()`
    (3° glidepath, configured) but starts at 3 nm with a light crosswind offset of ±1–2° heading
@@ -63,7 +98,7 @@ alternates feedback / senses / beauty / goals so no two similar items ship back 
    Done when: a player can fly 3 attempts in a row in under 3 minutes with one key between them,
    and bests survive a reload.
 
-5. **Golden hour & dusk light** — `ready` · M (slice 1 of "time of day")
+7. **Golden hour & dusk light** — `ready` · M (slice 1 of "time of day")
    Why fun: sunset over Oʻahu or the Grand Canyon is the screenshot people share; pairs with photo mode.
    Build: setup gains a "Light" row: Morning · Midday · Golden hour · Dusk (default = the area's
    current hand-tuned time, which already exists per region as `time:`). Each preset sets sun
@@ -73,47 +108,58 @@ alternates feedback / senses / beauty / goals so no two similar items ship back 
    in the PR), no shader errors, no framerate drop, the setup's preview reflects the choice.
    Next slice (idea): runway edge/approach lights and town lights for Dusk.
 
-6. **Bush-pilot deliveries** — `idea` · M
+8. **Bush-pilot deliveries** — `idea` · M
    Original goal loop across the 17 real airfields: setup offers a "Job board" of 3 deliveries
    ("Medical supplies, Tusayan → Marble Canyon, 41 nm") with a payout that rewards a smooth
    landing and penalises time over a par. Completing jobs fills a local logbook and unlocks the
-   next job tier (bigger airframe, shorter strip, mountain field). Needs 1 + 4 first.
+   next job tier (bigger airframe, shorter strip, mountain field). Needs the report card and Landing Challenge first.
 
-7. **Daily flight** — `idea` · S (after 4)
+9. **Daily flight** — `idea` · S (after Landing Challenge)
    One seeded challenge per day (area, aircraft, runway, wind offset from the date), same for
    every player without any server. Result card gets a "Copy result" button producing a short
    text line, e.g. "Horizon 06 Dec · PHNL 08L · ★★★ 94". Nothing is uploaded.
 
-8. **A world that's alive** — `idea` · M
+10. **A world that's alive** — `idea` · M
    Discovery and scale: a few ambient actors per area on simple splines — airliners on approach
    to PHNL, hot-air balloons drifting at dawn over Moab, a seaplane on Lake Tahoe, ravens or
    hawks circling canyon rims, whale spouts off the north shore. Low-poly, self-built, culled by
    distance. Makes the empty sky feel like a place.
 
-9. **Sightseeing tours with postcards** — `idea` · M
+11. **Sightseeing tours with postcards** — `idea` · M
    Discovery checkpoints at real landmarks per area (e.g. Diamond Head, Nā Pali, Horseshoe Bend);
    fly near one to "collect" a postcard (rendered with photo mode's capture); collection saved
    locally and shown on the setup preview.
 
-10. **Ring races with ghost** — `idea` · L
+12. **Ring races with ghost** — `idea` · L
     Time-trial gates through canyons/valleys; replays your best run as a ghost plane. Split into
     gates+timer first, ghost second.
 
-11. **Emergency scenarios** — `idea` · M
+13. **Emergency scenarios** — `idea` · M
     Engine failure at altitude, glide to the nearest field; scored with the report card.
 
-12. **Smoke trail toggle** — `idea` · S
+14. **Smoke trail toggle** — `idea` · S
     Coloured smoke for aerobatics; cheap and joyful. Good filler between M items.
 
-13. **Flight log / pilot profile** — `idea` · S
+15. **Flight log / pilot profile** — `idea` · S
     Hours flown, landings (with stars), airfields visited, per aircraft; saved locally.
 
-14. **Weather: wind, gusts, low cloud** — `idea` · L · owner approval (physics feel)
+16. **Canyon colour & close-range detail** — `idea` · M
+    Seen 2026-12-05: the Grand Canyon reads beige-green rather than banded red rock, and the
+    ground goes smeary below ~1,000 ft AGL. A per-area colour grade on the terrain material
+    (lift reds/ochres in canyon country) plus a tiling detail/noise texture that fades in near the
+    camera. Scenery-only, no new downloads beyond a small detail texture. Pairs with Golden hour.
+
+17. **Sense of speed** — `idea` · S
+    Low and fast through a canyon should feel fast. Subtle FOV widening with speed, faint wingtip
+    vapour in high-g pulls, a touch of camera buffet near the ground at high speed, and a canyon-
+    wall "whoosh" once sound exists. All cosmetic, capped, and off in cockpit view if it's nauseating.
+
+18. **Weather: wind, gusts, low cloud** — `idea` · L · owner approval (physics feel)
 
 ## Bugs
 
-- (none filed yet) — 2026-12-05 Designer could not fly-test: the browser pane was hidden, so the
-  game ran at ~1.5 fps. Nothing filed from play this run.
+- 2026-12-05 "Reset on approach" doesn't hold the glidepath (TBM, KGCN 03): promoted to Up next #1.
+- Watch: Free-flight air start is fine but uninspiring (flat plateau ahead): see Scenic air start.
 
 ## Done
 
