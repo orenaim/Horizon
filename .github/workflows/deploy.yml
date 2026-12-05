@@ -3,6 +3,10 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
+    # The autopilot agents commit their state files straight to main; those
+    # change nothing on the site, so they should not redeploy it.
+    paths-ignore:
+      - 'autopilot/**'
   workflow_dispatch:
 
 # Pages deployments need these; the default token is read-only.

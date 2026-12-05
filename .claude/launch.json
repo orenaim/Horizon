@@ -7,6 +7,12 @@
       "runtimeArgs": ["run", "dev"],
       "port": 5173,
       "autoPort": true
+    },
+    {
+      "name": "horizon-build",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "/Users/orenaim/Projects/Horizon-build", "run", "dev", "--", "--port", "5174", "--strictPort"],
+      "port": 5174
     }
   ]
 }
