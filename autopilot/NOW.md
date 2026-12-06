@@ -1,9 +1,10 @@
 # Now
 
-status: building
+status: ready-for-qa
 item: Fix "Reset on approach" doesn't hold the glidepath (ROADMAP #1)
 branch: autopilot/approach-trim-fix
-pr: —
+pr: https://github.com/orenaim/Horizon/pull/2
+preview: https://orenaim.github.io/Horizon/preview/
 
 Plan: make resetOnApproach() hand over a truly trimmed aircraft by solving pitch/throttle against
 the real flight model (hidden physics steps, iterate until speed and flight-path angle are steady),
@@ -11,6 +12,16 @@ re-trim after any terrain steepening. Verify hands-off for all five aircraft at 
 and one more area.
 
 ## Notes for the next run
+
+- 2026-12-06 Builder: fix built and PR opened, preview published. Cause: a released stick commands
+  a level attitude, so the trimmed approach pitch was thrown away the moment the reset handed
+  over. Fix: `state.pitchTrim` (neutral-stick attitude) set by Reset on approach, cleared at first
+  touchdown; full-deflection limits unchanged; trim re-solved for terrain-steepened paths.
+  **Not flown in the browser**: preview_start "horizon-build" was declined (unattended run).
+  Verified with a headless copy of the longitudinal model (all five types, 3° and 5° paths: 0 kt
+  drift, on the aim point; the old code reproduces the QA numbers exactly). QA: please fly it,
+  and decide whether "neutral stick holds the approach attitude until touchdown" needs owner
+  approval (I flagged it in the PR).
 
 - 2026-12-05 QA run: nothing to review, so bug-hunted the live site. Owner parked the Touchdown
   report card (and with it the Landing Challenge); answered sound = synthesised, landing tone =
