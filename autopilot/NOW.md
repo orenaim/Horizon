@@ -1,9 +1,14 @@
 # Now
 
-status: idle
-item: —
-branch: —
+status: building
+item: Fix "Reset on approach" doesn't hold the glidepath (ROADMAP #1)
+branch: autopilot/approach-trim-fix
 pr: —
+
+Plan: make resetOnApproach() hand over a truly trimmed aircraft by solving pitch/throttle against
+the real flight model (hidden physics steps, iterate until speed and flight-path angle are steady),
+re-trim after any terrain steepening. Verify hands-off for all five aircraft at KGCN 03, PHNL 08L
+and one more area.
 
 ## Notes for the next run
 
