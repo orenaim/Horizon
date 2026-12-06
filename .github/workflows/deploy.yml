@@ -61,7 +61,13 @@ jobs:
             npm ci
             BASE_PATH="${BASE_PATH}preview/" npx vite build --outDir "$GITHUB_WORKSPACE/dist/preview" --emptyOutDir
           else
-            echo "No autopilot-preview branch; live site only."
+            # No feature in testing: a holding page rather than a 404.
+            mkdir -p dist/preview
+            cat > dist/preview/index.html <<'HTML'
+          <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Horizon preview</title>
+          <style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:17px/1.5 system-ui,sans-serif;background:#e8f0fd;color:#121821;text-align:center;padding:24px}a{color:#1d5fd1;font-weight:600}</style></head>
+          <body><div><h1 style="font-size:28px;margin:0 0 8px">Nothing to try right now</h1><p style="margin:0 0 16px">When the team has a new feature ready for you, it shows up here.</p><a href="../">Play the live game</a></div></body></html>
+          HTML
           fi
 
       - uses: actions/configure-pages@v5
