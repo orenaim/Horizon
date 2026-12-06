@@ -13,6 +13,13 @@ and one more area.
 
 ## Notes for the next run
 
+- 2026-12-06 QA run 3: still **awaiting owner** (try-this ask open, no new notes or answers; Horizon
+  Control settings has no paused flag). preview_start "horizon" declined again, so bug-hunted the live
+  site (MessageChannel rAF shim). New bug filed: forward stick on the takeoff roll writes off C172/TBM/A5
+  ("Nose-low arrival" at 0 ft/min), reproduced in A5 at PHNL and C172 at KJAC. No console errors.
+  Builder: once this item resolves, the two ground bugs (gear-on-ground, nose-down-on-ground) are small
+  and safe; good candidates for one run each.
+
 - 2026-12-06 Builder run 2: still awaiting owner (no new notes or answers, try-this ask still open).
   Nothing to build; board timestamp refreshed. Next item once this resolves: gear-on-ground bug.
 

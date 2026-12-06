@@ -163,6 +163,18 @@ item **Scenic air start**; new ideas **Canyon colour & close-range detail** and 
 
 ## Bugs
 
+- 2026-12-06 (QA run 3) **Pushing the stick forward on the takeoff roll writes the plane off.**
+  A5 at PHNL 08L and C172 at KJAC (Grand Teton): full throttle, then hold S (nose down) for 1.5 s at
+  ~39 kt. The nose pitches through the runway: "You walked away. Nose-low arrival", impact 0 m/s,
+  descent 0 ft/min. Cause (src/main.js ~3583): on the ground `pitchCommand = targetPitch * groundLimit`
+  is allowed to go negative, and C172/TBM/A5 have no `groundPitch`, so the limit is `maxPitch` 0.32 rad
+  (18°); `classifyImpact` (src/crash.js ~69) calls anything below -13° a nose-low arrival, and the
+  "below 12 kt" leniency doesn't cover a takeoff roll. A380 (8°) and F-35 (11°) can't reach -13°, so
+  they are safe. Players instinctively push forward to keep the nose down on the roll (and touch
+  players drag the stick), so this is a first-minute trap. Fix: on the ground, floor the pitch command
+  at 0 (the nosewheel is on the runway; nose-up rotation unchanged). Air handling unchanged, so this is
+  a ground-contact fix, not a feel change. S, rank high, alongside the gear-on-ground fix (same area).
+
 - 2026-12-05 (QA) **Letting go of the stick just after liftoff crashes the plane.** C172 at KGCN:
   rotated at 62 kt with W, climbed ~28 ft, released W, and 3 s later hit the runway at 850 ft/min,
   written off ("You walked away", heavy impact 4.3 m/s at 74 kt). At PHNL the same short tap gave a
