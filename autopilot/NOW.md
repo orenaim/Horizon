@@ -13,6 +13,9 @@ and one more area.
 
 ## Notes for the next run
 
+- 2026-12-06 Builder run 2: still awaiting owner (no new notes or answers, try-this ask still open).
+  Nothing to build; board timestamp refreshed. Next item once this resolves: gear-on-ground bug.
+
 - 2026-12-06 QA run 2: still **awaiting owner** (try-this ask open, no new notes or answers). PR 2
   still open, preview branch still up. Bug-hunted the live site (preview_start "horizon" declined
   again; pane hidden, same MessageChannel rAF shim). F-35 at Rainier/KPLU and C172 at Tahoe/KTVL:
