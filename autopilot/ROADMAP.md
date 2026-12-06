@@ -231,6 +231,16 @@ Ridge-lift glider. Runway-excursion bug is ranked in Bugs (M, after ground safet
 
 ## Bugs
 
+- 2026-12-06 (QA run 7) **More evidence for known bugs, and a low note.** (1) Runway-edge write-off:
+  F-35 at KCNY 03 (Moab) with a 2 s rotation at ~190 kt settled back (released-stick issue) and kept
+  rolling past the end of the pavement, written off at 405 kt, "Heavy impact at 7 m/s" at 100 ft/min
+  (closing speed from the terrain slope at high ground speed). A5 at KTVL 18 (Tahoe): holding A (roll)
+  on the ground at ~60 kt steers the nosewheel 36° off the runway in ~1.5 s, written off "Came down
+  away from a runway" at 0 m/s, 63 kt. Players steering with the roll keys on the ground will meet
+  this. (2) Low: the A5 at KTVL (6,267 ft) takes ~21 s to reach 60 kt and, with pulsed back stick,
+  gains only ~120 ft in 25 s before speed decays to 53 kt. Probably density altitude by design; the
+  Designer may want the A5 to feel less marginal there.
+
 - 2026-12-06 (QA run 6) **More evidence for the parked approach fix, and a low note.** (1) F-35 at
   PHDH 08 (Dillingham), Reset on approach on main, hands off: 188 → 221 kt, ~1,800 ft/min (≈4.6°
   path), "Ditched off the airport" short of the runway. (2) Low: a TBM on the takeoff roll with the stick
