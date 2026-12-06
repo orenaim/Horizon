@@ -172,6 +172,28 @@ item **Scenic air start**; new ideas **Canyon colour & close-range detail** and 
   lift a thumb). **Fixing it changes flight feel, so it needs owner approval**: Designer, please ask
   the owner (e.g. "neutral stick holds the current climb/path below ~500 ft AGL" vs "leave it").
 
+- 2026-12-06 (QA) **Pressing G on the ground retracts the gear and writes the plane off.** F-35 at
+  KPLU 17 (Mount Rainier): pressed G during the takeoff roll at ~180 kt, before liftoff. The gear
+  went to "Transit", the jet settled onto its belly: "Landed gear up", written off. `toggleGear()`
+  (src/main.js ~3144) has no on-ground check, and the touch Gear button shares it. A player who
+  taps G a moment early (or a touch player brushing the button) loses the flight. Fix: ignore gear-up
+  while any wheel is on the ground and toast "Gear stays down on the ground" (a squat switch, like the
+  real thing). Gear-down is always allowed. Small, safe; does not change flight feel. S, rank high.
+- 2026-12-06 (QA) **More evidence for Up next #1, on the live build:** C172 at KTVL 18 (Lake Tahoe,
+  6,270 ft), Reset on approach, hands off: 69 kt crept to 78 kt and held ~420 ft/min, touched down
+  short of the runway at 400 ft/min and was written off ("Came down away from a runway"). So the bug
+  is not TBM-only: at high-elevation fields the C172 fails too. (The fix waiting for the owner held
+  69 kt at this same runway.)
+- 2026-12-06 (QA) **F-35 at KPLU (Mount Rainier's default departure) barely fits the runway.**
+  Full throttle and full back stick from 145 kt: liftoff at ~194 kt near the far end of Thun Field.
+  A late rotation runs off the end ("Came down away from a runway", 0 m/s impact, written off).
+  Not a bug in the sim, but the default departure for a jet should be a long runway; Designer: consider
+  defaulting jets/A380 to the area's longest runway (KTCM/KSEA-class field if baked), or a toast
+  "Short runway: rotate by 150 kt". Also, on the ground with zero impact speed, running off the paved
+  end into grass is a write-off; a design question whether a slow overrun should just stop the plane.
+- Re-confirmed 2026-12-06 in the F-35 and C172: releasing the stick just after liftoff sinks the
+  aircraft back onto the runway (the bug below). Still needs the owner's call on flight feel.
+
 - 2026-12-05 "Reset on approach" doesn't hold the glidepath (TBM, KGCN 03): promoted to Up next #1.
 - Watch: Free-flight air start is fine but uninspiring (flat plateau ahead): see Scenic air start.
 

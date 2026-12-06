@@ -13,6 +13,13 @@ and one more area.
 
 ## Notes for the next run
 
+- 2026-12-06 QA run 2: still **awaiting owner** (try-this ask open, no new notes or answers). PR 2
+  still open, preview branch still up. Bug-hunted the live site (preview_start "horizon" declined
+  again; pane hidden, same MessageChannel rAF shim). F-35 at Rainier/KPLU and C172 at Tahoe/KTVL:
+  takeoff, climb, turns fine; no console errors. Filed in ROADMAP Bugs: gear retracts on the ground
+  (G during takeoff roll = written off; small, safe fix, rank high), C172 also fails hands-off approach
+  at Tahoe on main (more support for the parked fix), F-35 vs short KPLU runway (design note).
+
 - 2026-12-06 QA: **awaiting owner** (try-this ask `2026-12-06-approach-fix-try` in Horizon Control).
   Diff read, build passes, flown on the preview (horizon-build start declined; pane hidden, frame
   loop driven by a MessageChannel shim). Hands off: TBM PHNL 08L held 94 kt and a constant path to
