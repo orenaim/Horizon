@@ -47,6 +47,23 @@ jobs:
 
       - run: npm run build
 
+      # Autopilot preview: whatever is on the autopilot-preview branch (the
+      # feature currently waiting for a playtest) is built alongside the live
+      # site at <base>/preview/. The branch is only ever deployed from a run on
+      # main (agents trigger one with `gh workflow run deploy.yml --ref main`),
+      # so the Pages environment's main-only rule still holds. No branch, no
+      # preview.
+      - name: Build the autopilot preview, if there is one
+        run: |
+          if git fetch --depth=1 origin autopilot-preview 2>/dev/null; then
+            git worktree add /tmp/preview FETCH_HEAD
+            cd /tmp/preview
+            npm ci
+            BASE_PATH="${BASE_PATH}preview/" npx vite build --outDir "$GITHUB_WORKSPACE/dist/preview" --emptyOutDir
+          else
+            echo "No autopilot-preview branch; live site only."
+          fi
+
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

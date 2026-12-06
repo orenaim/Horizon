@@ -13,4 +13,5 @@ Browser flight sim over real US terrain. Vite + three.js, no framework, no Cesiu
 
 Horizon is developed continuously by scheduled agents (Designer, Builder, QA & Ship).
 Their rules and state live in `autopilot/`; start with `autopilot/PROTOCOL.md`.
-To stop them, create `autopilot/PAUSE`.
+The owner follows and steers them from the Horizon Control artifact (`autopilot/control/`).
+To stop them, create `autopilot/PAUSE` or use Pause in Horizon Control.

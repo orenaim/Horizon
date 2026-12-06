@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Horizon Control</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm flight-deck briefing — what needs you, where the work is, what's next.
+   IDEA: a flight plan strip; the current feature is an aircraft flying a route from idea to live.
+   PICTURE: the route — five waypoints on a horizon line, the plane parked at the current stage.
+   COLOUR and TYPE: white sky, ink, horizon blue as the field, sunset orange only for "needs you".
+   Barlow Semi Condensed for instrument-label headings, Inter for reading.
+   LAYOUT: one phone column: Needs you, Now, Talk, Up next, Shipped, your notes. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0b1017);--ink:light-dark(#121821,#e9eef5);--mute:light-dark(#5b6675,#9aa6b6);
+--line:light-dark(#e3e8ef,#1f2a37);--card:light-dark(#f5f8fc,#121a25);
+--blue:light-dark(#1d5fd1,#5b9bff);--sky:light-dark(#e8f0fd,#13233d);--orange:light-dark(#e8501a,#ff7a45);--orbg:light-dark(#fff1ea,#2a160d);
+--ok:light-dark(#18794e,#4cc38a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:640px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) 16px 56px}
+h1,h2,.lab{font-family:"Barlow Semi Condensed",Inter,sans-serif;letter-spacing:.01em}
+h1{font-size:34px;line-height:1.05;margin:4px 0 2px;font-weight:700}
+h2{font-size:22px;margin:0 0 10px;font-weight:700;display:flex;align-items:center;gap:8px}
+.sub{color:var(--mute);font-size:14px}
+section{padding:22px 0;border-top:1px solid var(--line)}
+section:first-of-type{border-top:0}
+.pill{font:600 13px/1 Inter,sans-serif;padding:5px 9px;border-radius:99px;background:var(--orange);color:#fff}
+.card{background:var(--card);border-radius:14px;padding:16px;margin:0 0 12px}
+.ask{background:var(--orbg);border-left:4px solid var(--orange)}
+.ask h3{margin:0 0 4px;font-size:17px}.ask p{margin:4px 0}
+.ctx{color:var(--mute);font-size:14px}
+.opts{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 8px}
+button,.btn{font:600 15px/1 Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px;text-decoration:none}
+button:focus-visible,.btn:focus-visible,textarea:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.primary{background:var(--blue);color:#fff;border-color:var(--blue)}
+.try{background:var(--orange);color:#fff;border-color:var(--orange)}
+button:disabled{opacity:.5;cursor:default}
+textarea{width:100%;font:16px/1.45 Inter,sans-serif;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);resize:vertical;min-height:84px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+.grow{flex:1}
+.mic{width:64px;height:64px;border-radius:50%;justify-content:center;padding:0;background:var(--blue);color:#fff;border:0;flex:none}
+.mic.live{background:var(--orange);animation:pulse 1.2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 10px color-mix(in srgb,var(--orange) 25%,transparent)}}
+@media (prefers-reduced-motion:reduce){.mic.live,.plane{animation:none!important;transition:none!important}}
+.route{position:relative;height:120px;background:linear-gradient(var(--sky),var(--bg));border-radius:14px;margin:6px 0 14px;overflow:hidden}
+.route svg{position:absolute;inset:0;width:100%;height:100%}
+.now-t{font-size:22px;font-weight:600;line-height:1.2;margin:0}
+.stage{font:700 13px/1 Inter,sans-serif;color:var(--blue);text-transform:none}
+ol.next{list-style:none;margin:0;padding:0;counter-reset:n}
+ol.next li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:start;padding:12px 0;border-bottom:1px solid var(--line);counter-increment:n}
+ol.next li::before{content:counter(n);font:700 20px/1.2 "Barlow Semi Condensed",sans-serif;color:var(--blue)}
+.it{font-weight:600}.why{color:var(--mute);font-size:14px}
+.mini{min-height:40px;padding:0 10px;font-size:13px}
+.ship{padding:10px 0;border-bottom:1px solid var(--line)}
+.date{color:var(--mute);font-size:13px;white-space:nowrap}
+.note{padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
+.reply{margin-top:6px;padding:8px 10px;border-radius:10px;background:var(--sky);font-size:14px}
+.st{font-size:12px;font-weight:600;padding:3px 8px;border-radius:99px;background:var(--line);color:var(--mute);white-space:nowrap}
+.st.done{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+.parsed{margin:10px 0 0;padding-left:20px}
+.empty{color:var(--mute);font-size:15px;margin:0}
+.banner{padding:10px 12px;border-radius:10px;background:var(--card);color:var(--mute);font-size:14px;margin-top:10px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.sw{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div><h1>Horizon Control</h1><div class="sub" id="upd">Connecting to the team…</div></div>
+    <a class="btn" id="play" href="https://orenaim.github.io/Horizon/">Play</a>
+  </div>
+  <div class="banner" id="warn" hidden></div>
+
+  <section id="s-asks" aria-labelledby="h-asks">
+    <h2 id="h-asks">Needs you <span class="pill" id="askn" hidden></span></h2>
+    <div id="asks"><p class="empty">Loading…</p></div>
+  </section>
+
+  <section aria-labelledby="h-now">
+    <h2 id="h-now">Working on now</h2>
+    <div class="route" aria-hidden="true"><svg id="route"></svg></div>
+    <div id="now"><p class="empty">Loading…</p></div>
+  </section>
+
+  <section aria-labelledby="h-talk">
+    <h2 id="h-talk">Tell the team</h2>
+    <p class="sub" style="margin:0 0 10px">Say or type anything: ideas, changes, priorities, bugs. The team picks it up on its next run.</p>
+    <div class="row" style="margin:0 0 10px;flex-wrap:nowrap">
+      <button class="mic" id="mic" aria-label="Start talking" hidden>
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      </button>
+      <textarea id="talk" class="grow" placeholder="e.g. Make sounds recorded, not synthesised. And move night flying up."></textarea>
+    </div>
+    <div class="row"><span class="sub grow" id="talkst"></span><button class="primary" id="send" disabled>Send</button></div>
+    <div id="preview"></div>
+  </section>
+
+  <section aria-labelledby="h-next">
+    <h2 id="h-next">Up next</h2>
+    <ol class="next" id="next"><li><span></span><span class="empty">Loading…</span></li></ol>
+  </section>
+
+  <section aria-labelledby="h-ship">
+    <h2 id="h-ship">Just shipped</h2>
+    <div id="ship"><p class="empty">Loading…</p></div>
+  </section>
+
+  <section aria-labelledby="h-notes">
+    <h2 id="h-notes">Your notes</h2>
+    <div id="notes"><p class="empty">Nothing yet.</p></div>
+  </section>
+
+  <section>
+    <div class="row" style="margin:0">
+      <span class="sw grow" id="pausest">Autopilot is running.</span>
+      <button id="pause" disabled>Pause autopilot</button>
+    </div>
+  </section>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safeUrl=u=>typeof u==='string'&&u.startsWith('https://')?u:'';
+const STAGES=[['idea','Planned'],['building','Building'],['testing','Testing'],['your-turn','Your turn'],['live','Live']];
+const ago=iso=>{const t=Date.parse(iso);if(!t)return'';const m=Math.round((Date.now()-t)/60000);
+  if(m<1)return'just now';if(m<60)return m+' min ago';const h=Math.round(m/60);if(h<24)return h+' h ago';return Math.round(h/24)+' d ago'};
+let db=null,board=null,stageIdx=-1,asks=[],paused=false;
+
+function drawRoute(){
+  const s=$('route');const W=s.clientWidth,H=s.clientHeight;if(!W)return;
+  const pad=28,y=H*0.62,step=(W-pad*2)/(STAGES.length-1);
+  let g=`<path d="M0 ${H*0.78} Q ${W/2} ${H*0.7} ${W} ${H*0.78} V${H} H0Z" fill="var(--line)" opacity=".6"/>`;
+  g+=`<line x1="${pad}" y1="${y}" x2="${W-pad}" y2="${y}" stroke="var(--mute)" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round"/>`;
+  if(stageIdx>0)g+=`<line x1="${pad}" y1="${y}" x2="${pad+step*stageIdx}" y2="${y}" stroke="var(--blue)" stroke-width="3" stroke-linecap="round"/>`;
+  STAGES.forEach(([k,l],i)=>{const x=pad+step*i,done=i<=stageIdx,turn=k==='your-turn'&&i===stageIdx;
+    g+=`<circle cx="${x}" cy="${y}" r="${i===stageIdx?7:5}" fill="${turn?'var(--orange)':done?'var(--blue)':'var(--bg)'}" stroke="${turn?'var(--orange)':done?'var(--blue)':'var(--mute)'}" stroke-width="2"/>`;
+    if(W>360||i===stageIdx||i===0||i===STAGES.length-1)
+      g+=`<text x="${x}" y="${y+24}" text-anchor="${i===0?'start':i===STAGES.length-1?'end':'middle'}" font-size="12" font-family="Inter,sans-serif" font-weight="${i===stageIdx?700:500}" fill="${i===stageIdx?'var(--ink)':'var(--mute)'}" dx="${i===0?-6:i===STAGES.length-1?6:0}">${l}</text>`});
+  if(stageIdx>=0){const x=pad+step*stageIdx;
+    g+=`<g class="plane" transform="translate(${x} ${y-30})"><path d="M-14 2 L4 2 L10 -6 L13 -6 L10 2 L16 2 Q20 3 16 5 L-10 5 L-16 -1 L-12 -1Z" fill="var(--ink)"/><path d="M-2 5 L-8 11 L-4 11 L4 5Z" fill="var(--ink)"/></g>`}
+  s.innerHTML=g;
+}
+const ro=new ResizeObserver(drawRoute);ro.observe($('route'));
+
+function renderBoard(){
+  const b=board||{};
+  $('upd').textContent=b.updatedAt?`Updated ${ago(b.updatedAt)}${b.updatedBy?' by '+b.updatedBy:''}${b.headline?' · '+b.headline:''}`:'No update from the team yet.';
+  const live=safeUrl(b.liveUrl);if(live)$('play').href=live;
+  const n=b.now;
+  stageIdx=n?STAGES.findIndex(s=>s[0]===n.stage):-1;
+  if(n&&n.title){
+    const pv=safeUrl(b.previewUrl);
+    $('now').innerHTML=`<p class="stage">${esc((STAGES[stageIdx]||['',n.stage||''])[1])}</p><p class="now-t">${esc(n.title)}</p>`+
+      (n.why?`<p class="why" style="margin:4px 0 0">${esc(n.why)}</p>`:'')+(n.note?`<p style="margin:10px 0 0">${esc(n.note)}</p>`:'')+
+      (pv?`<div class="row"><a class="btn try" href="${esc(pv)}">Try the preview</a></div>`:'');
+  }else $('now').innerHTML='<p class="empty">Nothing in flight. The team picks up the next item on its next run.</p>';
+  drawRoute();
+  const nx=Array.isArray(b.next)?b.next.slice(0,6):[];
+  $('next').innerHTML=nx.length?nx.map((it,i)=>`<li><span><div class="it">${esc(it.title)}</div>${it.why?`<div class="why">${esc(it.why)}</div>`:''}</span>
+    <span class="row" style="margin:0">${i>0?`<button class="mini" data-up="${i}" aria-label="Do ${esc(it.title)} sooner">Sooner</button>`:''}<button class="mini" data-park="${i}" aria-label="Park ${esc(it.title)}">Park</button></span></li>`).join('')
+    :'<li><span></span><span class="empty">The list is empty.</span></li>';
+  const sh=Array.isArray(b.shipped)?b.shipped.slice(0,8):[];
+  $('ship').innerHTML=sh.length?sh.map(s=>`<div class="ship"><div class="row" style="margin:0;justify-content:space-between"><span class="it">${esc(s.title)}</span><span class="date">${esc(s.date)}</span></div>${s.what?`<div class="why">${esc(s.what)}</div>`:''}</div>`).join('')
+    :'<p class="empty">Nothing shipped yet.</p>';
+}
+
+function renderAsks(){
+  const open=asks.filter(a=>a.status==='open'),answered=asks.filter(a=>a.status==='answered');
+  $('askn').hidden=!open.length;$('askn').textContent=open.length;
+  let h=open.map(a=>{const tu=safeUrl(a.tryUrl);return `<div class="card ask" data-id="${esc(a.id)}"><h3>${esc(a.title)}</h3><p>${esc(a.question)}</p>${a.context?`<p class="ctx">${esc(a.context)}</p>`:''}
+    ${tu?`<div class="row"><a class="btn try" href="${esc(tu)}">Try it</a></div>`:''}
+    <div class="opts">${(Array.isArray(a.options)?a.options:[]).map((o,i)=>`<button data-opt="${i}">${esc(o)}</button>`).join('')}</div>
+    <textarea placeholder="Anything to add? (optional)" rows="2"></textarea>
+    <div class="row"><span class="grow"></span><button class="primary" data-answer>Answer</button></div></div>`}).join('');
+  h+=answered.map(a=>`<div class="card"><div class="it">${esc(a.title)}</div><div class="why">You said: ${esc([a.answer?.choice,a.answer?.text].filter(Boolean).join(' — '))}</div><div class="reply">The team will act on this next run.</div></div>`).join('');
+  $('asks').innerHTML=h||'<p class="empty">Nothing waiting for you.</p>';
+}
+
+function renderNotes(list){
+  $('notes').innerHTML=list.length?list.map(n=>`<div class="note"><div class="row" style="margin:0;justify-content:space-between;flex-wrap:nowrap"><span class="grow">${esc(n.text)}</span><span class="st ${n.status==='done'?'done':''}">${n.status==='done'?'Done':n.status==='seen'?'Seen':'Waiting'}</span></div>
+    <div class="date">${esc(ago(n.createdAt))}</div>${n.reply?`<div class="reply">${esc(n.reply)}</div>`:''}</div>`).join('')
+    :'<p class="empty">Nothing yet.</p>';
+}
+
+async function addNote(text,items){
+  if(!db)throw new Error('offline');
+  await db.collection('notes').add({text,items,createdAt:new Date().toISOString(),status:'new'});
+}
+
+// asks: choose an option, answer
+$('asks').addEventListener('click',async e=>{
+  const card=e.target.closest('.ask');if(!card)return;
+  const ob=e.target.closest('[data-opt]');
+  if(ob){card.querySelectorAll('[data-opt]').forEach(b=>b.classList.toggle('on',b===ob));return}
+  if(!e.target.closest('[data-answer]'))return;
+  const a=asks.find(x=>x.id===card.dataset.id);if(!a||!db)return;
+  const sel=card.querySelector('[data-opt].on');const text=card.querySelector('textarea').value.trim();
+  const choice=sel?a.options[+sel.dataset.opt]:'';
+  if(!choice&&!text){card.querySelector('textarea').placeholder='Pick an option or write something first';card.querySelector('textarea').focus();return}
+  const btn=e.target.closest('[data-answer]');btn.disabled=true;btn.textContent='Sending…';
+  try{await db.doc('asks/'+a.id).update({status:'answered',answer:{choice,text,at:new Date().toISOString()}})}
+  catch(err){btn.disabled=false;btn.textContent='Try again'}
+});
+
+// up next: sooner / park become notes
+$('next').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-up],[data-park]');if(!b||!board)return;
+  const it=board.next[+(b.dataset.up??b.dataset.park)];if(!it)return;
+  const up=b.dataset.up!==undefined;const text=up?`Do “${it.title}” sooner`:`Park “${it.title}” for now`;
+  b.disabled=true;b.textContent='Sent';
+  try{await addNote(text,[{text,kind:'priority'}])}catch{b.disabled=false;b.textContent='Retry'}
+});
+
+// talk: dictation + Claude parsing
+const talk=$('talk');let parsed=null,dict=null,listening=false,base='';
+talk.addEventListener('input',()=>{$('send').disabled=!talk.value.trim()||!db;parsed=null;$('preview').innerHTML=''});
+$('send').addEventListener('click',async()=>{
+  const text=talk.value.trim();if(!text||!db)return;
+  const send=$('send');send.disabled=true;
+  if(!parsed){
+    let items=[{text,kind:'other'}];
+    const sample=await claude.use('sample');
+    if(sample){
+      $('talkst').textContent='Making sense of it…';
+      try{
+        const v=await sample.json(`You help the owner of "Horizon", a browser flight-sim game, give instructions to the AI team that builds it. Split what the owner said into separate, clear, self-contained requests, keeping their intent and wording where possible. Do not add ideas of your own. Return only JSON: {"items":[{"text":"...","kind":"idea|change|priority|bug|other"}]}.\n\nOwner said:\n"""${text}"""`,{modelTier:'quick'});
+        if(v&&Array.isArray(v.items)&&v.items.length)items=v.items.filter(i=>i&&i.text).map(i=>({text:String(i.text),kind:String(i.kind||'other')}));
+      }catch(err){}
+    }
+    if(items.length>1||items[0].text!==text){
+      parsed=items;
+      $('preview').innerHTML=`<div class="card" style="margin-top:12px"><div class="it">Here's what I'll send:</div><ol class="parsed">${items.map(i=>`<li>${esc(i.text)}</li>`).join('')}</ol><div class="sub" style="margin-top:8px">Tap Send again to confirm, or edit the text.</div></div>`;
+      $('talkst').textContent='';send.textContent='Send';send.disabled=false;return;
+    }
+    parsed=items;
+  }
+  $('talkst').textContent='Sending…';
+  try{await addNote(text,parsed);talk.value='';parsed=null;$('preview').innerHTML='';$('talkst').textContent='Sent. You’ll see a reply under Your notes.'}
+  catch{$('talkst').textContent='Couldn’t send. Try again.';send.disabled=false}
+});
+$('mic').addEventListener('click',()=>{
+  if(!dict)return;
+  if(listening){dict.stop().catch(()=>{});return}
+  base=talk.value?talk.value.replace(/\s*$/,' '):'';
+  dict.start().catch(err=>{if(err&&err.code==='not_granted')$('mic').hidden=true;$('talkst').textContent='Microphone not available; type instead.'});
+});
+
+// pause switch
+$('pause').addEventListener('click',async()=>{
+  if(!db)return;const b=$('pause');b.disabled=true;
+  try{await db.doc('control/settings').set({paused:!paused,at:new Date().toISOString()})}catch{}
+  b.disabled=false;
+});
+function renderPause(){$('pause').textContent=paused?'Resume autopilot':'Pause autopilot';
+  $('pausest').textContent=paused?'Autopilot is paused. No agent will run.':'Autopilot is running.'}
+
+(async()=>{
+  const d=await claude.use('dictation');
+  if(d){dict=d;$('mic').hidden=false;
+    d.onPartial(({text})=>{talk.value=base+text});
+    d.onFinal(({text})=>{base=base+text+' ';talk.value=base;$('send').disabled=!db||!talk.value.trim();parsed=null});
+    d.onState(({state})=>{listening=state==='listening';$('mic').classList.toggle('live',listening);$('mic').setAttribute('aria-label',listening?'Stop talking':'Start talking');
+      $('talkst').textContent=listening?'Listening… tap again to stop.':''});
+  }
+})();
+
+(async()=>{
+  db=await claude.use('db');
+  if(!db){$('warn').hidden=false;$('warn').textContent='Can’t reach the team’s data from this view. Open Horizon Control signed in to Claude.';
+    ['asks','now','ship'].forEach(i=>$(i).innerHTML='<p class="empty">Unavailable here.</p>');return}
+  $('pause').disabled=false;
+  const timer=setTimeout(()=>{$('warn').hidden=false;$('warn').textContent='Still waiting for the team’s data; what you see may be out of date.'},10000);
+  const clear=s=>{if(!s.metadata.fromCache){clearTimeout(timer);$('warn').hidden=true}};
+  const fail=()=>{clearTimeout(timer);$('warn').hidden=false;$('warn').textContent='Lost the connection to the team’s data. Reopen the page to reconnect.'};
+  db.doc('status/board').onSnapshot(s=>{clear(s);board=s.exists?s.data():null;renderBoard()},fail);
+  db.collection('asks').orderBy('createdAt','desc').limit(20).onSnapshot(s=>{clear(s);asks=s.docs.map(d=>({id:d.id,...d.data()})).filter(a=>a.status!=='closed');renderAsks()},fail);
+  db.collection('notes').orderBy('createdAt','desc').limit(15).onSnapshot(s=>{clear(s);renderNotes(s.docs.map(d=>d.data()))},fail);
+  db.doc('control/settings').onSnapshot(s=>{paused=!!(s.exists&&s.data().paused);renderPause()},fail);
+  $('send').disabled=!talk.value.trim();
+})();
+renderBoard();
+}
+</script>
+</body>
+</html>

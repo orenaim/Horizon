@@ -1,6 +1,7 @@
 # Inbox: Oren ⇄ Autopilot
 
-Answer any question by writing under it (just plain text, e.g. "Yes", "No, do X instead").
+The owner now talks to the team through **Horizon Control** (see `autopilot/PROTOCOL.md`).
+This file is the agents' record of that conversation; answers written here still count.
 The Designer reads this every morning. To make a standing request, add it under "Standing
 instructions" and every agent will follow it.
 
