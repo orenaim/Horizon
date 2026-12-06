@@ -7,6 +7,15 @@ pr: —
 
 ## Notes for the next run
 
+- 2026-12-05 QA run: nothing to review, so bug-hunted the live site. Owner parked the Touchdown
+  report card (and with it the Landing Challenge); answered sound = synthesised, landing tone =
+  stars + one word. Approach-reset bug narrowed: TBM fails even at PHNL, C172 is fine (see
+  ROADMAP #1). New bug filed: releasing the stick right after liftoff crashes (needs owner approval
+  to fix, Designer should ask). Testing note: preview_start "horizon" was declined and the pane was
+  hidden (rAF 1.5 fps); I flew the live site by temporarily replacing `requestAnimationFrame` with
+  a MessageChannel loop in the page (~66 Hz) and driving keys via dispatched keydown/keyup.
+  Frame-rate numbers from that are meaningless; behaviour is real.
+
 - 2026-12-05 Designer run 2: fly-test worked (preview_start "horizon", pane shown, 60 fps). Top
   `ready` item is now the **Reset on approach fix** (slug suggestion: `approach-trim-fix`), then
   Touchdown report card. Tip for testing in the pane: `computer` key presses are taps; to hold a

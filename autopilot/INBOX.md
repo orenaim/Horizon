@@ -11,19 +11,7 @@ instructions" and every agent will follow it.
 
 ## Open
 
-1. **Sound character (for roadmap #2).** I plan fully procedural Web Audio: zero download, but
-   engines will sound "synthesised-realistic" rather than recorded. The alternative is a few
-   CC0 recorded loops (~2–4 MB total) that sound more real but are harder to make react smoothly.
-   Procedural OK, or do you want recorded samples?
-   Default if unanswered: procedural (zero download), and I'll revisit if it sounds thin.
-   Answer:
-
-2. **How playful should landing feedback be?** The report card (roadmap #1) gives 1–3 stars
-   and a one-word verdict ("Greaser", "Solid", "Firm"). Is that the right tone, or do you want
-   it drier (numbers only, like a flight data readout) or more playful (bigger moment, a sound,
-   a "New best!" flourish)?
-   Default if unanswered: stars + one word now; "New best!" arrives with the Landing Challenge.
-   Answer:
+- (none)
 
 ## Digest
 
@@ -53,4 +41,11 @@ instructions" and every agent will follow it.
 - 2026-12-05: Autopilot set up. The first Designer run will play the game and groom the roadmap.
 
 ## Answered
+
+- 2026-12-05 **Sound character** → owner chose **Synthesised** (Horizon Control). Roadmap #3 stays procedural Web Audio.
+- 2026-12-05 **How playful should landing feedback be?** → owner chose **Stars + one word**. Recorded on the report card item (now parked, see note below).
+
+## Owner notes
+
+- 2026-12-05 "Park “Touchdown report card” for now" → set to `parked` in ROADMAP; Landing Challenge (which builds on it) waits too. Next build: approach-reset fix, then sound.
 

@@ -26,6 +26,10 @@ item **Scenic air start**; new ideas **Canyon colour & close-range detail** and 
    throttle set to 16 %. Speed crept up every second (95 → 117 kt) and it sank ~1,100 ft/min instead
    of the ~500 ft/min a 3° path needs, so it touched down ~45 s into a 90 s final, short of the
    runway ("Came down away from a runway"). (I chopped the throttle at the very end, too late to matter.)
+   QA 2026-12-05 (live site, hands-off): it is **aircraft-specific, not terrain or altitude**. C172 at
+   PHNL 08L held 78 kt and ~400 ft/min to the runway, perfect. TBM at PHNL 08L (sea level, flat final)
+   failed exactly as at KGCN: 94 → 118 kt, ~1,250 ft/min early, written off short at 800 ft/min.
+   So check the TBM's (and the other types') trim terms first; the terrain re-trim is secondary.
    Build: in `resetOnApproach()` (src/main.js ~3426) the computed pitch/throttle don't balance the
    aircraft in the sim's actual flight model. Check each aircraft hands-off: either correct the trim
    math (alpha from the same lift/drag terms `step()` uses, incl. flap lift) or run the sim a few
@@ -35,7 +39,7 @@ item **Scenic air start**; new ideas **Canyon colour & close-range detail** and 
    holds speed within ±5 kt and stays within ±1° of the path until 100 ft above the runway, and
    touches down on the runway; no physics-feel changes outside this reset (this is set-up, not feel).
 
-2. **Touchdown report card** — `ready` · S
+2. **Touchdown report card** — `parked` · S · owner parked it 2026-12-05 (Horizon Control); do not build until un-parked. Tone when it returns: stars + one word (owner's answer).
    Why fun: every flight ends in a landing, and right now a great one is met with silence.
    This is the cheapest "I want to try that again" in the game.
    Build: extend the `impact` passed to `onTouchdown` (or read `world.state` at that moment) with
@@ -53,6 +57,7 @@ item **Scenic air start**; new ideas **Canyon colour & close-range detail** and 
 
 3. **Engine & world sound** — `ready` · M
    Why fun: flight with no sound feels dead; sound is half of "cinematic".
+   Owner chose synthesised sound (2026-12-05).
    Build: procedural Web Audio (no new deps, no downloads): one engine voice per class
    (piston: low pulsing harmonic stack tied to RPM; turboprop: whine + prop thrum; jet: filtered
    noise + high spool tone), wind noise (bandpassed noise) rising with airspeed, tyre chirp on
@@ -87,7 +92,7 @@ item **Scenic air start**; new ideas **Canyon colour & close-range detail** and 
    aircraft is level and stable hands-off, terrain clearance ≥ 1,000 ft, and the setup preview /
    copy describe it accurately.
 
-6. **Landing Challenge + personal bests** — `ready` · S (depends on 1 and 2)
+6. **Landing Challenge + personal bests** — `ready` · S (depends on 1 and 2; blocked while #2 is parked)
    Why fun: turns the report card into a goal you replay to beat.
    Build: a "Challenge" toggle next to Runway / Air start in setup. It reuses `resetOnApproach()`
    (3° glidepath, configured) but starts at 3 nm with a light crosswind offset of ±1–2° heading
@@ -157,6 +162,15 @@ item **Scenic air start**; new ideas **Canyon colour & close-range detail** and 
 18. **Weather: wind, gusts, low cloud** — `idea` · L · owner approval (physics feel)
 
 ## Bugs
+
+- 2026-12-05 (QA) **Letting go of the stick just after liftoff crashes the plane.** C172 at KGCN:
+  rotated at 62 kt with W, climbed ~28 ft, released W, and 3 s later hit the runway at 850 ft/min,
+  written off ("You walked away", heavy impact 4.3 m/s at 74 kt). At PHNL the same short tap gave a
+  4 ft hop and "Hard landing". Cause (src/main.js ~3582): neutral stick commands a 0° pitch
+  attitude, and at rotation speed the wing's trim lift is less than the weight, so a released stick
+  near the ground is a dive. This is a first-minute trap for new players (and touch players who
+  lift a thumb). **Fixing it changes flight feel, so it needs owner approval**: Designer, please ask
+  the owner (e.g. "neutral stick holds the current climb/path below ~500 ft AGL" vs "leave it").
 
 - 2026-12-05 "Reset on approach" doesn't hold the glidepath (TBM, KGCN 03): promoted to Up next #1.
 - Watch: Free-flight air start is fine but uninspiring (flat plateau ahead): see Scenic air start.
