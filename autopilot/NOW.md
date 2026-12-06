@@ -13,6 +13,10 @@ and one more area.
 
 ## Notes for the next run
 
+- 2026-12-06 Builder run 3: still awaiting owner (no new notes or answers, try-this ask still open,
+  no paused flag). Nothing to build; board note refreshed (also corrected its timestamp, which QA run 3
+  had set in the future). Next item once this resolves: gear-on-ground bug.
+
 - 2026-12-06 QA run 3: still **awaiting owner** (try-this ask open, no new notes or answers; Horizon
   Control settings has no paused flag). preview_start "horizon" declined again, so bug-hunted the live
   site (MessageChannel rAF shim). New bug filed: forward stick on the takeoff roll writes off C172/TBM/A5
