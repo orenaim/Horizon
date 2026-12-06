@@ -163,6 +163,29 @@ item **Scenic air start**; new ideas **Canyon colour & close-range detail** and 
 
 ## Bugs
 
+- 2026-12-06 (QA run 4) **Rolling off the side of a runway is almost always a write-off.**
+  C172 at KGCN 03 (Grand Canyon): taxi at ~33 kt, hold E: the nosewheel turns 80° in 3.5 s, the
+  plane leaves the pavement and drops ~16 ft (6,609 → 6,593 ft) onto the ground beside it:
+  "Heavy impact at 7 m/s, 1,600 ft/min", written off at 35 kt. TBM at KCNY 03 (Moab): hold Q at
+  ~30 kt, 95° turn in 4 s, rolls onto the dirt at 45 kt: "Came down away from a runway" at
+  0 m/s / 0 ft/min, written off. Two causes: (1) the ground beside the KGCN runway is lower than
+  the drawn pavement by more than `CONTACT_BAND` per frame, so a rolling aircraft goes "airborne"
+  at the edge and falls (src/main.js ~3820); (2) `classifyImpact` (src/crash.js ~72) writes off any
+  rough-surface contact above 45 kt even at zero sink, and it runs every frame while rolling.
+  Also the nosewheel is very sharp at 30+ kt (a near-90° swerve from a 4 s tap), so it's easy to do.
+  Suggested fix: a rolling aircraft follows terrain down any step (it's already on its wheels), and
+  a level roll onto dirt below ~60 kt just slows the plane hard ("Ran off the runway") instead of
+  ending the flight. Ground handling/crash rules, not flight feel. M, rank high: a first-minute trap
+  for anyone taxiing or swerving on the takeoff roll. Related: the F-35 overrun note below.
+
+- 2026-12-06 (QA run 4) **Q and E rudder are reversed.** Q yaws the nose right and E left, in the air
+  and on the ground (C172 and TBM; HUD heading 039 → 058 holding Q in the air, 041 → 321 holding E
+  on the ground; D/right roll correctly turns right). `rudder = (q ? 1 : 0) - (e ? 1 : 0)` and
+  heading += rudder (src/main.js ~3527, ~3698), so +1 is a right turn. Every other left/right pair is
+  left-hand key = left (A/D), and Q sits left of E, so players expect Q = left rudder. Fix is one sign
+  (and check the rudder surface animation still matches). **Control mapping, so it needs owner
+  approval** (Designer: a quick yes/no ask). S.
+
 - 2026-12-06 (QA run 3) **Pushing the stick forward on the takeoff roll writes the plane off.**
   A5 at PHNL 08L and C172 at KJAC (Grand Teton): full throttle, then hold S (nose down) for 1.5 s at
   ~39 kt. The nose pitches through the runway: "You walked away. Nose-low arrival", impact 0 m/s,
