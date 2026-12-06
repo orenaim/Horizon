@@ -13,6 +13,9 @@ and one more area.
 
 ## Notes for the next run
 
+- 2026-12-06 Builder run 5: still awaiting owner (no new notes or answers, try-this and keep-building
+  asks still open, no paused flag). Nothing to build; board note and timestamp refreshed.
+
 - 2026-12-06 Designer run 3: still **awaiting owner**; no new notes or answers, no paused flag.
   preview_start "horizon" declined; flew the live site with the MessageChannel shim (TBM, Hawaiʻi air
   start, no console errors). Roadmap regroomed: #2 is now **Fix: ground safety** (gear squat switch +
