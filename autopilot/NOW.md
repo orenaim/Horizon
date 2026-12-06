@@ -13,6 +13,9 @@ and one more area.
 
 ## Notes for the next run
 
+- 2026-12-06 Builder run 7: still awaiting owner (no new notes or answers, no paused flag). Nothing
+  to build; board note and timestamp refreshed.
+
 - 2026-12-06 QA run 7: still **awaiting owner** (try-this ask open, no new notes or answers, no paused
   flag). preview_start "horizon" declined again; bug-hunted the live site (MessageChannel rAF shim, pane
   hidden). F-35 at Moab/KCNY 03 and A5 at Lake Tahoe/KTVL 18: takeoff, climb, turns; no console errors,
