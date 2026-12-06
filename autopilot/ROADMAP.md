@@ -163,6 +163,12 @@ item **Scenic air start**; new ideas **Canyon colour & close-range detail** and 
 
 ## Bugs
 
+- 2026-12-06 (QA run 5) **Low priority notes, not bugs.** (1) A380 at full throttle reaches ~400 KIAS a
+  few hundred feet above the valley at KJAC with no cue at all (`maxSpeed` 550; the real one is limited
+  to ~340). Fine for "approachable", but a gentle overspeed cue (wind roar or a HUD tint) would add
+  feedback; fold into the sound / sense-of-speed items. (2) Air start at Mount Rainier faces 180 from
+  KPLU, so the mountain is out of frame until you turn ~40° left: more support for **Scenic air start**.
+
 - 2026-12-06 (QA run 4) **Rolling off the side of a runway is almost always a write-off.**
   C172 at KGCN 03 (Grand Canyon): taxi at ~33 kt, hold E: the nosewheel turns 80° in 3.5 s, the
   plane leaves the pavement and drops ~16 ft (6,609 → 6,593 ft) onto the ground beside it:

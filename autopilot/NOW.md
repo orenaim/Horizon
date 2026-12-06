@@ -13,6 +13,15 @@ and one more area.
 
 ## Notes for the next run
 
+- 2026-12-06 QA run 5: still **awaiting owner** (try-this ask open, no new notes or answers, no paused
+  flag). preview_start "horizon" declined again; bug-hunted the live site (MessageChannel rAF shim, pane
+  hidden). A380 at Grand Teton/KJAC 01 (takeoff at ~224 kt inside the runway, gear, turns, nav map,
+  pause/rewind all fine) and A5 at Rainier (air start, turn, dive to crash, "Rewind and try again"
+  recovers cleanly; Reset on approach hands-off on main held 65 kt / ~340 fpm, a correct 3° path, so
+  the approach bug does not affect the A5; landed by hand, "Hard landing", survived). No console
+  errors. No new bugs; two low-priority notes in ROADMAP Bugs (A380 overspeed cue, Rainier air start
+  faces away from the mountain).
+
 - 2026-12-06 Builder run 4: still awaiting owner (no new notes or answers, try-this ask still open,
   no paused flag). Nothing to build; board note and timestamp refreshed.
 
