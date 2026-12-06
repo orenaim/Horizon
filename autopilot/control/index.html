@@ -92,7 +92,7 @@ ol.next li::before{content:counter(n);font:700 20px/1.2 "Barlow Semi Condensed",
     <h2 id="h-talk">Tell the team</h2>
     <p class="sub" style="margin:0 0 10px">Say or type anything: ideas, changes, priorities, bugs. The team picks it up on its next run.</p>
     <div class="row" style="margin:0 0 10px;flex-wrap:nowrap">
-      <button class="mic" id="mic" aria-label="Start talking" hidden>
+      <button class="mic" id="mic" aria-label="Start talking">
         <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
       </button>
       <textarea id="talk" class="grow" placeholder="e.g. Make sounds recorded, not synthesised. And move night flying up."></textarea>
@@ -245,11 +245,16 @@ $('send').addEventListener('click',async()=>{
   try{await addNote(text,parsed);talk.value='';parsed=null;$('preview').innerHTML='';$('talkst').textContent='Sent. You’ll see a reply under Your notes.'}
   catch{$('talkst').textContent='Couldn’t send. Try again.';send.disabled=false}
 });
+// Where the page can hear you (desktop app, Chrome), the mic records here. Everywhere else,
+// including the Claude phone app, it opens the keyboard: its own mic key dictates into the box.
+const keyboardDictation=()=>{dict=null;talk.focus();
+  $('talkst').textContent=/iPhone|iPad|Android/i.test(navigator.userAgent)?'Tap the mic on your keyboard and talk.':'Type, or use your system dictation.'};
 $('mic').addEventListener('click',()=>{
-  if(!dict)return;
+  if(!dict){keyboardDictation();return}
   if(listening){dict.stop().catch(()=>{});return}
   base=talk.value?talk.value.replace(/\s*$/,' '):'';
-  dict.start().catch(err=>{if(err&&err.code==='not_granted')$('mic').hidden=true;$('talkst').textContent='Microphone not available; type instead.'});
+  dict.start().catch(err=>{keyboardDictation();
+    if(err&&err.code!=='not_granted')$('talkst').textContent+=` (voice here failed: ${err.code||'unknown'})`});
 });
 
 // pause switch
@@ -263,11 +268,11 @@ function renderPause(){$('pause').textContent=paused?'Resume autopilot':'Pause a
 
 (async()=>{
   const d=await claude.use('dictation');
-  if(d){dict=d;$('mic').hidden=false;
+  if(d){dict=d;
     d.onPartial(({text})=>{talk.value=base+text});
     d.onFinal(({text})=>{base=base+text+' ';talk.value=base;$('send').disabled=!db||!talk.value.trim();parsed=null});
-    d.onState(({state})=>{listening=state==='listening';$('mic').classList.toggle('live',listening);$('mic').setAttribute('aria-label',listening?'Stop talking':'Start talking');
-      $('talkst').textContent=listening?'Listening… tap again to stop.':''});
+    d.onState(({state,reason})=>{listening=state==='listening';$('mic').classList.toggle('live',listening);$('mic').setAttribute('aria-label',listening?'Stop talking':'Start talking');
+      $('talkst').textContent=listening?'Listening… tap again to stop.':(reason&&!/stopped/.test(reason)?`Voice stopped (${reason}). Tap the mic to try again.`:'')});
   }
 })();
 
