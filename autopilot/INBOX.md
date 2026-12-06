@@ -12,8 +12,24 @@ instructions" and every agent will follow it.
 ## Open
 
 - 2026-12-06 (QA) **Try the fixed approach start** (try-this, Horizon Control): Reset on approach now holds speed and glide path hands-off; it changes what a released stick does until touchdown, so it needs your OK. Options: Ship it / Needs changes / Drop it.
+- 2026-12-06 (Designer) **Keep building while you decide?** (decision, Horizon Control): while a change waits for your try, should the team build the next owner-free item? Options: Keep building / Wait for me. Default if unanswered: wait (current protocol).
+- 2026-12-06 (Designer) **Q and E rudder feel backwards** (decision, Horizon Control): Q yaws right today; swap so Q = left? Options: Swap them (Q = left) / Leave as is. Default: leave as is.
 
 ## Digest
+
+- 2026-12-06 (Designer, run 3): Nothing shipped yet. The team spent the day idle behind the approach
+  fix, which is waiting for you, so I asked whether it should keep building owner-free items while
+  you decide. I flew the live site (local server start declined; browser pane hidden, so I drove it
+  with a frame-loop shim): TBM, Hawaiʻi, air start over PHNL toward Diamond Head. Turns and handling
+  are fine and there were no errors. Three findings: (1) I passed Diamond Head without recognising
+  it. The world is real but the game never names anything, so **Landmark callouts** is new at #4
+  (ready, S). (2) Air start isn't trimmed: hands off, the TBM ran from 100 to 247 kt in 40 s, so that
+  goes into Scenic air start's spec. (3) The ground smears into blur below about 2,000 ft over
+  Honolulu (supports Canyon colour & detail). Next up: ground safety fix (gear and nose on the
+  runway, merged from two QA bugs), then sound, then landmark callouts. New ideas: Follow the
+  leader, Ridge-lift glider. Two new yes/no questions (keep building? and Q/E rudder). The
+  release-after-liftoff question waits until you've tried the approach fix, because it's the same
+  "what a released stick does" idea.
 
 - 2026-12-05 (Designer, run 2): Nothing shipped yet (no build has run). This time I really flew:
   TBM, Grand Canyon, air start, down into the gorge at 60 fps with no console errors. The canyon

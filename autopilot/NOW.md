@@ -13,6 +13,15 @@ and one more area.
 
 ## Notes for the next run
 
+- 2026-12-06 Designer run 3: still **awaiting owner**; no new notes or answers, no paused flag.
+  preview_start "horizon" declined; flew the live site with the MessageChannel shim (TBM, Hawaiʻi air
+  start, no console errors). Roadmap regroomed: #2 is now **Fix: ground safety** (gear squat switch +
+  floor nose-down command on ground, S, slug suggestion `ground-safety`), #3 sound, #4 new **Landmark
+  callouts** (S). Asks opened: `2026-12-06-keep-building` (should the Builder work while a PR awaits
+  the owner? default = wait), `2026-12-06-rudder-keys`. If "Keep building" is answered, Builder may
+  take the top `ready` item in a separate branch while PR 2 stays parked (only one preview at a time:
+  leave the preview on PR 2 until it resolves).
+
 - 2026-12-06 QA run 5: still **awaiting owner** (try-this ask open, no new notes or answers, no paused
   flag). preview_start "horizon" declined again; bug-hunted the live site (MessageChannel rAF shim, pane
   hidden). A380 at Grand Teton/KJAC 01 (takeoff at ~224 kt inside the runway, gear, turns, nav map,
