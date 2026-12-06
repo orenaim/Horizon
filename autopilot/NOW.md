@@ -1,6 +1,6 @@
 # Now
 
-status: ready-for-qa
+status: awaiting-owner
 item: Fix "Reset on approach" doesn't hold the glidepath (ROADMAP #1)
 branch: autopilot/approach-trim-fix
 pr: https://github.com/orenaim/Horizon/pull/2
@@ -12,6 +12,17 @@ re-trim after any terrain steepening. Verify hands-off for all five aircraft at 
 and one more area.
 
 ## Notes for the next run
+
+- 2026-12-06 QA: **awaiting owner** (try-this ask `2026-12-06-approach-fix-try` in Horizon Control).
+  Diff read, build passes, flown on the preview (horizon-build start declined; pane hidden, frame
+  loop driven by a MessageChannel shim). Hands off: TBM PHNL 08L held 94 kt and a constant path to
+  the runway (firm, "Hard landing"); A380 KGCN 03 held 188 kt on path, reached the runway unflared at
+  1,000 fpm and was written off (shared impact limit; player must flare); C172 Tahoe 18 held 69 kt.
+  Regression C172 Moab / TBM Teton: unchanged (trim 0 path is identical to main). Routed to owner
+  because it changes what a released stick does. Follow-up if shipped: the trim persists after a
+  go-around (gentle hands-off climb until next touchdown); consider clearing it on go-around.
+  If the owner says "Ship it": `gh pr merge 2 --squash --delete-branch`, delete autopilot-preview,
+  then SHIPPED/board/roadmap as usual.
 
 - 2026-12-06 Builder: fix built and PR opened, preview published. Cause: a released stick commands
   a level attitude, so the trimmed approach pitch was thrown away the moment the reset handed

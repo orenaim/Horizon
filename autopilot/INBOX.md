@@ -11,7 +11,7 @@ instructions" and every agent will follow it.
 
 ## Open
 
-- (none)
+- 2026-12-06 (QA) **Try the fixed approach start** (try-this, Horizon Control): Reset on approach now holds speed and glide path hands-off; it changes what a released stick does until touchdown, so it needs your OK. Options: Ship it / Needs changes / Drop it.
 
 ## Digest
 

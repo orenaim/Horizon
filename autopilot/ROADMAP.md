@@ -19,7 +19,7 @@ item **Scenic air start**; new ideas **Canyon colour & close-range detail** and 
 
 ## Up next
 
-1. **Fix: "Reset on approach" doesn't hold the glidepath** — `in-progress` (ready for QA 2026-12-06) · S · bug
+1. **Fix: "Reset on approach" doesn't hold the glidepath** — `in-progress` (QA passed 2026-12-06, awaiting owner's try-this) · S · bug
    Why: a shipped feature that should hand you an easy, stable final instead dives you into the
    ground short of the runway. The Landing Challenge (below) is built on it, so fix it first.
    Seen 2026-12-05, TBM at KGCN runway 03, hands off the controls: started at 95 KIAS / 7,338 ft,
