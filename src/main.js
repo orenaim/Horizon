@@ -1362,6 +1362,10 @@ class FlightWorld {
       verticalSpeed: 0,
       fuel: spec.fuelCapacity,
       engineRunning: true,
+      // Pitch attitude the stick holds when it is let go. Zero in normal flight;
+      // "Reset on approach" trims it to the approach attitude so a hands-off
+      // final stays on the glidepath, and it is cleared at touchdown.
+      pitchTrim: 0,
     };
   }
 
@@ -3434,25 +3438,12 @@ class FlightWorld {
     // 1.25 Vs rather than at the book figure.
     const speed = spec.takeoff * APPROACH_SPEED_FACTOR;
     const airspeed = speed * KNOTS_TO_WORLD;
-    const gamma = -APPROACH_GLIDEPATH;
     state.flaps = 30;
     state.flapPosition = 30;
     state.gear = true;
     state.gearPosition = 1;
     state.velocity = speed;
-    state.gamma = gamma;
     state.roll = 0;
-
-    // Trim the wing to carry the weight on the glidepath, then set the power
-    // that balances the drag of that configuration against the descent.
-    const lifting = GRAVITY_WORLD * Math.cos(gamma) / (aero.liftK * airspeed * airspeed);
-    const alpha = (lifting - state.flapPosition * 0.008 - aero.clTrim) / CL_PER_RADIAN;
-    state.pitch = gamma + THREE.MathUtils.clamp(alpha, -0.3, 0.3);
-    const configDrag = (spec.gearDrag ?? 0.5) + (spec.flapDrag ?? 0.55);
-    const drag = aero.dragK * airspeed * airspeed * (1 + INDUCED_DRAG * lifting * lifting + configDrag);
-    state.throttle = state.engineRunning
-      ? THREE.MathUtils.clamp((drag + GRAVITY_WORLD * Math.sin(gamma)) / aero.thrustMax, 0, 1)
-      : 0;
 
     // Back out along the extended centreline from the touchdown point. Where
     // terrain rises under the final, the path is steepened to clear it rather
@@ -3467,8 +3458,27 @@ class FlightWorld {
       startY = Math.max(startY, aimY + (ground + APPROACH_CLEARANCE - aimY) / f);
     }
     state.position.set(airport.x + back.x * distance, startY, airport.z + back.z * distance);
-    const descent = Math.atan2(startY - aimY, distance);
-    if (descent > APPROACH_GLIDEPATH + 0.01) state.gamma = -descent;
+    const gamma = -Math.max(APPROACH_GLIDEPATH, Math.atan2(startY - aimY, distance));
+    state.gamma = gamma;
+
+    // Trim for the path actually flown: the wing carries the weight at this
+    // speed and descent angle, and the power balances the drag of the landing
+    // configuration against the descent. These are the same lift and drag terms
+    // updateFlight() uses, so the aircraft is in equilibrium the moment it is
+    // handed over.
+    const lifting = GRAVITY_WORLD * Math.cos(gamma) / (aero.liftK * airspeed * airspeed);
+    const alpha = (lifting - state.flapPosition * 0.008 - aero.clTrim) / CL_PER_RADIAN;
+    state.pitch = gamma + THREE.MathUtils.clamp(alpha, -0.3, 0.3);
+    // A neutral stick commands a level attitude, which on this path is a pitch
+    // down of several degrees for most types: hands off, the aircraft used to
+    // dive below the glidepath and run away in speed. Trim the stick to hold
+    // the approach attitude instead.
+    state.pitchTrim = state.pitch;
+    const configDrag = (spec.gearDrag ?? 0.5) + (spec.flapDrag ?? 0.55);
+    const drag = aero.dragK * airspeed * airspeed * (1 + INDUCED_DRAG * lifting * lifting + configDrag);
+    state.throttle = state.engineRunning
+      ? THREE.MathUtils.clamp((drag + GRAVITY_WORLD * Math.sin(gamma)) / aero.thrustMax, 0, 1)
+      : 0;
     this.placeChaseCamera();
   }
 
@@ -3498,6 +3508,7 @@ class FlightWorld {
       verticalSpeed: this.state.verticalSpeed,
       fuel: this.state.fuel,
       engineRunning: this.state.engineRunning,
+      pitchTrim: this.state.pitchTrim,
     };
   }
 
@@ -3580,7 +3591,12 @@ class FlightWorld {
       THREE.MathUtils.smoothstep(Math.abs(this.state.roll), ...PUSHOVER_BANK_RANGE),
     );
     const pitchFloor = this.state.gamma - (unload * aero.clTrim) / CL_PER_RADIAN;
-    const pitchCommand = targetPitch * pitchAuthority;
+    // Full deflection always reaches the same limits; trim only moves where the
+    // stick rests between them.
+    const trim = THREE.MathUtils.clamp(this.state.pitchTrim ?? 0, -pitchAuthority, pitchAuthority);
+    const pitchCommand = targetPitch >= 0
+      ? THREE.MathUtils.lerp(trim, pitchAuthority, targetPitch)
+      : THREE.MathUtils.lerp(trim, -pitchAuthority, -targetPitch);
     this.state.pitch = THREE.MathUtils.lerp(
       this.state.pitch,
       this.airborne ? Math.max(pitchCommand, pitchFloor) : pitchCommand,
@@ -3866,6 +3882,8 @@ class FlightWorld {
     if (this.state.gamma < 0) this.state.gamma = 0;
     if (this.airborne) {
       this.airborne = false;
+      // On the wheels a released stick goes back to holding the nose level.
+      this.state.pitchTrim = 0;
       this.onTouchdown?.(impact);
     }
     return false;
