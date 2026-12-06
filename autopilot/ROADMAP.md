@@ -231,6 +231,13 @@ Ridge-lift glider. Runway-excursion bug is ranked in Bugs (M, after ground safet
 
 ## Bugs
 
+- 2026-12-06 (QA run 6) **More evidence for the parked approach fix, and a low note.** (1) F-35 at
+  PHDH 08 (Dillingham), Reset on approach on main, hands off: 188 → 221 kt, ~1,800 ft/min (≈4.6°
+  path), "Ditched off the airport" short of the runway. (2) Low: a TBM on the takeoff roll with the stick
+  neutral never lifts off; it reaches ~200 kt and is written off past the runway end ("Came down away
+  from a runway"). Same root as the release-after-liftoff question (neutral stick = level attitude);
+  fold into that owner question rather than fixing separately.
+
 - 2026-12-06 (QA run 5) **Low priority notes, not bugs.** (1) A380 at full throttle reaches ~400 KIAS a
   few hundred feet above the valley at KJAC with no cue at all (`maxSpeed` 550; the real one is limited
   to ~340). Fine for "approachable", but a gentle overspeed cue (wind roar or a HUD tint) would add

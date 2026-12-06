@@ -13,6 +13,16 @@ and one more area.
 
 ## Notes for the next run
 
+- 2026-12-06 QA run 6: still **awaiting owner** (try-this ask open, no new notes or answers, no paused
+  flag). preview_start "horizon" declined again; bug-hunted the live site (MessageChannel rAF shim, pane
+  hidden). TBM at Kauaʻi/PHLI 03 (takeoff, climb to ~850 ft, gear up, 40° left turn: fine) and F-35 at
+  Oʻahu/PHDH 08 (takeoff, gear, turn: fine). No console errors, no new bugs. Extra evidence for the
+  parked approach fix: F-35 Reset on approach at PHDH 08, hands off on main, ran 188 → 221 kt at
+  ~1,800 ft/min and ditched short of the runway. My scripted hand-flares were too coarse to land
+  (hidden-pane key timing), so no landing verdict from this run. Re-confirmed known bugs along the way:
+  G on the ground retracts the gear (PHLI), a released stick after a 1.5 s rotation settles back onto
+  the runway ("Hard landing").
+
 - 2026-12-06 Builder run 5: still awaiting owner (no new notes or answers, try-this and keep-building
   asks still open, no paused flag). Nothing to build; board note and timestamp refreshed.
 
