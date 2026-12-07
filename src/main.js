@@ -3310,15 +3310,18 @@ class FlightWorld {
   updateGear(dt) {
     const controls = this.plane.userData.controls;
     const assemblies = controls?.gearAssemblies ?? [];
-    if (!assemblies.length && !controls?.setGearPosition) return;
     const spec = AIRCRAFT[this.aircraftId];
     const target = this.state.gear ? 1 : 0;
     const rate = dt / (spec.gearTravel ?? 5);
+    // The position runs even when the model has no gear to draw (the A5):
+    // the HUD and the belly contact read it, and a switch that never left
+    // "Down" hid a raised gear until the next touchdown wrote the plane off.
     this.state.gearPosition = THREE.MathUtils.clamp(
       this.state.gearPosition + THREE.MathUtils.clamp(target - this.state.gearPosition, -rate, rate),
       0,
       1,
     );
+    if (!assemblies.length && !controls?.setGearPosition) return;
 
     const stowed = 1 - this.state.gearPosition;
     if (controls.setGearPosition) {
