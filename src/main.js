@@ -4909,7 +4909,7 @@ function startLesson(lesson) {
   currentLesson = lesson;
   school.begin(lesson, lessonSetup);
   updatePauseLabels();
-  enterFlight("c172", `FLIGHT SCHOOL · LESSON ${lesson.number}`);
+  enterFlight("c172", "FLIGHT SCHOOL");
 }
 
 /** Leaves the lesson but keeps flying: the aircraft is yours now. */

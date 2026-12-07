@@ -320,7 +320,8 @@ export class FlightSchool {
     const best = previous?.best != null ? Math.min(previous.best, seconds) : seconds;
     this.progress.lessons[lesson.id] = { passed: true, best };
     saveProgress(this.progress);
-    return { best, newBest: previous?.best == null || seconds < previous.best };
+    // Only beating an earlier time counts as a new best; a first pass is just a time.
+    return { best, newBest: previous?.best != null && seconds < previous.best };
   }
 
   render({ line, label, value, progress }) {
