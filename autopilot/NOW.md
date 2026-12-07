@@ -14,7 +14,8 @@ plan: new src/sound.js (procedural Web Audio, no deps): engine voice per class (
 
 ## Also building (owner's "Keep building" standing instruction)
 
-status: building
+status: ready-for-qa (not on the preview yet: the preview holds sound until the owner answers)
+pr: https://github.com/orenaim/Horizon/pull/7
 item: Landmark callouts (ROADMAP #4)
 slug: landmark-callouts
 branch: autopilot/landmark-callouts
@@ -26,6 +27,20 @@ plan: new src/landmarks.js: 7-9 landmarks per area (lat/lon, radius, one-line fa
   Preview stays on the sound feature until the owner answers; this one goes to QA via its PR.
 
 ## Notes for the next run
+
+- 2026-12-07 Builder run 13: no owner notes or answered asks, no paused flag (control/settings doc
+  doesn't exist). Sound still awaiting owner, so per the standing "Keep building" instruction I built
+  **Landmark callouts** on its own branch: PR 7 open, preview NOT touched (it holds sound).
+  `npm run build` passes. preview_start "horizon-build" declined again; I could not publish to the
+  preview either (one preview at a time), so **it has not been flown in the browser**. Verified
+  headlessly: the real module driven along each area's hero line against the baked terrain metadata
+  (Hawaiʻi 6, Grand Canyon 4, Teton 5, Tahoe 4, Rainier 5, Moab 4 callouts, no repeats) plus gating
+  checks (ground, >8,000 ft AGL, paused, crashed, low near runway: silent). Every landmark lands on a
+  terrain mesh. QA: when the sound ask resolves (ship or drop, preview branch deleted), push this
+  branch to autopilot-preview, fly it (Hawaiʻi air start east round Diamond Head; KGCN north over the
+  rim), check the label's legibility over bright snow/sand and that nothing shows over the crash panel.
+  Landmark facts are from memory; heights used: Diamond Head 761 ft, Grand Teton 13,775, Mount Moran
+  12,605, Teton Pass 8,431, Mt Tallac 9,735, Rainier 14,410, Little Tahoma 11,138, Tahoe 1,645 ft deep.
 
 - 2026-12-07 QA run 12: **awaiting owner** (try-this ask `2026-12-07-sound-try`). No owner notes or
   answered asks; no paused flag. Diff read, `npm run build` passes. preview_start "horizon-build"

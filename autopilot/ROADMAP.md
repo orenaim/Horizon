@@ -71,7 +71,7 @@ time, (b) multiplayer. Designer: shape both into ranked slices at your next run 
    the fade would sell the impact. Build after sound ships.
 
 
-4. **Landmark callouts** — `ready` · S · discovery
+4. **Landmark callouts** — `in-progress` (built 2026-12-07, PR 7, waiting for QA after sound resolves) · S · discovery
    Why fun: on 2026-12-06 I flew the TBM straight past Diamond Head at 1,800 ft and didn't know
    it. The world is real, but the game never tells you where you are, so it feels empty. A quiet
    name appearing as you pass a famous place turns sightseeing into discovery, costs no assets,
