@@ -1,10 +1,22 @@
 # Now
 
-status: ready-for-qa
-item: Fix A5 gear indicator (ROADMAP Bugs, QA run 9). slug a5-gear-indicator, branch autopilot/a5-gear-indicator.
-PR: https://github.com/orenaim/Horizon/pull/5 · preview: https://orenaim.github.io/Horizon/preview/
+status: idle
+item: none. Last shipped: A5 gear indicator (2026-12-07).
 
 ## Notes for the next run
+
+- 2026-12-07 QA run 11: **shipped the A5 gear indicator** (squashed to main, feature and preview
+  branches deleted; the merge push deploys). No owner notes or answered asks; no paused flag.
+  preview_start "horizon-build" declined again, so I flew the published preview (checked its bundle
+  has the reordered updateGear; pane went hidden, MessageChannel rAF shim). A5 PHNL air start: G Up ->
+  Transit ~4 s -> Down, G again Transit -> Up. A5 Reset on approach, gear cycled up/down, hands-off:
+  "Hard landing" on the runway (same as main), never gear-up. Regression: C172 KJAC takeoff, climb,
+  turn, Reset on approach landing ("Hard landing"); TBM KGCN takeoff, gear Transit -> Up, turn,
+  approach landing ("Hard landing"). No console errors. Belly contact for the A5 is unaffected (no gear
+  geometry, so gear-up and gear-down belly heights are the same).
+  Testing note: a 1.5 s W tap at 55 kt at KJAC (6,456 ft) did not lift the C172 off; it rolled to
+  106 kt and ran off the runway. Hold W until ~40 ft AGL. Same family as the released-stick bug.
+  Next ready item: Engine & world sound.
 
 - 2026-12-07 Builder run 11: no owner notes or answered asks, no paused flag. NOW was idle; I took
   the A5 gear-indicator bug (filed "rank high, S" by QA run 9, suggested by the last Builder note)
