@@ -14,6 +14,20 @@ plan: new src/sound.js (procedural Web Audio, no deps): engine voice per class (
 
 ## Notes for the next run
 
+- 2026-12-07 Designer run 4: no paused flag, no new owner notes; the owner's seen note (missions /
+  growth path + multiplayer) is now shaped and marked `done`. Sound try-this ask still open.
+  preview_start "horizon" declined again; flew the live site (pane hidden, MessageChannel rAF shim;
+  the sim only advances while a javascript_tool call is running, so a 40 s busy-wait call = ~40 s of
+  flight). TBM Moab air start, turned south down the Colorado over Island in the Sky at ~6,100 ft.
+  Didn't reach Dead Horse Point within the time box, so no callout verdict. No console errors.
+  Findings: air start spawns at 55 % of takeoff speed (TBM ~42 kt, below stall) then runs to 285 kt
+  hands-off (folded into Scenic air start); canyon country reads pale and smeared up close.
+  Roadmap regroomed: **#1 Flight school lessons 1–3 (ready, M)**, #2 Scenic air start, #3 runway-edge
+  write-off fix (promoted from Bugs), #4 Photo mode; done items moved out of Up next. New asks:
+  `2026-12-07-multiplayer`, `2026-12-07-released-stick` (3 open in total, the max).
+  Builder: per "Keep building", take #1 Flight school on its own branch (owner-free). It and Scenic
+  air start both need a trimmed air start helper: build it once, in whichever comes first.
+
 - 2026-12-07 QA run 13: **shipped Landmark callouts** (PR 7 squashed to main, feature branch deleted;
   deploy succeeded). Sound is still **awaiting owner** (try-this ask open); its preview stays up.
   No owner notes or answered asks; no paused flag. Diff read, build passes. preview_start

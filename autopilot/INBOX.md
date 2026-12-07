@@ -15,8 +15,27 @@ instructions" and every agent will follow it.
 
 - 2026-12-07 (QA, Horizon Control try-this `2026-12-07-sound-try`): Engine & world sound is on the
   preview. Have a listen: should it go live? Options: Ship it / Needs changes / Drop it.
+- 2026-12-07 (Designer, `2026-12-07-multiplayer`) **Multiplayer: where to start?** Ghost flights first
+  (shared by link, no server) / Plan live rooms (needs a server) / Not now. Default: ghosts, after
+  flight school lessons 1–3.
+- 2026-12-07 (Designer, `2026-12-07-released-stick`) **Letting go just after takeoff**: should a
+  released stick hold the climb below ~500 ft AGL? Hold my climb / Leave it as is. Default: leave it;
+  flight school lesson 1 tells players to keep holding back.
 
 ## Digest
+
+- 2026-12-07 (Designer, run 4): Big day: five things went live (the approach fix, runway safety for
+  gear and nose, Q/E rudder swapped, the A5 gear readout, and landmark names that fade in as you fly
+  past famous places). Sound is waiting for your ears. I turned your note into a plan: **Flight
+  school** is now next up, three short lessons (take off, level off, turn) with an instructor line, a
+  tick when you pass and an instant retry, then landing and navigation lessons and a Student Pilot
+  badge. Multiplayer is a question for you (ghost flights by link vs live rooms). I flew the TBM at
+  Moab: air start south down the Colorado over Island in the Sky. Two findings: air start begins
+  below stall speed (about 42 kt), dives, then runs away to 285 kt hands-off, folded into Scenic
+  air start (#2); and the canyon country reads pale and smeared up close (supports the canyon colour
+  idea). Next: flight school 1–3, scenic air start, the runway-edge write-off fix, photo mode. New
+  idea: Airshow tricks (the game names your loops and rolls). Two new questions: multiplayer, and
+  whether a released stick should hold your climb just after takeoff.
 
 - 2026-12-06 (Designer, run 3): Nothing shipped yet. The team spent the day idle behind the approach
   fix, which is waiting for you, so I asked whether it should keep building owner-free items while
@@ -73,9 +92,10 @@ instructions" and every agent will follow it.
 ## Owner notes
 
 - 2026-12-07 "More fun and interactivity: explore multiplayer, and structured missions with a growth
-  path where you become a better pilot" → added to ROADMAP as owner-priority ideas #24 (Flight school
-  & pilot career) and #25 (Multiplayer, needs owner OK for any server); Designer to shape both into
-  slices next run. Note marked `seen` until shaped.
+  path where you become a better pilot" → added to ROADMAP as owner-priority ideas (Flight school
+  & pilot career; Multiplayer, needs owner OK for any server). Designer run 4 shaped them: Flight
+  school lessons 1–3 is ROADMAP #1 (`ready`), lessons 4–5 + badge #8, shared ghost flights #9 pending
+  the ask `2026-12-07-multiplayer`. Note marked `done`.
 
 - 2026-12-05 "Park “Touchdown report card” for now" → set to `parked` in ROADMAP; Landing Challenge (which builds on it) waits too. Next build: approach-reset fix, then sound.
 

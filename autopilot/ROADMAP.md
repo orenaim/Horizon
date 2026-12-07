@@ -25,37 +25,94 @@ answers today's biggest feeling: the world is real but the game never tells you 
 Air start is also untrimmed (folded into Scenic air start). New ideas: Follow the leader,
 Ridge-lift glider. Runway-excursion bug is ranked in Bugs (M, after ground safety).
 
+Groomed 2026-12-07 (Designer, run 4; flew the live site: TBM, Moab, air start south from KCNY
+down the Colorado toward Dead Horse Point). Five things shipped in a day, all fixes and polish plus
+landmark callouts; sound waits on the owner's ears. The owner's 2026-12-07 note asked for structured
+missions with a growth path, and multiplayer. This groom turns that into concrete slices: **Flight
+school, lessons 1–3** is now #1 (owner priority, no owner approval needed, built on what exists),
+lessons 4–5 + pilot badge are #8, and multiplayer is put to the owner as a choice (shared ghost
+flights with no server vs live rooms that need one). Also: the runway-edge write-off (QA, M) is
+promoted to #3, since flight-school students will taxi and swerve; a crash sound follows sound;
+new idea **Airshow tricks**. Shipped items moved out of this list (see SHIPPED.md).
+Found today: air start spawns at 55 % of takeoff speed (TBM ≈ 42 kt, below the stall,
+`world.start()` src/main.js ~3425), so every air start dives a few hundred feet to gain speed and
+then keeps accelerating past 270 kt hands-off. Folded into Scenic air start.
+
 ## Up next
 
-**Owner direction 2026-12-07 (Horizon Control note): explore two areas and build features around
-them: (a) structured missions / a pilot growth path where you learn to fly and gain skills over
-time, (b) multiplayer. Designer: shape both into ranked slices at your next run (see the two new
-`idea` items at the end of this list), and rank the first owner-free missions slice near the top.**
+**Owner direction 2026-12-07 (Horizon Control note):** structured missions / a pilot growth path, and
+multiplayer. Slices: #1 and #8 (flight school), #9 (shared ghosts, pending the owner's choice).
 
+1. **Flight school: lessons 1–3 (takeoff, level off, turns)** — `ready` · M · goals · **owner priority 2026-12-07**
+   Why fun: today a new player gets a runway and no idea what "good" looks like. Short lessons with
+   one clear goal, an instructor line and a tick when you nail it are the first rung of the growth
+   path the owner asked for, and the frame every later mission (landing, deliveries, challenges) plugs into.
+   Build: setup gains a mode switch above 01 · Area: **Free flight · Flight school** (the eyebrow
+   "Free flight · Clear skies" becomes the selected mode). Flight school shows a lesson list instead of
+   area/departure/aircraft: each lesson is a fixed setup (area, airport/runway or air-start pose,
+   aircraft = C172) + a goal checker that reads `world.state` every frame. During a lesson: a short
+   instructor line top-centre (same light family as landmark callouts, `.impeccable.md`), a live goal
+   readout ("Climb through 500 ft · 320 ft"), and on success a quiet pass card (lesson name, time,
+   "Next lesson" / "Fly again" / "Free flight from here"). A crash shows the existing crash panel with
+   "Try lesson again" as the first action. Progress (✓ per lesson, best time) in localStorage
+   (`horizon.school.v1`, try/catch like sound). Lessons, all at Hawaiʻi PHNL in clear air:
+   (1) **Takeoff**: runway start, "Full throttle, hold W gently past 55 kt and keep holding to 500 ft."
+       Pass: 500 ft AGL without touching down again. (Instructor copy works around the released-stick
+       trap until the owner decides on it.)
+   (2) **Climb and level off**: air start trimmed at 1,500 ft. Pass: reach 3,000 ft, then hold
+       3,000 ± 150 ft for 15 s (a ring on the altitude readout fills as you hold).
+   (3) **Turns**: air start at 3,000 ft heading 080. Pass: turn left to 350 and roll out ±10°, then
+       right to 170 ±10°, bank never over 45°, altitude ±300 ft.
+   Lessons 2–3 need a trimmed air start: reuse the hidden-physics-steps trim from the approach fix
+   (shared with Scenic air start #2; whichever is built first owns the helper).
+   Done when: a first-time player can pick Flight school, pass lessons 1–3 in order with keyboard or
+   touch, the ticks survive a reload, failing a goal or crashing offers an instant retry, Free flight
+   is unchanged, and README Controls/Current scope mention Flight school. Not a flight-feel change.
 
-1. **Fix: ground safety (gear and nose stay put on the runway)** — `done` (shipped 2026-12-07, QA) · S · bug
-   Why: two first-minute traps that end a flight before it starts, both filed by QA 2026-12-06:
-   pressing G on the ground retracts the gear ("Landed gear up", written off), and holding S on the
-   takeoff roll pitches the nose through the runway ("Nose-low arrival" at 0 ft/min) in the C172,
-   TBM and A5. Same code area, both tiny, neither changes how the aircraft flies in the air.
-   Build: (a) `toggleGear()` (src/main.js ~3144) ignores gear-up while any wheel is on the ground
-   and toasts "Gear stays down on the ground" (gear-down always allowed; the touch Gear button
-   shares it). (b) On the ground, floor the pitch command at 0 (src/main.js ~3583) so forward
-   stick holds the nosewheel on the runway; nose-up rotation unchanged.
-   Done when: G on the takeoff roll in all five aircraft shows the toast and the flight continues;
-   full forward stick for 3 s on the roll in C172, TBM and A5 at two airports never writes the
-   plane off; rotation, liftoff and gear-up after liftoff behave exactly as on main.
+2. **Scenic air start** — `ready` · S
+   Why fun: "Air start" today drops you at ~8,500 ft over the departure airport, pointing at
+   flat plateau; the canyon is a minute away. The first ten seconds should be the money shot.
+   Each area's blurb already describes a hero line ("cross the rim… follow the gorge west").
+   Build: one hand-picked air-start pose per area (position, altitude AGL, heading, speed) on its
+   hero line: e.g. Grand Canyon just over the South Rim at Grandview Point heading north-west, low
+   over the gorge; Hawaiʻi off Diamond Head heading along Waikīkī; Tahoe over Emerald Bay; Teton
+   abeam the Grand Teton's east face; Rainier at the summit's shoulder; Moab over Dead Horse Point.
+   Store them next to the area's `blurb`. "Air start" uses that pose (keep the airport-based air
+   start reachable when a non-default departure airport is picked). Trimmed level at cruise. Seen 2026-12-06: today's air start is not trimmed either: TBM over PHNL at
+   68 % throttle, hands off, ran 100 → 247 kt in 40 s while sinking ~300 ft/min. Hand over at a
+   throttle that holds the start speed (iterate a few hidden physics steps, as the approach fix does).
+   Seen 2026-12-07 (Moab): `world.start()` sets air-start speed to 55 % of takeoff speed (TBM ≈ 42 kt,
+   below the stall), so it dives a few hundred feet, then ran to 278 kt hands-off at 64 % throttle.
+   Start at a sensible cruise speed (e.g. ~1.6× takeoff) as well as trimmed. Share the trim helper
+   with Flight school #1.
+   Done when: picking any area + Air start puts the landmark in frame within the first 3 s, the
+   aircraft is level and stable hands-off, terrain clearance ≥ 1,000 ft, and the setup preview /
+   copy describe it accurately.
 
-2. **Swap Q/E rudder (Q = left)** — `done` (shipped 2026-12-07, QA run 10) · S · bug · **owner approved 2026-12-07** (Horizon Control)
-   Why: Q yaws the nose right today; every other pair has the left-hand key turn left. Owner said swap.
-   Build: flip the sign of `rudder` in `updateFlight()` (src/main.js ~3527) so Q = left; check the
-   rudder surface animation and nosewheel steering still match the yaw direction; README Controls
-   already says "Q / E: rudder" (make it "Q / E: rudder left / right").
-   Done when: holding Q turns the nose left in the air and on the ground in at least two aircraft,
-   E turns right, the rudder surface deflects the matching way; nothing else changes. Its own small
-   PR; no owner ask needed (already approved).
+3. **Fix: rolling off the runway edge is a write-off** — `ready` · M · bug (QA 2026-12-06, run 4)
+   Why: swerving off the pavement at taxi speed ends the flight (KGCN C172 at 35 kt "Heavy impact",
+   KCNY TBM at 45 kt "Came down away from a runway" at 0 ft/min; A5 at KTVL steered off by a roll key).
+   Flight-school students will do this constantly. Full analysis in Bugs (QA run 4 entry).
+   Build: (a) a rolling aircraft follows terrain down any step at the pavement edge instead of going
+   "airborne" and falling (src/main.js ~3820, `CONTACT_BAND`); (b) in `classifyImpact` (src/crash.js
+   ~72), a level roll (sink < 200 ft/min, bank < 10°) onto rough ground below ~60 kt is not a write-off:
+   the plane decelerates hard, a toast says "Ran off the runway", and the flight continues; above
+   60 kt keep today's outcome. Ground contact rules only, not flight feel.
+   Done when: the two QA repros (C172 KGCN 03 hold E at 33 kt; TBM KCNY 03 hold Q at 30 kt) roll onto
+   the dirt, stop, and can taxi back; an F-35 overrun at 150+ kt is still written off; normal takeoffs
+   and landings at three airports unchanged.
 
-3. **Engine & world sound** — `in-progress` (awaiting owner's listen, 2026-12-07) · M
+4. **Photo mode** — `ready` · S
+   Why fun: the scenery is the star; let players capture and share it.
+   Build: `O` (and a pause-menu button) freezes the sim and hides all UI; drag orbits around the
+   aircraft, wheel dollies, `[`/`]` or a slider sets FOV (20–90°), a small light toolbar
+   (Save · Hide aircraft · Exit) that itself hides when you press `H`. Save writes a PNG of the
+   canvas at native resolution (`preserveDrawingBuffer` only during the capture, or render once
+   to a target) named `horizon-<area>-<yyyymmdd-hhmm>.png`. `Esc`/`O` resumes exactly where you were.
+   Done when: you can frame a shot of the aircraft over the Grand Canyon from below and save a
+   clean PNG with no HUD; resuming continues the flight with no jolt; README Controls updated.
+
+5. **Engine & world sound** — `in-progress` (awaiting owner's listen, 2026-12-07) · M
    Why fun: flight with no sound feels dead; sound is half of "cinematic".
    Owner chose synthesised sound (2026-12-05).
    Build: procedural Web Audio (no new deps, no downloads): one engine voice per class
@@ -70,51 +127,12 @@ time, (b) multiplayer. Designer: shape both into ranked slices at your next run 
    Follow-up idea (QA 2026-12-07, S): a crash cuts the mix to silence; a short crunch/boom before
    the fade would sell the impact. Build after sound ships.
 
-
-4. **Landmark callouts** — `done` (shipped 2026-12-07, PR 7) · S · discovery
-   Why fun: on 2026-12-06 I flew the TBM straight past Diamond Head at 1,800 ft and didn't know
-   it. The world is real, but the game never tells you where you are, so it feels empty. A quiet
-   name appearing as you pass a famous place turns sightseeing into discovery, costs no assets,
-   and is the foundation for postcards and tours later.
-   Build: 6–10 hand-picked landmarks per area stored next to each area's `blurb` (name, one-line
-   fact, lat/lon or world x/z, radius), e.g. Hawaiʻi: Diamond Head, Waikīkī, Pearl Harbor,
-   Hanauma Bay, Nā Pali Coast, Waimea Canyon; Grand Canyon: Grandview Point, Horseshoe Bend,
-   Colorado River, Hermit Creek; Teton: Grand Teton, Jackson Lake, Teton Pass; Tahoe: Emerald Bay,
-   Truckee; Rainier: summit, Carbon Glacier; Moab: Dead Horse Point, the confluence. When the
-   aircraft comes within the radius (and below ~8,000 ft AGL), a lower-third label fades in for
-   ~4 s: name in the display face, one quiet line beneath ("Volcanic tuff cone · 761 ft"). Each
-   landmark fires once per flight; never during takeoff roll or final approach (below 500 ft AGL
-   near a runway). Light visual family as the existing toasts; see `.impeccable.md`.
-   Done when: flying the blurb's hero line in every area shows at least 3 callouts, positions are
-   correct on the nav map, no callout repeats in a flight, and nothing appears over the crash panel.
-
-5. **Scenic air start** — `ready` · S
-   Why fun: "Air start" today drops you at ~8,500 ft over the departure airport, pointing at
-   flat plateau; the canyon is a minute away. The first ten seconds should be the money shot.
-   Each area's blurb already describes a hero line ("cross the rim… follow the gorge west").
-   Build: one hand-picked air-start pose per area (position, altitude AGL, heading, speed) on its
-   hero line: e.g. Grand Canyon just over the South Rim at Grandview Point heading north-west, low
-   over the gorge; Hawaiʻi off Diamond Head heading along Waikīkī; Tahoe over Emerald Bay; Teton
-   abeam the Grand Teton's east face; Rainier at the summit's shoulder; Moab over Dead Horse Point.
-   Store them next to the area's `blurb`. "Air start" uses that pose (keep the airport-based air
-   start reachable when a non-default departure airport is picked). Trimmed level at cruise. Seen 2026-12-06: today's air start is not trimmed either: TBM over PHNL at
-   68 % throttle, hands off, ran 100 → 247 kt in 40 s while sinking ~300 ft/min. Hand over at a
-   throttle that holds the start speed (iterate a few hidden physics steps, as the approach fix does).
-   Done when: picking any area + Air start puts the landmark in frame within the first 3 s, the
-   aircraft is level and stable hands-off, terrain clearance ≥ 1,000 ft, and the setup preview /
-   copy describe it accurately.
-
-
-6. **Photo mode** — `ready` · S
-   Why fun: the scenery is the star; let players capture and share it.
-   Build: `O` (and a pause-menu button) freezes the sim and hides all UI; drag orbits around the
-   aircraft, wheel dollies, `[`/`]` or a slider sets FOV (20–90°), a small light toolbar
-   (Save · Hide aircraft · Exit) that itself hides when you press `H`. Save writes a PNG of the
-   canvas at native resolution (`preserveDrawingBuffer` only during the capture, or render once
-   to a target) named `horizon-<area>-<yyyymmdd-hhmm>.png`. `Esc`/`O` resumes exactly where you were.
-   Done when: you can frame a shot of the aircraft over the Grand Canyon from below and save a
-   clean PNG with no HUD; resuming continues the flight with no jolt; README Controls updated.
-
+6. **Crash sound** — `idea` → `ready` once sound ships · S · senses (QA follow-up 2026-12-07)
+   Why: today a crash cuts the mix to silence. A short procedural crunch (noise burst through a falling
+   low-pass, plus a low thump; water: a splash) before the fade sells the impact and makes "You walked
+   away" land. Build in `src/sound.js` next to the touchdown chirp, triggered where the crash panel opens.
+   Done when: every crash kind makes one distinct sound before the existing fade; nothing on Rewind.
+   Blocked until Engine & world sound is live.
 
 7. **Golden hour & dusk light** — `ready` · M (slice 1 of "time of day")
    Why fun: sunset over Oʻahu or the Grand Canyon is the screenshot people share; pairs with photo mode.
@@ -126,8 +144,50 @@ time, (b) multiplayer. Designer: shape both into ranked slices at your next run 
    in the PR), no shader errors, no framerate drop, the setup's preview reflects the choice.
    Next slice (idea): runway edge/approach lights and town lights for Dusk.
 
+8. **Flight school: lessons 4–5 + pilot badge** — `idea` (shape after #1 ships) · M · goals
+   (4) **Find your way**: air start over Pearl Harbor; fly to Diamond Head using the nav map; pass when
+   its landmark callout fires (reuses Landmark callouts). (5) **Land it**: Reset on approach PHNL 08L;
+   pass = a touchdown on the runway that isn't hard or written off. Completing 1–5 awards a **Student
+   pilot** badge on the setup screen. Later rungs (not in this slice): Private pilot (crosswind,
+   mountain fields), Commercial (TBM, night), each with 3–5 lessons; Landing Challenge, Bush-pilot
+   deliveries and Emergency scenarios become the rank's checkrides. Ranks are badges and suggestions;
+   default is that nothing in Free flight gets locked (locking aircraft would rework an existing feature,
+   owner approval).
 
-8. **Touchdown report card** — `parked` · S · owner parked it 2026-12-05 (Horizon Control); do not build until un-parked. Tone when it returns: stars + one word (owner's answer).
+9. **Multiplayer, step 1: shared ghost flights** — `idea` · M · **waiting on the owner's choice** (ask `2026-12-07-multiplayer`)
+   Why fun: flying with friends without any server. Record your flight (position/attitude at 5 Hz,
+   ~6 KB per 5 min, quantised and compressed), "Share flight" copies a link whose `#` fragment holds it
+   (never sent to any server); a friend opening it flies alongside your translucent ghost from the same
+   start, with your name-free trail. Also the base for Ring races (#20) and Daily flight (#17).
+   If the owner prefers live rooms: a small realtime relay (WebSocket or WebRTC with a signalling
+   host) is an external service: needs the owner's OK and a separate proposal (cost, hosting, moderation).
+   If the owner says "Not now", park it.
+
+10. **Sense of speed** — `idea` · S
+    Low and fast through a canyon should feel fast. Subtle FOV widening with speed, faint wingtip
+    vapour in high-g pulls, a touch of camera buffet near the ground at high speed, and a canyon-
+    wall "whoosh" once sound exists. All cosmetic, capped, and off in cockpit view if it's nauseating.
+
+11. **Canyon colour & close-range detail** — `idea` · M
+    Seen 2026-12-05: the Grand Canyon reads beige-green rather than banded red rock, and the
+    ground goes smeary below ~1,000 ft AGL. A per-area colour grade on the terrain material
+    (lift reds/ochres in canyon country) plus a tiling detail/noise texture that fades in near the
+    camera. Scenery-only, no new downloads beyond a small detail texture. Pairs with Golden hour.
+
+12. **Airshow tricks** — `idea` · M · mastery
+   Why fun: the sim already flies loops and rolls, but nothing notices. Recognise a handful of
+   manoeuvres from the attitude history (loop, aileron roll, barrel roll, Immelmann, split-S,
+   knife-edge pass, low pass under 100 ft AGL) and flash the name with a small combo counter, scored
+   higher when tight and clean. A "smoke on" key pairs with Smoke trail toggle. Different from
+   everything else in the game: playful mastery for people who don't want to land.
+
+13. **Follow the leader** — `idea` · M
+   A friendly lead aircraft (same model family, a different livery) flies each area's hero line
+   at a sensible speed; you form up on its wing and it calls landmarks over a text "radio" line.
+   Teaches flying by imitation, shows off the best route, and makes the sky feel inhabited. Later:
+   it lands first and you follow it down. Builds on Landmark callouts and Scenic air start.
+
+14. **Touchdown report card** — `parked` · S · owner parked it 2026-12-05 (Horizon Control); do not build until un-parked. Tone when it returns: stars + one word (owner's answer).
    Why fun: every flight ends in a landing, and right now a great one is met with silence.
    This is the cheapest "I want to try that again" in the game.
    Build: extend the `impact` passed to `onTouchdown` (or read `world.state` at that moment) with
@@ -143,8 +203,7 @@ time, (b) multiplayer. Designer: shape both into ranked slices at your next run 
    live in one constant per aircraft class (light / turboprop / jet / A380 can be gentler);
    no card on the takeoff roll; README "Current scope" mentions graded landings accurately.
 
-
-9. **Landing Challenge + personal bests** — `ready` · S (depends on the report card, #8; blocked while #8 is parked)
+15. **Landing Challenge + personal bests** — `ready` · S (depends on the report card, #14; blocked while it is parked)
    Why fun: turns the report card into a goal you replay to beat.
    Build: a "Challenge" toggle next to Runway / Air start in setup. It reuses `resetOnApproach()`
    (3° glidepath, configured) but starts at 3 nm with a light crosswind offset of ±1–2° heading
@@ -155,85 +214,49 @@ time, (b) multiplayer. Designer: shape both into ranked slices at your next run 
    Done when: a player can fly 3 attempts in a row in under 3 minutes with one key between them,
    and bests survive a reload.
 
-
-10. **Sense of speed** — `idea` · S
-    Low and fast through a canyon should feel fast. Subtle FOV widening with speed, faint wingtip
-    vapour in high-g pulls, a touch of camera buffet near the ground at high speed, and a canyon-
-    wall "whoosh" once sound exists. All cosmetic, capped, and off in cockpit view if it's nauseating.
-
-
-11. **Canyon colour & close-range detail** — `idea` · M
-    Seen 2026-12-05: the Grand Canyon reads beige-green rather than banded red rock, and the
-    ground goes smeary below ~1,000 ft AGL. A per-area colour grade on the terrain material
-    (lift reds/ochres in canyon country) plus a tiling detail/noise texture that fades in near the
-    camera. Scenery-only, no new downloads beyond a small detail texture. Pairs with Golden hour.
-
-
-12. **Follow the leader** — `idea` · M
-   A friendly lead aircraft (same model family, a different livery) flies each area's hero line
-   at a sensible speed; you form up on its wing and it calls landmarks over a text "radio" line.
-   Teaches flying by imitation, shows off the best route, and makes the sky feel inhabited. Later:
-   it lands first and you follow it down. Builds on Landmark callouts and Scenic air start.
-
-13. **Bush-pilot deliveries** — `idea` · M
+16. **Bush-pilot deliveries** — `idea` · M
    Original goal loop across the 17 real airfields: setup offers a "Job board" of 3 deliveries
    ("Medical supplies, Tusayan → Marble Canyon, 41 nm") with a payout that rewards a smooth
    landing and penalises time over a par. Completing jobs fills a local logbook and unlocks the
    next job tier (bigger airframe, shorter strip, mountain field). Needs the report card and Landing Challenge first.
 
-
-14. **Daily flight** — `idea` · S (after Landing Challenge)
+17. **Daily flight** — `idea` · S (after Landing Challenge)
    One seeded challenge per day (area, aircraft, runway, wind offset from the date), same for
    every player without any server. Result card gets a "Copy result" button producing a short
    text line, e.g. "Horizon 06 Dec · PHNL 08L · ★★★ 94". Nothing is uploaded.
 
-
-15. **A world that's alive** — `idea` · M
+18. **A world that's alive** — `idea` · M
    Discovery and scale: a few ambient actors per area on simple splines — airliners on approach
    to PHNL, hot-air balloons drifting at dawn over Moab, a seaplane on Lake Tahoe, ravens or
    hawks circling canyon rims, whale spouts off the north shore. Low-poly, self-built, culled by
    distance. Makes the empty sky feel like a place.
 
-
-16. **Sightseeing tours with postcards** — `idea` · M
+19. **Sightseeing tours with postcards** — `idea` · M
    Discovery checkpoints at real landmarks per area (e.g. Diamond Head, Nā Pali, Horseshoe Bend);
    fly near one to "collect" a postcard (rendered with photo mode's capture); collection saved
    locally and shown on the setup preview.
 
-
-17. **Ring races with ghost** — `idea` · L
+20. **Ring races with ghost** — `idea` · L
     Time-trial gates through canyons/valleys; replays your best run as a ghost plane. Split into
     gates+timer first, ghost second.
 
-
-18. **Emergency scenarios** — `idea` · M
+21. **Emergency scenarios** — `idea` · M
     Engine failure at altitude, glide to the nearest field; scored with the report card.
 
-
-19. **Smoke trail toggle** — `idea` · S
+22. **Smoke trail toggle** — `idea` · S
     Coloured smoke for aerobatics; cheap and joyful. Good filler between M items.
 
-
-20. **Flight log / pilot profile** — `idea` · S
+23. **Flight log / pilot profile** — `idea` · S
     Hours flown, landings (with stars), airfields visited, per aircraft; saved locally.
 
+24. **Weather: wind, gusts, low cloud** — `idea` · L · owner approval (physics feel)
 
-21. **Weather: wind, gusts, low cloud** — `idea` · L · owner approval (physics feel)
-
-22. **Ridge-lift glider** — `idea` · L · owner approval (new aircraft, flight feel)
+25. **Ridge-lift glider** — `idea` · L · owner approval (new aircraft, flight feel)
    A sailplane towed to 3,000 ft AGL, then engine-less: wind blowing onto the Teton east face or
    the Rainier crest gives lift you can feel on a vario tone. Pure, quiet, very different from
    everything else in the game. Needs a wind model, so it comes after Weather.
 
-23. **Flight school & pilot career (owner priority 2026-12-07)** — `idea` · L, split before building
-   Owner asked for structured missions that slowly teach you to fly and a growth path where you
-   gain skills over time. Possible slices: (1) a short lesson track per skill (takeoff, climb and
-   level off, turns, approach, landing) with clear goals and a pass/fail check, (2) pilot ranks /
-   licences that unlock aircraft and harder areas, (3) a pilot logbook that records progress
-   (folds in Flight log #21), (4) Landing Challenge and Bush-pilot deliveries as later tiers.
-   All local (localStorage), no accounts. Designer: shape slice 1 into a `ready` item.
-
-24. **Multiplayer (owner asked to explore, 2026-12-07)** — `idea` · L · owner approval (external service)
+26. **Multiplayer (owner asked to explore, 2026-12-07)** — `idea` · L · owner approval (external service)
    Owner asked what multiplayer would look like. Any real multiplayer needs a server or relay,
    which is an external service and needs the owner's OK. Designer: write a short proposal
    (e.g. ghost replays shared by link with no server first; then a small realtime "fly together"
@@ -293,7 +316,7 @@ time, (b) multiplayer. Designer: shape both into ranked slices at your next run 
   feedback; fold into the sound / sense-of-speed items. (2) Air start at Mount Rainier faces 180 from
   KPLU, so the mountain is out of frame until you turn ~40° left: more support for **Scenic air start**.
 
-- 2026-12-06 (QA run 4) **Rolling off the side of a runway is almost always a write-off.**
+- 2026-12-06 (QA run 4) [promoted to Up next #3, 2026-12-07] **Rolling off the side of a runway is almost always a write-off.**
   C172 at KGCN 03 (Grand Canyon): taxi at ~33 kt, hold E: the nosewheel turns 80° in 3.5 s, the
   plane leaves the pavement and drops ~16 ft (6,609 → 6,593 ft) onto the ground beside it:
   "Heavy impact at 7 m/s, 1,600 ft/min", written off at 35 kt. TBM at KCNY 03 (Moab): hold Q at
