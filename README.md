@@ -20,7 +20,7 @@ Open `http://127.0.0.1:5173`.
 - `Q` / `E`: rudder
 - `↑` / `↓`: throttle
 - `F` / `V`: extend or retract flaps
-- `G`: landing gear
+- `G`: landing gear (it stays down while the wheels are on the ground)
 - `B`: speedbrake in the air, wheel brakes on the ground
 - `C`: cockpit/chase camera
 - Drag: look around (chase orbits the aircraft, cockpit turns your head)
