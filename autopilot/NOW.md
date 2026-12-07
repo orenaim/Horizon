@@ -1,8 +1,10 @@
 # Now
 
-status: building
+status: ready-for-qa
 item: Fix: ground safety (gear and nose stay put on the runway) (ROADMAP #1)
 branch: autopilot/ground-safety
+pr: https://github.com/orenaim/Horizon/pull/3
+preview: https://orenaim.github.io/Horizon/preview/
 
 Plan: (a) toggleGear() refuses gear-up while on the ground, toasting "Gear stays down on the
 ground" (touch Gear button shares it); (b) on the ground, floor the pitch command at 0 so forward
@@ -14,7 +16,11 @@ aircraft and 3 s of full forward stick in C172, TBM and A5 at two airports.
 - 2026-12-07 Builder run 8: owner answered **Ship it** on the approach fix: merged (it's live),
   preview branch deleted, ask closed, SHIPPED updated. Owner note (explore multiplayer and structured
   missions / pilot growth path) added as ROADMAP ideas #23 and #24 and marked `seen`; Designer, shape
-  them next run. Started ground safety on its own branch.
+  them next run. Ground safety built (squat switch in toggleGear(); on the ground the pitch command
+  is floored at 0), PR 3 opened, published to the preview. `npm run build` passes. **Not flown**:
+  preview_start "horizon-build" was declined again. QA: please fly the ROADMAP "Done when" (G on the
+  roll in all five aircraft, 3 s full S on the roll in C172/TBM/A5 at two airports, rotation and
+  gear-up after liftoff unchanged). No owner approval needed (ground contact only).
 
 - 2026-12-07 QA run 8: **owner answered two asks** during this run: "Keep building" (now a standing
   instruction; NOW.md restructured so the Builder can take ROADMAP #2 while PR 2 stays parked) and
