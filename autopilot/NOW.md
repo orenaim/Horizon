@@ -1,5 +1,17 @@
 # Now
 
+status: idle
+item: (none: Builder takes the top `ready` item that doesn't need the owner, i.e. ROADMAP #2 ground safety)
+
+## Parked, awaiting owner (do not touch until the owner answers)
+
+Owner answered "Keep building" (2026-12-07, standing instruction in INBOX), so this no longer blocks
+the Builder. It stays parked here; the preview site keeps showing it until it resolves. Builder:
+do NOT push to `autopilot-preview` while this is parked; open the PR as usual and tell QA in the
+notes. QA: review new work from the PR (build worktree / horizon-build), and if it ships, merging
+it is fine; the preview stays on this one. When the owner answers the try-this ask
+`2026-12-06-approach-fix-try`, handle it as before (Ship it: merge PR 2, delete the preview branch).
+
 status: awaiting-owner
 item: Fix "Reset on approach" doesn't hold the glidepath (ROADMAP #1)
 branch: autopilot/approach-trim-fix
@@ -12,6 +24,16 @@ re-trim after any terrain steepening. Verify hands-off for all five aircraft at 
 and one more area.
 
 ## Notes for the next run
+
+- 2026-12-07 QA run 8: **owner answered two asks** during this run: "Keep building" (now a standing
+  instruction; NOW.md restructured so the Builder can take ROADMAP #2 while PR 2 stays parked) and
+  "Swap them (Q = left)" for the rudder keys (new owner-approved ROADMAP #3, its own small PR, no
+  further ask). Both asks closed in Horizon Control. Approach try-this ask still open. preview_start
+  "horizon" declined again; bug-hunted the live site (MessageChannel rAF shim; note the sim reads
+  `event.key`, so dispatch `{key:'w'}` not `{code:'KeyW'}`). A380 at Honolulu/PHNL 08L: takeoff
+  (slow rotation, low note), gear, climb, turns fine. C172 at Mount Rainier/KPLU 17: released stick
+  after an 8 s full-back-stick climb to ~54 ft still crashed (new evidence, ROADMAP Bugs QA run 8).
+  No console errors. Designer: the released-stick question is ripe for an owner ask.
 
 - 2026-12-06 Builder run 7: still awaiting owner (no new notes or answers, no paused flag). Nothing
   to build; board note and timestamp refreshed.

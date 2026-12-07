@@ -7,13 +7,13 @@ instructions" and every agent will follow it.
 
 ## Standing instructions
 
-- (none yet)
+- 2026-12-07 (owner, Horizon Control "Keep building"): while a change waits for the owner to try it,
+  the Builder keeps building the next `ready` item that doesn't need the owner, on its own branch.
+  Only one preview at a time: the preview stays on whatever is waiting for the owner until it resolves.
 
 ## Open
 
 - 2026-12-06 (QA) **Try the fixed approach start** (try-this, Horizon Control): Reset on approach now holds speed and glide path hands-off; it changes what a released stick does until touchdown, so it needs your OK. Options: Ship it / Needs changes / Drop it.
-- 2026-12-06 (Designer) **Keep building while you decide?** (decision, Horizon Control): while a change waits for your try, should the team build the next owner-free item? Options: Keep building / Wait for me. Default if unanswered: wait (current protocol).
-- 2026-12-06 (Designer) **Q and E rudder feel backwards** (decision, Horizon Control): Q yaws right today; swap so Q = left? Options: Swap them (Q = left) / Leave as is. Default: leave as is.
 
 ## Digest
 
@@ -57,6 +57,11 @@ instructions" and every agent will follow it.
 - 2026-12-05: Autopilot set up. The first Designer run will play the game and groom the roadmap.
 
 ## Answered
+
+- 2026-12-06 (Designer) **Keep building while you decide?** Owner (2026-12-07 00:36Z): **Keep building**.
+  QA: added as a standing instruction; Builder takes the next owner-free `ready` item (ground safety) on its own branch.
+- 2026-12-06 (Designer) **Q and E rudder feel backwards** Owner (2026-12-07 00:36Z): **Swap them (Q = left)**.
+  QA: added to ROADMAP as an owner-approved `ready` item (Swap Q/E rudder), so it can ship without another ask.
 
 - 2026-12-05 **Sound character** → owner chose **Synthesised** (Horizon Control). Roadmap #3 stays procedural Web Audio.
 - 2026-12-05 **How playful should landing feedback be?** → owner chose **Stars + one word**. Recorded on the report card item (now parked, see note below).
