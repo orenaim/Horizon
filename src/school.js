@@ -35,6 +35,11 @@ class TakeoffGoal {
     this.liftedOffFor = 0;
   }
 
+  /** A rewind back onto the runway is a fresh takeoff roll, not a touchdown. */
+  rewound(flight) {
+    if (!flight.airborne) this.liftedOffFor = 0;
+  }
+
   update(dt, flight) {
     const keys = controlNames();
     this.groundY ??= flight.y;
@@ -293,6 +298,11 @@ export class FlightSchool {
     this.render({ line: "", label: "", value: "", progress: 0 });
     this.strip.classList.add("is-visible");
     document.body.classList.add("is-lesson");
+  }
+
+  /** Called after a rewind so a goal can forget what the rewind undid. */
+  rewound() {
+    if (this.lesson && !this.finished) this.goal?.rewound?.(this.sample());
   }
 
   end() {

@@ -12,6 +12,7 @@ import { preloadTbm930, tbm930Source, buildTbm930FromModel } from "./tbm930-glb.
 import { buildF35Model } from "./f35.js";
 import { preloadF35, f35Source, buildF35FromModel } from "./f35-glb.js";
 import { buildA380Model } from "./a380.js";
+import { FlightSound } from "./sound.js";
 import { preloadA380, a380Source, buildA380FromModel } from "./a380-glb.js";
 import "./styles.css";
 
@@ -1248,6 +1249,7 @@ document.querySelector("#app").innerHTML = `
         <button id="rewindButton" type="button">Rewind five seconds</button>
         <button id="resetButton" type="button">Reset on runway</button>
         <button id="approachButton" type="button">Reset on approach</button>
+        <button id="soundButton" type="button" aria-pressed="true">Sound · On</button>
         <button id="exitButton" type="button">Return to flight setup</button>
       </div>
     </aside>
@@ -4201,6 +4203,7 @@ class FlightWorld {
     }
     this.crashEffects.update(dt);
     this.updateFlight(dt);
+    this.onFrame?.(dt);
     this.updateCamera(dt);
     this.updateSun();
     this.updateClouds(dt);
@@ -4649,6 +4652,7 @@ function closeExpandedMap() {
 function rewind() {
   if (lessonCardOpen) return;
   const recovered = world.rewind();
+  if (recovered) school.rewound();
   hideCrashPanel();
   if (recovered) showToast("Rewound five seconds");
   else showToast("Fly a little longer before rewinding");
@@ -4705,9 +4709,43 @@ function showCrashPanel(impact) {
   }, 2600);
 }
 
-world.onCrash = showCrashPanel;
+world.onCrash = (impact) => {
+  sound.crash(impact);
+  showCrashPanel(impact);
+};
 world.onTouchdown = (impact) => {
+  sound.touchdown(impact);
   if (impact.outcome === "hard") showToast("Hard landing");
+};
+
+const sound = new FlightSound();
+const soundButton = document.querySelector("#soundButton");
+function updateSoundButton() {
+  soundButton.textContent = `Sound · ${sound.enabled ? "On" : "Off"}`;
+  soundButton.setAttribute("aria-pressed", String(sound.enabled));
+}
+updateSoundButton();
+soundButton.addEventListener("click", () => {
+  sound.setEnabled(!sound.enabled);
+  updateSoundButton();
+});
+world.onFrame = (dt) => {
+  const state = world.state;
+  const onGround = !world.airborne;
+  sound.update(dt, {
+    aircraftId: world.aircraftId,
+    active: world.running && !world.paused,
+    crashed: world.crashed,
+    engineRunning: state.engineRunning,
+    throttle: state.throttle,
+    airspeedKt: state.velocity,
+    stallKt: AIRCRAFT[world.aircraftId].takeoff,
+    onGround,
+    onWater: onGround && world.surfaceAt(state.position.x, state.position.z) === "water",
+    cockpit: world.cameraMode === "cockpit",
+    gearPosition: state.gearPosition,
+    flapPosition: state.flapPosition,
+  });
 };
 world.onFuelExhausted = () => showToast("Fuel exhausted · engine shut down");
 
@@ -4771,6 +4809,7 @@ document.querySelector("#airStartButton").addEventListener("click", () => {
 
 /** Swaps the setup screen for the flight view once an aircraft is in place. */
 function enterFlight(aircraftId, modeLabel, message) {
+  sound.start();
   setup.classList.add("is-hidden");
   setup.setAttribute("aria-hidden", "true");
   hud.classList.add("is-visible");
@@ -4874,11 +4913,15 @@ function updatePauseLabels() {
   document.querySelector("#crashResetButton").textContent = lesson ? "Rewind five seconds" : "Restart on runway";
 }
 
+let lessonRunwayRestore = null;
+
 function startLesson(lesson) {
   const index = schoolAirportIndex();
   if (index === -1) return;
   const airport = AIRPORTS[index];
   const end = airport.ends.find(({ ident }) => ident === "08R") ?? airport.ends[airport.selected ?? 0];
+  // Remember the pilot's own runway so leaving the lesson hands it back.
+  lessonRunwayRestore ??= { airport, selected: airport.selected ?? 0 };
   airport.selected = airport.ends.indexOf(end);
   world.applyRunway(airport, end);
   airportIndex = index;
@@ -5295,6 +5338,13 @@ document.querySelector("#exitButton").addEventListener("click", () => {
   currentLesson = null;
   closeLessonCard();
   updatePauseLabels();
+  if (lessonRunwayRestore) {
+    const { airport, selected } = lessonRunwayRestore;
+    lessonRunwayRestore = null;
+    airport.selected = selected;
+    world.applyRunway(airport, airport.ends[selected]);
+    updateAirport();
+  }
   if (mode === "school") {
     refreshLessonList({ pickNext: true });
     updateAirport();

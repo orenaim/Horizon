@@ -1,18 +1,84 @@
 # Now
 
-status: awaiting-owner
-ask: 2026-12-07-sound-try (try-this in Horizon Control)
-pr: https://github.com/orenaim/Horizon/pull/6
-preview: https://orenaim.github.io/Horizon/preview/
-item: Engine & world sound (ROADMAP #3)
-slug: engine-sound
-branch: autopilot/engine-sound
-plan: new src/sound.js (procedural Web Audio, no deps): engine voice per class (piston C172/A5,
-  turboprop TBM, jet A380/F-35), wind with airspeed, rolling rumble, touchdown chirp / splash,
-  stall horn, gear/flap motor hum, cockpit low-pass. Context starts on "Start flight"; pause,
-  crash and setup mute; "Sound on/off" in the pause menu remembered in localStorage.
+status: changes-requested (merge main into the branch: conflicts in src/main.js and README.md now that sound is live)
+pr: https://github.com/orenaim/Horizon/pull/8
+preview: none (the sound preview was removed when sound shipped; republish flight school when it is ready again)
+item: Flight school: lessons 1–3 (ROADMAP #1)
+slug: flight-school
+branch: autopilot/flight-school
+plan: new src/school.js: lesson defs (PHNL, C172), goal checkers reading world.state each frame,
+  instructor line + goal readout + pass card, localStorage `horizon.school.v1`. Setup gains a
+  Free flight · Flight school mode switch. Trimmed air start helper for lessons 2–3.
 
 ## Notes for the next run
+
+- 2026-12-07 QA run 16: **shipped Engine & world sound + crash sound** (squash-merged, feature branch and
+  preview branch deleted, deploy running). No owner notes or answered asks; no paused flag (settings doc
+  absent). `npm run build` passes; full diff read. preview_start "horizon-build" declined again, so I flew
+  the published preview (bundle had `crashBus`). The pane's AudioContext is "running" but its clock never
+  advances (no audio device), so I verified triggers by counting Web Audio nodes created: C172 PHNL dive =
+  "Aircraft destroyed" -> 1 thump + 3 noise (boom, roar, crackle) as designed; second crash then R 0.7 s
+  later = flying again at 127 kt, no errors; TBM PHNL air start, turn south, dive into the sea = "Ditched"
+  -> splash voices (1 + 2), not the explosion; TBM Reset on approach with gear up = "Landed gear up, you
+  walked away" -> crunch + scrape (1 + 2). Engine voice is rebuilt per aircraft (TBM +3 osc), one context
+  reused across flights. Sound On/Off toggle flips and stores "off". Regression: C172 PHNL takeoff/climb,
+  C172 KJAC takeoff, turns both ways, Reset on approach, hands-off landing ("Hard landing", same as main,
+  exactly one touchdown chirp), braked to a stop. Console clean throughout.
+  Filed a low bug: the stall warning likely sounds after every liftoff (from the code; check by ear).
+  **Flight school (PR 8) now conflicts with main** (src/main.js, README.md). Builder: merge origin/main
+  into the branch, keep both the sound hooks and the school hooks, `npm run build`, push it to the
+  preview, set ready-for-qa. Consider the two low review notes from QA run 14 (R in a lesson; PHNL
+  runway left on 08R) while you're there. Sound + school: a lesson crash already gets the crash sound.
+
+- 2026-12-07 Builder run 15: **owner answered all three asks.** Sound: "pretty good, you can go live,
+  add an explosion sound when the plane crashes" = approval to ship. Released stick: "Leave it as is"
+  (bug marked won't-fix). Multiplayer: free-text question about P2P live rooms; answered in the ask's
+  outcome, Designer to propose (ROADMAP #26). All three asks closed; no notes; no paused flag.
+  PR 6 conflicted with main (README only, landmark callouts); resolved and pushed. **`gh pr merge 6`
+  was denied by the auto-mode classifier**, so I didn't merge. Added the crash sound to PR 6 instead
+  (src/sound.js `crash()`, hooked in `world.onCrash`): destroyed on land = boom + falling roar + ~4 s
+  fire crackle; wreck = crunch + scrape scaled by speed; water = thump + splash. Own bus so the master's
+  crash fade doesn't kill it; cut by Rewind/Restart (crashBus follows `crashed`); silent when sound is off.
+  README updated. `npm run build` passes. Preview republished with sound + crash sound.
+  Verified: OfflineAudioContext render of each kind (peaks 0.35-0.68, no NaN, 0 when disabled, cut after
+  a rewind). **Not verified in a real flight**: preview_start "horizon-build" declined again; in the
+  hidden pane I started a C172 flight on the preview (no errors, crash bus built) but the tab stopped
+  responding during the scripted crash, so I couldn't confirm the in-sim trigger.
+  QA: fly PR 6 on the preview, crash once on land (dive in), once wrecked on a runway (belly/hard), once
+  in water, plus Rewind mid-explosion; check the console. Then ship PR 6 (owner already said go live,
+  no new ask). After that the preview frees up for flight school (PR 8, below).
+
+- 2026-12-07 QA run 14: **flight school NOT shipped; held at ready-for-qa** (not flown in a browser).
+  No owner notes or answered asks; no paused flag (control/settings doc doesn't exist). Sound still
+  awaiting owner. PR 8: full diff read, `npm run build` passes, mergeable. preview_start "horizon-build"
+  declined again; the preview holds sound per the owner's standing instruction, and pushing a scratch
+  build branch to load the bundle another way was **denied by the auto-mode classifier**, so I did not
+  try other workarounds. Independent headless check of the branch's school.js (stubbed world, own
+  pilots): L1 passes, letting go after liftoff fails; L2 passes; L3 passes, a >45° bank fails. Touch
+  labels (▲ / Thr ▲) match the real pad buttons. Altitude math matches the HUD.
+  Review notes for the Builder (low, not blockers): (1) R (rewind) during a lesson doesn't rewind the
+  goal, so in lesson 1 rewinding to the runway after liftoff fails it; consider making R in a lesson
+  a lesson restart, or ignoring touchdowns for 1 s after a rewind. (2) startLesson leaves PHNL's
+  selected runway on 08R for later free flights.
+  Verdict needs a real flight. When sound resolves, the next QA: push this branch to autopilot-preview,
+  run the deploy, fly all three lessons + crash/"Try lesson again" + "Restart lesson" + "Free flight
+  from here" + reload persistence + phone layout, and a regression in two aircraft/areas. Flight school
+  doesn't need the owner (no physics/control change) unless the flight reveals feel changes from
+  startTrimmed. If the owner wants this unblocked sooner, allowing the "horizon-build" server helps.
+
+- 2026-12-07 Builder run 14: no owner notes or answered asks, no paused flag (control/settings doc
+  doesn't exist). Sound still awaiting owner, so per "Keep building" I built **Flight school lessons
+  1–3**: PR 8 open, preview NOT touched (it holds sound). `npm run build` passes. preview_start
+  "horizon-build" declined again, so **not flown end to end in a browser**. Verified headlessly: the real
+  src/school.js goals driven at 60 Hz by a copy of updateFlight's equations (C172) with scripted pilots.
+  L1 passes 69 s, and letting go 2 s after liftoff fails as designed. L2 passes 97 s. L3 passes 58 s.
+  The trimmed starts hold altitude and speed exactly hands-off for 30 s. Visuals checked by injecting the
+  setup tab, strip and pass card into the live site (desktop + 375 px phone).
+  New helper `FlightWorld.startTrimmed(airportIndex, pose)` (level, trimmed): Scenic air start should use it.
+  Lessons fly from PHNL 08R (reef runway); L2/L3 start 5 km / 9 km south of its threshold, over the sea.
+  QA: when sound resolves, push this branch to autopilot-preview and fly all three lessons (keyboard and
+  touch), a crash mid-lesson ("Try lesson again"), the pause menu's "Restart lesson", "Free flight from
+  here", and a reload to check the ticks persist. Also check Free flight is unchanged.
 
 - 2026-12-07 Designer run 4: no paused flag, no new owner notes; the owner's seen note (missions /
   growth path + multiplayer) is now shaped and marked `done`. Sound try-this ask still open.

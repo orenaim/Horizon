@@ -43,7 +43,7 @@ then keeps accelerating past 270 kt hands-off. Folded into Scenic air start.
 **Owner direction 2026-12-07 (Horizon Control note):** structured missions / a pilot growth path, and
 multiplayer. Slices: #1 and #8 (flight school), #9 (shared ghosts, pending the owner's choice).
 
-1. **Flight school: lessons 1–3 (takeoff, level off, turns)** — `ready` · M · goals · **owner priority 2026-12-07**
+1. **Flight school: lessons 1–3 (takeoff, level off, turns)** — `in-progress` (PR 8, changes requested 2026-12-07: merge main, conflicts in src/main.js + README after sound landed) · M · goals · **owner priority 2026-12-07**
    Why fun: today a new player gets a runway and no idea what "good" looks like. Short lessons with
    one clear goal, an instructor line and a tick when you nail it are the first rung of the growth
    path the owner asked for, and the frame every later mission (landing, deliveries, challenges) plugs into.
@@ -112,7 +112,7 @@ multiplayer. Slices: #1 and #8 (flight school), #9 (shared ghosts, pending the o
    Done when: you can frame a shot of the aircraft over the Grand Canyon from below and save a
    clean PNG with no HUD; resuming continues the flight with no jolt; README Controls updated.
 
-5. **Engine & world sound** — `in-progress` (awaiting owner's listen, 2026-12-07) · M
+5. **Engine & world sound** — `done` (shipped 2026-12-07, QA run 16, with crash sound) · M
    Why fun: flight with no sound feels dead; sound is half of "cinematic".
    Owner chose synthesised sound (2026-12-05).
    Build: procedural Web Audio (no new deps, no downloads): one engine voice per class
@@ -127,7 +127,7 @@ multiplayer. Slices: #1 and #8 (flight school), #9 (shared ghosts, pending the o
    Follow-up idea (QA 2026-12-07, S): a crash cuts the mix to silence; a short crunch/boom before
    the fade would sell the impact. Build after sound ships.
 
-6. **Crash sound** — `idea` → `ready` once sound ships · S · senses (QA follow-up 2026-12-07)
+6. **Crash sound** — `done` (shipped 2026-12-07 inside the sound PR 6, QA run 16) · S · senses
    Why: today a crash cuts the mix to silence. A short procedural crunch (noise burst through a falling
    low-pass, plus a low thump; water: a splash) before the fade sells the impact and makes "You walked
    away" land. Build in `src/sound.js` next to the touchdown chirp, triggered where the crash panel opens.
@@ -257,12 +257,22 @@ multiplayer. Slices: #1 and #8 (flight school), #9 (shared ghosts, pending the o
    everything else in the game. Needs a wind model, so it comes after Weather.
 
 26. **Multiplayer (owner asked to explore, 2026-12-07)** — `idea` · L · owner approval (external service)
+   Owner 2026-12-07 asked: live rooms without hosting, via peer to peer? Designer: propose WebRTC P2P rooms
+   (share a room code, no accounts) using a free public signalling/STUN service, note the TURN-relay caveat
+   for strict networks, and ask the owner to approve that third-party service.
    Owner asked what multiplayer would look like. Any real multiplayer needs a server or relay,
    which is an external service and needs the owner's OK. Designer: write a short proposal
    (e.g. ghost replays shared by link with no server first; then a small realtime "fly together"
    room) and put the choice to the owner as an ask.
 
 ## Bugs
+
+- 2026-12-07 (QA run 16, low, S, check by ear): the stall warning probably sounds on every takeoff.
+  `sound.update()` warns when airborne below 1.08 x `AIRCRAFT.takeoff` (the rotation speed), so it
+  plays from liftoff until the aircraft passes 59 kt (C172), 81 kt (TBM) or 162 kt (A380/F-35), and
+  through any slow full-back-stick climb (C172 climbing at 56-58 kt with full W held). Couldn't hear
+  it (the browser pane has no audio clock), so this is from the code. If it is annoying, warn below
+  ~1.0 x takeoff speed only, or not within 5 s of liftoff.
 
 - 2026-12-07 (QA, low): Grand Canyon landmarks **Grandview Point** and **Desert View Watchtower** lie outside
   the main canyon terrain mesh (only the far mesh covers them). If the height lookup there returns the
@@ -351,7 +361,7 @@ multiplayer. Slices: #1 and #8 (flight school), #9 (shared ghosts, pending the o
   at 0 (the nosewheel is on the runway; nose-up rotation unchanged). Air handling unchanged, so this is
   a ground-contact fix, not a feel change. S, rank high, alongside the gear-on-ground fix (same area).
 
-- 2026-12-05 (QA) **Letting go of the stick just after liftoff crashes the plane.** C172 at KGCN:
+- 2026-12-05 (QA) `won't fix: owner chose "Leave it as is" 2026-12-07` **Letting go of the stick just after liftoff crashes the plane.** C172 at KGCN:
   rotated at 62 kt with W, climbed ~28 ft, released W, and 3 s later hit the runway at 850 ft/min,
   written off ("You walked away", heavy impact 4.3 m/s at 74 kt). At PHNL the same short tap gave a
   4 ft hop and "Hard landing". Cause (src/main.js ~3582): neutral stick commands a 0° pitch
