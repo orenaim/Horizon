@@ -3151,6 +3151,14 @@ class FlightWorld {
       showToast("The C172 has fixed landing gear");
       return;
     }
+    // Squat switch: with weight on the wheels the gear will not retract, as on
+    // the real thing. A G pressed a moment before liftoff (or a thumb brushing
+    // the touch button) used to drop the aircraft onto its belly. Lowering the
+    // gear is always allowed.
+    if (this.state.gear && !this.airborne) {
+      showToast("Gear stays down on the ground");
+      return;
+    }
     this.state.gear = !this.state.gear;
   }
 
@@ -3599,7 +3607,10 @@ class FlightWorld {
       : THREE.MathUtils.lerp(trim, -pitchAuthority, -targetPitch);
     this.state.pitch = THREE.MathUtils.lerp(
       this.state.pitch,
-      this.airborne ? Math.max(pitchCommand, pitchFloor) : pitchCommand,
+      // On the wheels the nosewheel holds the nose on the runway: forward stick
+      // cannot push it below level, so a nose-down input on the takeoff roll
+      // no longer drives the nose through the tarmac. Rotation is unchanged.
+      this.airborne ? Math.max(pitchCommand, pitchFloor) : Math.max(pitchCommand, 0),
       dt * controlRate * 2.8,
     );
 
