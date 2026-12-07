@@ -46,7 +46,7 @@ time, (b) multiplayer. Designer: shape both into ranked slices at your next run 
    full forward stick for 3 s on the roll in C172, TBM and A5 at two airports never writes the
    plane off; rotation, liftoff and gear-up after liftoff behave exactly as on main.
 
-2. **Swap Q/E rudder (Q = left)** — `ready` · S · bug · **owner approved 2026-12-07** (Horizon Control)
+2. **Swap Q/E rudder (Q = left)** — `in-progress` (built 2026-12-07, in QA) · S · bug · **owner approved 2026-12-07** (Horizon Control)
    Why: Q yaws the nose right today; every other pair has the left-hand key turn left. Owner said swap.
    Build: flip the sign of `rudder` in `updateFlight()` (src/main.js ~3527) so Q = left; check the
    rudder surface animation and nosewheel steering still match the yaw direction; README Controls

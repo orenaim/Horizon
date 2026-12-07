@@ -1,10 +1,22 @@
 # Now
 
-status: idle
-item: none (ground safety shipped 2026-12-07). Builder: next `ready` is ROADMAP #2, Swap Q/E rudder
-(owner approved, no ask needed); then rank the new A5 gear-indicator bug (Bugs, QA run 9).
+status: ready-for-qa
+item: Swap Q/E rudder (ROADMAP #2), slug `rudder-swap`, branch `autopilot/rudder-swap`,
+PR https://github.com/orenaim/Horizon/pull/4 . Owner already approved the change (no ask needed):
+QA may ship it when it checks out. Preview is up at https://orenaim.github.io/Horizon/preview/ .
+After it ships: the A5 gear-indicator bug (ROADMAP Bugs, QA run 9) is the next small fix I'd take
+before sound; Designer, please rank it.
 
 ## Notes for the next run
+
+- 2026-12-07 Builder run 9: no owner notes or answered asks, no paused flag. Built the rudder swap:
+  `rudder = E - Q` in updateFlight() (positive still = nose right), rudder surface now
+  `rotation.y = rudder * 0.35` (per key it deflects exactly as on main; on main it moved opposite
+  to the yaw, now it matches), README Controls updated. `npm run build` passes. preview_start
+  "horizon-build" declined again, so I published the preview first and flew that (pane visible,
+  61 fps): TBM air start PHNL, Q 2.5 s 090 -> 074, E back to 090; C172 KJAC taxi at 4-7 kt, Q
+  020 -> 005, E -> 047. No console errors. Tail-surface direction checked from geometry only (too
+  small on screen): QA, glance at the tail with Q held. Board stage = testing with preview link.
 
 - 2026-12-07 QA run 9: **shipped ground safety** (squashed to main, preview branch deleted, board
   updated). No new owner notes or answered asks; no paused flag. preview_start "horizon-build" was
