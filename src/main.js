@@ -3543,7 +3543,8 @@ class FlightWorld {
       (this.keys.has("w") ? 1 : 0) - (this.keys.has("s") ? 1 : 0) + this.stick.pitch);
     const targetRoll = clampAxis(
       (this.keys.has("a") ? 1 : 0) - (this.keys.has("d") ? 1 : 0) + this.stick.roll);
-    const rudder = (this.keys.has("q") ? 1 : 0) - (this.keys.has("e") ? 1 : 0);
+    // Positive rudder yaws the nose right (heading increases), so Q (left) is -1.
+    const rudder = (this.keys.has("e") ? 1 : 0) - (this.keys.has("q") ? 1 : 0);
     if (this.state.engineRunning) {
       const throttleInput = clampAxis(
         (this.keys.has("arrowup") ? 1 : 0) - (this.keys.has("arrowdown") ? 1 : 0) + this.stick.throttle);
@@ -3752,7 +3753,7 @@ class FlightWorld {
       if (controls.flaperonR) controls.flaperonR.rotation.x = flapAngle + roll;
       if (controls.elevatorL) controls.elevatorL.rotation.x = pitch;
       if (controls.elevatorR) controls.elevatorR.rotation.x = pitch;
-      if (controls.rudder) controls.rudder.rotation.y = -rudder * 0.35;
+      if (controls.rudder) controls.rudder.rotation.y = rudder * 0.35;
       if (controls.flapL) controls.flapL.rotation.x = flapAngle;
       if (controls.flapR) controls.flapR.rotation.x = flapAngle;
       if (controls.slatL) controls.slatL.rotation.x = -flapAngle * 0.75;

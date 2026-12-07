@@ -17,7 +17,7 @@ Open `http://127.0.0.1:5173`.
 
 - `W` / `S`: pitch
 - `A` / `D`: roll
-- `Q` / `E`: rudder
+- `Q` / `E`: rudder left / right
 - `↑` / `↓`: throttle
 - `F` / `V`: extend or retract flaps
 - `G`: landing gear (it stays down while the wheels are on the ground)
