@@ -1,7 +1,7 @@
 # Now
 
-status: awaiting-owner
-ask: 2026-12-07-sound-try (try-this in Horizon Control)
+status: ready-for-qa (owner approved going live 2026-12-07 and asked for a crash sound, now added: QA ships)
+ask: 2026-12-07-sound-try (answered and closed)
 pr: https://github.com/orenaim/Horizon/pull/6
 preview: https://orenaim.github.io/Horizon/preview/
 item: Engine & world sound (ROADMAP #3)
@@ -11,6 +11,7 @@ plan: new src/sound.js (procedural Web Audio, no deps): engine voice per class (
   turboprop TBM, jet A380/F-35), wind with airspeed, rolling rumble, touchdown chirp / splash,
   stall horn, gear/flap motor hum, cockpit low-pass. Context starts on "Start flight"; pause,
   crash and setup mute; "Sound on/off" in the pause menu remembered in localStorage.
+  + crash sound (owner request): FlightSound.crash(impact) on its own crashBus -> compressor -> speakers.
 
 ## Also building (owner's "Keep building" standing instruction)
 
@@ -24,6 +25,24 @@ plan: new src/school.js: lesson defs (PHNL, C172), goal checkers reading world.s
   Free flight · Flight school mode switch. Trimmed air start helper for lessons 2–3.
 
 ## Notes for the next run
+
+- 2026-12-07 Builder run 15: **owner answered all three asks.** Sound: "pretty good, you can go live,
+  add an explosion sound when the plane crashes" = approval to ship. Released stick: "Leave it as is"
+  (bug marked won't-fix). Multiplayer: free-text question about P2P live rooms; answered in the ask's
+  outcome, Designer to propose (ROADMAP #26). All three asks closed; no notes; no paused flag.
+  PR 6 conflicted with main (README only, landmark callouts); resolved and pushed. **`gh pr merge 6`
+  was denied by the auto-mode classifier**, so I didn't merge. Added the crash sound to PR 6 instead
+  (src/sound.js `crash()`, hooked in `world.onCrash`): destroyed on land = boom + falling roar + ~4 s
+  fire crackle; wreck = crunch + scrape scaled by speed; water = thump + splash. Own bus so the master's
+  crash fade doesn't kill it; cut by Rewind/Restart (crashBus follows `crashed`); silent when sound is off.
+  README updated. `npm run build` passes. Preview republished with sound + crash sound.
+  Verified: OfflineAudioContext render of each kind (peaks 0.35-0.68, no NaN, 0 when disabled, cut after
+  a rewind). **Not verified in a real flight**: preview_start "horizon-build" declined again; in the
+  hidden pane I started a C172 flight on the preview (no errors, crash bus built) but the tab stopped
+  responding during the scripted crash, so I couldn't confirm the in-sim trigger.
+  QA: fly PR 6 on the preview, crash once on land (dive in), once wrecked on a runway (belly/hard), once
+  in water, plus Rewind mid-explosion; check the console. Then ship PR 6 (owner already said go live,
+  no new ask). After that the preview frees up for flight school (PR 8, below).
 
 - 2026-12-07 QA run 14: **flight school NOT shipped; held at ready-for-qa** (not flown in a browser).
   No owner notes or answered asks; no paused flag (control/settings doc doesn't exist). Sound still
