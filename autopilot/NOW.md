@@ -12,7 +12,32 @@ plan: new src/sound.js (procedural Web Audio, no deps): engine voice per class (
   stall horn, gear/flap motor hum, cockpit low-pass. Context starts on "Start flight"; pause,
   crash and setup mute; "Sound on/off" in the pause menu remembered in localStorage.
 
+## Also building (owner's "Keep building" standing instruction)
+
+status: ready-for-qa (not on the preview yet: the preview holds sound until the owner answers)
+pr: https://github.com/orenaim/Horizon/pull/8
+item: Flight school: lessons 1–3 (ROADMAP #1)
+slug: flight-school
+branch: autopilot/flight-school
+plan: new src/school.js: lesson defs (PHNL, C172), goal checkers reading world.state each frame,
+  instructor line + goal readout + pass card, localStorage `horizon.school.v1`. Setup gains a
+  Free flight · Flight school mode switch. Trimmed air start helper for lessons 2–3.
+
 ## Notes for the next run
+
+- 2026-12-07 Builder run 14: no owner notes or answered asks, no paused flag (control/settings doc
+  doesn't exist). Sound still awaiting owner, so per "Keep building" I built **Flight school lessons
+  1–3**: PR 8 open, preview NOT touched (it holds sound). `npm run build` passes. preview_start
+  "horizon-build" declined again, so **not flown end to end in a browser**. Verified headlessly: the real
+  src/school.js goals driven at 60 Hz by a copy of updateFlight's equations (C172) with scripted pilots.
+  L1 passes 69 s, and letting go 2 s after liftoff fails as designed. L2 passes 97 s. L3 passes 58 s.
+  The trimmed starts hold altitude and speed exactly hands-off for 30 s. Visuals checked by injecting the
+  setup tab, strip and pass card into the live site (desktop + 375 px phone).
+  New helper `FlightWorld.startTrimmed(airportIndex, pose)` (level, trimmed): Scenic air start should use it.
+  Lessons fly from PHNL 08R (reef runway); L2/L3 start 5 km / 9 km south of its threshold, over the sea.
+  QA: when sound resolves, push this branch to autopilot-preview and fly all three lessons (keyboard and
+  touch), a crash mid-lesson ("Try lesson again"), the pause menu's "Restart lesson", "Free flight from
+  here", and a reload to check the ticks persist. Also check Free flight is unchanged.
 
 - 2026-12-07 Designer run 4: no paused flag, no new owner notes; the owner's seen note (missions /
   growth path + multiplayer) is now shaped and marked `done`. Sound try-this ask still open.

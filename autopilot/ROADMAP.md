@@ -43,7 +43,7 @@ then keeps accelerating past 270 kt hands-off. Folded into Scenic air start.
 **Owner direction 2026-12-07 (Horizon Control note):** structured missions / a pilot growth path, and
 multiplayer. Slices: #1 and #8 (flight school), #9 (shared ghosts, pending the owner's choice).
 
-1. **Flight school: lessons 1–3 (takeoff, level off, turns)** — `ready` · M · goals · **owner priority 2026-12-07**
+1. **Flight school: lessons 1–3 (takeoff, level off, turns)** — `in-progress` (PR 8, ready for QA 2026-12-07) · M · goals · **owner priority 2026-12-07**
    Why fun: today a new player gets a runway and no idea what "good" looks like. Short lessons with
    one clear goal, an instructor line and a tick when you nail it are the first rung of the growth
    path the owner asked for, and the frame every later mission (landing, deliveries, challenges) plugs into.
