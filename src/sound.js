@@ -4,7 +4,8 @@
  *
  * One engine voice per class (piston, turboprop, jet), wind that rises with
  * airspeed, a rolling rumble on the ground, a tyre chirp (or a splash) at
- * touchdown, a stall warning, and the hum of the gear and flap motors. The
+ * touchdown, a stall warning, the hum of the gear and flap motors, and a
+ * crash: an explosion, a crunching skid or a heavy splash. The
  * cockpit view hears the same mix through a low-pass, as if through the
  * canopy.
  *
@@ -96,6 +97,20 @@ export class FlightSound {
     this.cabin.frequency.value = 18000;
     this.cabin.Q.value = 0.5;
     this.cabin.connect(this.master);
+
+    // Crashes play on their own bus, straight to the speakers: the master
+    // fades the engine and wind away the moment the aircraft is wrecked, and
+    // the camera is outside by then, so the canopy filter doesn't apply. A
+    // compressor keeps the explosion loud without clipping.
+    this.crashBus = ctx.createGain();
+    this.crashBus.gain.value = 0;
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -10;
+    limiter.knee.value = 6;
+    limiter.ratio.value = 8;
+    limiter.attack.value = 0.002;
+    limiter.release.value = 0.25;
+    this.crashBus.connect(limiter).connect(ctx.destination);
 
     // Wind: band-passed noise whose centre and level rise with airspeed.
     this.wind = this.noiseVoice("bandpass", 500, 0.7);
@@ -269,6 +284,9 @@ export class FlightSound {
 
     const audible = this.enabled && snapshot.active && !snapshot.crashed;
     glide(this.master.gain, audible ? 0.8 : 0, audible ? 0.15 : 0.05);
+    // A crash plays out even under the pause menu, and is cut short by Rewind
+    // or Restart (which clear the crash) or by switching sound off.
+    glide(this.crashBus.gain, this.enabled && snapshot.crashed ? 1 : 0, 0.05);
     if (!snapshot.active) return;
 
     if (this.voiceId !== snapshot.aircraftId) this.buildEngine(snapshot.aircraftId);
@@ -390,5 +408,107 @@ export class FlightSound {
     }
     source.connect(filter).connect(gain).connect(this.cabin);
     source.onended = () => gain.disconnect();
+  }
+
+  /**
+   * One sound per crash, matching what the crash looks like: a destroyed
+   * aircraft on land explodes (a boom, a falling roar and the crackle of the
+   * fire), a wreck that survives in one piece crunches and scrapes to a stop,
+   * and anything that comes down on water hits with a heavy splash.
+   */
+  crash(impact) {
+    if (!this.context || !this.enabled) return;
+    const ctx = this.context;
+    const now = ctx.currentTime;
+    if (ctx.state === "suspended") ctx.resume();
+    this.crashBus.gain.cancelScheduledValues(now);
+    this.crashBus.gain.setValueAtTime(1, now);
+
+    const destroyed = impact.outcome === "destroyed";
+    const speed = Math.min(1, (impact.normalSpeed ?? 0) / 25 + (impact.groundSpeedKt ?? 0) / 400);
+    const out = ctx.createGain();
+    out.gain.value = 1;
+    out.connect(this.crashBus);
+
+    // A burst of noise through a filter whose cutoff falls as it decays.
+    const burst = ({ type = "lowpass", q = 0.7, from, to, peak, attack = 0.004, length, at = 0 }) => {
+      const t = now + at;
+      const source = ctx.createBufferSource();
+      source.buffer = this.noise;
+      source.loop = true;
+      source.start(t, Math.random() * 1.5);
+      source.stop(t + length + 0.05);
+      const filter = ctx.createBiquadFilter();
+      filter.type = type;
+      filter.Q.value = q;
+      filter.frequency.setValueAtTime(from, t);
+      filter.frequency.exponentialRampToValueAtTime(to, t + length);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(peak, t + attack);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+      source.connect(filter).connect(gain).connect(out);
+    };
+
+    // A low sine that drops in pitch: the thump you feel more than hear.
+    const thump = ({ from, to, peak, length, at = 0 }) => {
+      const t = now + at;
+      const osc = ctx.createOscillator();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(from, t);
+      osc.frequency.exponentialRampToValueAtTime(to, t + length);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(peak, t + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+      osc.connect(gain).connect(out);
+      osc.start(t);
+      osc.stop(t + length + 0.05);
+    };
+
+    let length;
+    if (impact.surface === "water") {
+      // The hit, the sheet of water thrown up, and the spray falling back.
+      thump({ from: 90, to: 32, peak: 0.9, length: 0.7 });
+      burst({ from: 3200, to: 220, peak: 0.9, attack: 0.01, length: 1.4 });
+      burst({ type: "bandpass", q: 1.2, from: 2400, to: 900, peak: 0.25, attack: 0.4, length: 2.2, at: 0.35 });
+      length = 2.6;
+    } else if (destroyed) {
+      // The boom, a roar that rolls down from bright to dull, a long rumble,
+      // then the fire crackling for a few seconds.
+      thump({ from: 110, to: 26, peak: 1, length: 1.6 });
+      burst({ from: 6000, to: 90, peak: 1, attack: 0.003, length: 2.4 });
+      burst({ from: 400, to: 60, q: 0.5, peak: 0.7, attack: 0.08, length: 4.5, at: 0.05 });
+      const crackle = ctx.createBufferSource();
+      crackle.buffer = this.noise;
+      crackle.loop = true;
+      const start = now + 0.6;
+      const end = start + 3.6;
+      crackle.start(start, Math.random() * 1.5);
+      crackle.stop(end + 0.05);
+      const crackleFilter = ctx.createBiquadFilter();
+      crackleFilter.type = "highpass";
+      crackleFilter.frequency.value = 1800;
+      const crackleGain = ctx.createGain();
+      crackleGain.gain.setValueAtTime(0, now);
+      // Short random pops, fading as the fire settles.
+      for (let t = start; t < end; t += 0.025 + Math.random() * 0.11) {
+        const fade = 1 - (t - start) / (end - start);
+        crackleGain.gain.setValueAtTime(0, t);
+        crackleGain.gain.linearRampToValueAtTime((0.12 + Math.random() * 0.25) * fade, t + 0.003);
+        crackleGain.gain.linearRampToValueAtTime(0, t + 0.012 + Math.random() * 0.02);
+      }
+      crackle.connect(crackleFilter).connect(crackleGain).connect(out);
+      length = 5;
+    } else {
+      // In one piece: a crunch of metal, then a scrape that slows to a stop.
+      const scrape = 0.6 + 1.6 * speed;
+      thump({ from: 80, to: 35, peak: 0.75, length: 0.5 });
+      burst({ type: "bandpass", q: 0.9, from: 2600, to: 500, peak: 0.85, attack: 0.003, length: 0.45 });
+      burst({ type: "bandpass", q: 3, from: 1800, to: 500, peak: 0.3, attack: 0.05, length: scrape, at: 0.12 });
+      length = scrape + 0.4;
+    }
+
+    setTimeout(() => out.disconnect(), (length + 0.5) * 1000);
   }
 }

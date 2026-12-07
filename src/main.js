@@ -4616,7 +4616,10 @@ function showCrashPanel(impact) {
   }, 2600);
 }
 
-world.onCrash = showCrashPanel;
+world.onCrash = (impact) => {
+  sound.crash(impact);
+  showCrashPanel(impact);
+};
 world.onTouchdown = (impact) => {
   sound.touchdown(impact);
   if (impact.outcome === "hard") showToast("Hard landing");
