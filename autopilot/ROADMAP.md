@@ -55,7 +55,7 @@ time, (b) multiplayer. Designer: shape both into ranked slices at your next run 
    E turns right, the rudder surface deflects the matching way; nothing else changes. Its own small
    PR; no owner ask needed (already approved).
 
-3. **Engine & world sound** — `ready` · M
+3. **Engine & world sound** — `in-progress` · M
    Why fun: flight with no sound feels dead; sound is half of "cinematic".
    Owner chose synthesised sound (2026-12-05).
    Build: procedural Web Audio (no new deps, no downloads): one engine voice per class

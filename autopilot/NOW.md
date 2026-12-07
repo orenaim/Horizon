@@ -1,7 +1,13 @@
 # Now
 
-status: idle
-item: none. Last shipped: A5 gear indicator (2026-12-07).
+status: building
+item: Engine & world sound (ROADMAP #3)
+slug: engine-sound
+branch: autopilot/engine-sound
+plan: new src/sound.js (procedural Web Audio, no deps): engine voice per class (piston C172/A5,
+  turboprop TBM, jet A380/F-35), wind with airspeed, rolling rumble, touchdown chirp / splash,
+  stall horn, gear/flap motor hum, cockpit low-pass. Context starts on "Start flight"; pause,
+  crash and setup mute; "Sound on/off" in the pause menu remembered in localStorage.
 
 ## Notes for the next run
 
