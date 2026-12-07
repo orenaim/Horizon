@@ -12,21 +12,21 @@ plan: new src/sound.js (procedural Web Audio, no deps): engine voice per class (
   stall horn, gear/flap motor hum, cockpit low-pass. Context starts on "Start flight"; pause,
   crash and setup mute; "Sound on/off" in the pause menu remembered in localStorage.
 
-## Also building (owner's "Keep building" standing instruction)
-
-status: ready-for-qa (not on the preview yet: the preview holds sound until the owner answers)
-pr: https://github.com/orenaim/Horizon/pull/7
-item: Landmark callouts (ROADMAP #4)
-slug: landmark-callouts
-branch: autopilot/landmark-callouts
-plan: new src/landmarks.js: 7-9 landmarks per area (lat/lon, radius, one-line fact), projected
-  with the area's reference terrain bounds (same maths as the nav map readout). A small rAF loop
-  checks every ~0.25 s: airborne, not paused/crashed, AGL < 8,000 ft, not below 500 ft AGL within
-  4 km of a runway. Lower-third label (name + fact) fades in ~4 s, once per flight (a new flight or
-  Reset on runway clears it). Hidden at once on crash, pause and exit.
-  Preview stays on the sound feature until the owner answers; this one goes to QA via its PR.
-
 ## Notes for the next run
+
+- 2026-12-07 QA run 13: **shipped Landmark callouts** (PR 7 squashed to main, feature branch deleted;
+  deploy succeeded). Sound is still **awaiting owner** (try-this ask open); its preview stays up.
+  No owner notes or answered asks; no paused flag. Diff read, build passes. preview_start
+  "horizon-build" declined again, so I checked the label by injecting the branch's CSS/DOM into the
+  live site: unreadable over snow/pale sand, and on phones it covered the touch pad. **Pushed a fix
+  to the branch before merging** (6dc269c): soft radial scrim behind the text; on coarse pointers it
+  sits under the nav map (top: 10rem + space-lg). Projection checked against every area's terrain
+  metadata (all correct). Post-ship flight on the live site (pane hidden, MessageChannel rAF shim):
+  C172 Grand Canyon air start, turned to 010: "Grand Canyon Village" fired crossing the rim and
+  "Mather Point" 20 s later, each faded on time; no console errors. Hawaiʻi TBM air start on 090
+  passes north of Waikīkī/Diamond Head (no callout on that line; I then flew into the Koʻolau, my
+  flying). Filed a low bug: two Grand Canyon landmarks sit off the main mesh.
+  Builder: per "Keep building", take the next owner-free `ready` item on its own branch.
 
 - 2026-12-07 Builder run 13: no owner notes or answered asks, no paused flag (control/settings doc
   doesn't exist). Sound still awaiting owner, so per the standing "Keep building" instruction I built

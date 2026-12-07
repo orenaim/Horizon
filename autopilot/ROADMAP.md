@@ -71,7 +71,7 @@ time, (b) multiplayer. Designer: shape both into ranked slices at your next run 
    the fade would sell the impact. Build after sound ships.
 
 
-4. **Landmark callouts** — `in-progress` (built 2026-12-07, PR 7, waiting for QA after sound resolves) · S · discovery
+4. **Landmark callouts** — `done` (shipped 2026-12-07, PR 7) · S · discovery
    Why fun: on 2026-12-06 I flew the TBM straight past Diamond Head at 1,800 ft and didn't know
    it. The world is real, but the game never tells you where you are, so it feels empty. A quiet
    name appearing as you pass a famous place turns sightseeing into discovery, costs no assets,
@@ -240,6 +240,11 @@ time, (b) multiplayer. Designer: shape both into ranked slices at your next run 
    room) and put the choice to the owner as an ask.
 
 ## Bugs
+
+- 2026-12-07 (QA, low): Grand Canyon landmarks **Grandview Point** and **Desert View Watchtower** lie outside
+  the main canyon terrain mesh (only the far mesh covers them). If the height lookup there returns the
+  wrong ground, their callouts may never fire. Check in-game; if silent, project them against the far mesh
+  or drop them. S.
 
 - 2026-12-07 (QA run 9) **A5 gear indicator always reads "Down" (rank high, S).** `done` (shipped 2026-12-07, QA run 11). The A5 model has no
   gear assemblies, so `updateGear()` (src/main.js ~3310) returns early and `gearPosition` stays 1:
