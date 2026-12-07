@@ -70,7 +70,7 @@ motors hum while they move. A crash sounds like what you see: an explosion when
 the aircraft is destroyed, a crunch and scrape when it is wrecked in one piece,
 and a heavy splash on water; Rewind and Restart cut it short. The cockpit view hears it all through a low-pass.
 Audio starts on the **Start flight** click, never before, and is silent while
-paused, after a crash, in a background tab and back at flight setup.
+paused, once a crash has played out, in a background tab and back at flight setup.
 
 The simulation uses a consistent physical scale of one Three.js world unit per ten metres. Terrain dimensions, elevations, aircraft, runways, movement speed, cameras, ground clearance, and altitude telemetry all use this convention.
 
