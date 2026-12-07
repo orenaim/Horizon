@@ -13,7 +13,8 @@ instructions" and every agent will follow it.
 
 ## Open
 
-(none)
+- 2026-12-07 (QA, Horizon Control try-this `2026-12-07-sound-try`): Engine & world sound is on the
+  preview. Have a listen: should it go live? Options: Ship it / Needs changes / Drop it.
 
 ## Digest
 

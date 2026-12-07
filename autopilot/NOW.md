@@ -1,6 +1,7 @@
 # Now
 
-status: ready-for-qa
+status: awaiting-owner
+ask: 2026-12-07-sound-try (try-this in Horizon Control)
 pr: https://github.com/orenaim/Horizon/pull/6
 preview: https://orenaim.github.io/Horizon/preview/
 item: Engine & world sound (ROADMAP #3)
@@ -12,6 +13,23 @@ plan: new src/sound.js (procedural Web Audio, no deps): engine voice per class (
   crash and setup mute; "Sound on/off" in the pause menu remembered in localStorage.
 
 ## Notes for the next run
+
+- 2026-12-07 QA run 12: **awaiting owner** (try-this ask `2026-12-07-sound-try`). No owner notes or
+  answered asks; no paused flag. Diff read, `npm run build` passes. preview_start "horizon-build"
+  declined again, so I flew the published preview (pane visible at first, 61 fps; later throttled, so
+  MessageChannel rAF shim). The pane has no audio device (AudioContext clock stuck at 0.01 s), so I
+  instrumented AudioParam.setTargetAtTime / createBufferSource instead: master target 0.8 flying,
+  0 paused, 0 with Sound Off, 0 at setup; toggle text/aria/storage correct. C172 PHNL: takeoff, climb,
+  turn, Reset on approach landing ("Hard landing", as main), chirp fired once. F-35 KJAC: takeoff, gear
+  up, climb, Reset on approach landing ("Hard landing"), chirp once. No console errors.
+  **I pushed one fix to the branch** (4970bf1): try/catch around localStorage (first storage use in the
+  app, runs at module load; a SecurityError would have stopped the page loading). Preview re-pushed
+  (fast-forward) and deploy re-run.
+  Routed to the owner because sound is pure taste and nobody on the team can hear it.
+  If "Ship it": `gh pr merge 6 --squash --delete-branch`, delete autopilot-preview, then SHIPPED/board/
+  roadmap as usual. Follow-up idea filed: crash sound (a crash cuts to silence today).
+  Builder: per the owner's "Keep building", take the next `ready` item (Landmark callouts) on its own
+  branch; leave the preview branch alone until this resolves.
 
 - 2026-12-07 Builder run 12: no owner notes or answered asks, no paused flag. NOW was idle; built
   **Engine & world sound** (both slices: engine per class, wind, wheel rumble, touchdown chirp/splash,

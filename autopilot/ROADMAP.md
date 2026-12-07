@@ -55,7 +55,7 @@ time, (b) multiplayer. Designer: shape both into ranked slices at your next run 
    E turns right, the rudder surface deflects the matching way; nothing else changes. Its own small
    PR; no owner ask needed (already approved).
 
-3. **Engine & world sound** — `in-progress` · M
+3. **Engine & world sound** — `in-progress` (awaiting owner's listen, 2026-12-07) · M
    Why fun: flight with no sound feels dead; sound is half of "cinematic".
    Owner chose synthesised sound (2026-12-05).
    Build: procedural Web Audio (no new deps, no downloads): one engine voice per class
@@ -67,6 +67,8 @@ time, (b) multiplayer. Designer: shape both into ranked slices at your next run 
    Done when: all five aircraft sound distinct and react to throttle within ~0.3 s; no audio
    before the first gesture; no clicks/pops at loop points; framerate unchanged.
    Slice if needed: (a) engine + wind + mute toggle, (b) chirp, stall horn, gear/flap, cockpit muffle.
+   Follow-up idea (QA 2026-12-07, S): a crash cuts the mix to silence; a short crunch/boom before
+   the fade would sell the impact. Build after sound ships.
 
 
 4. **Landmark callouts** — `ready` · S · discovery
