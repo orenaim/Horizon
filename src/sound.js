@@ -505,7 +505,7 @@ export class FlightSound {
       const scrape = 0.6 + 1.6 * speed;
       thump({ from: 80, to: 35, peak: 0.75, length: 0.5 });
       burst({ type: "bandpass", q: 0.9, from: 2600, to: 500, peak: 0.85, attack: 0.003, length: 0.45 });
-      burst({ type: "bandpass", q: 3, from: 1800, to: 500, peak: 0.3, attack: 0.05, length: scrape, at: 0.12 });
+      burst({ type: "bandpass", q: 3, from: 1800, to: 500, peak: 0.5, attack: 0.05, length: scrape, at: 0.12 });
       length = scrape + 0.4;
     }
 

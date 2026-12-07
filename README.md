@@ -66,7 +66,9 @@ thrum for the TBM, and filtered-noise roar with a spool tone for the A380 and
 F-35 (whose afterburner adds a deep rumble above 85 % throttle). Wind rises with
 airspeed, the wheels rumble on the runway, touchdowns chirp (or splash on water),
 a stall warning sounds within about 8 % of the stall, and the gear and flap
-motors hum while they move. The cockpit view hears it all through a low-pass.
+motors hum while they move. A crash sounds like what you see: an explosion when
+the aircraft is destroyed, a crunch and scrape when it is wrecked in one piece,
+and a heavy splash on water; Rewind and Restart cut it short. The cockpit view hears it all through a low-pass.
 Audio starts on the **Start flight** click, never before, and is silent while
 paused, after a crash, in a background tab and back at flight setup.
 
