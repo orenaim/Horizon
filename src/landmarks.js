@@ -17,6 +17,8 @@ const RUNWAY_QUIET_AGL_FT = 500;
 const RUNWAY_QUIET_RADIUS_M = 4000;
 const CHECK_INTERVAL_S = 0.25;
 const SHOW_MS = 4200;
+// Neighbours (a peak and its glacier) wait their turn instead of cutting in.
+const MIN_GAP_S = 6;
 
 export const LANDMARKS = {
   hawaii: [
@@ -112,6 +114,7 @@ export class LandmarkCallouts {
     this.seen = new Set();
     this.flight = null;
     this.elapsed = 0;
+    this.sinceShown = Infinity;
     this.last = performance.now();
     this.hideTimer = 0;
     this.tick = this.tick.bind(this);
@@ -176,12 +179,14 @@ export class LandmarkCallouts {
     if (this.flight !== world.flightNumber) {
       this.flight = world.flightNumber;
       this.seen.clear();
+      this.sinceShown = Infinity;
       this.hide();
     }
     this.elapsed += dt;
+    this.sinceShown += dt;
     if (this.elapsed < CHECK_INTERVAL_S) return;
     this.elapsed = 0;
-    if (!world.airborne || !this.preparePlaces()) return;
+    if (this.sinceShown < MIN_GAP_S || !world.airborne || !this.preparePlaces()) return;
 
     const { x, y, z } = world.state.position;
     const aglFt = (y - world.getTerrainHeight(x, z)) / UNITS_PER_METRE / FEET;
@@ -200,6 +205,7 @@ export class LandmarkCallouts {
     }
     if (!nearest) return;
     this.seen.add(nearest.name);
+    this.sinceShown = 0;
     this.show(nearest);
   }
 }
