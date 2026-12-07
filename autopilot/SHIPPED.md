@@ -2,6 +2,7 @@
 
 Newest first. One line per feature: date, title, PR link, one sentence on what a player gets.
 
+- 2026-12-07 — Landmark callouts, https://github.com/orenaim/Horizon/pull/7 — fly past Diamond Head, Mather Point, the Grand Teton or Dead Horse Point and its name fades in with one line about it, 8 to 11 places per area, once each per flight, never while you're landing.
 - 2026-12-07 — A5 gear indicator, https://github.com/orenaim/Horizon/pull/5 — in the Icon A5 the gear readout now shows Transit, Up and Down as you work the gear, so you can't be surprised by a wheels-up landing.
 - 2026-12-07 — Rudder keys swapped, https://github.com/orenaim/Horizon/pull/4 — Q now yaws the nose left and E right, in the air and when steering on the ground, and the tail's rudder moves the matching way.
 - 2026-12-07 — Ground safety, https://github.com/orenaim/Horizon/pull/3 — the gear won't retract while you're on the runway (a toast tells you), and forward stick on the takeoff roll no longer drives the nose into the tarmac.

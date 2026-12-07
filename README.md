@@ -52,7 +52,9 @@ selectable
 as a departure, runway and airborne starts, selectable fuel loads with
 per-aircraft capacities and consumption, simplified assisted flight physics,
 graded landings and crashes, cockpit and chase views, live telemetry, pause,
-rewind, runway reset, and synthesised sound.
+rewind, runway reset, and synthesised sound. Famous places are named as you fly past them: each
+area lists eight to eleven landmarks in `src/landmarks.js`, and each one is
+called out once per flight, below 8,000 ft and never low near a runway.
 
 ### Sound
 
