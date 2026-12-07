@@ -299,9 +299,9 @@ export class FlightSound {
       const [lo, hi] = voice.whineHz;
       glide(p.whine.frequency, lo + (hi - lo) * rpm, 0.1);
       glide(p.whine2.frequency, (lo + (hi - lo) * rpm) * 1.49, 0.1);
-      glide(p.whineGain.gain, 0.02 + 0.05 * rpm);
-      glide(p.roarFilter.frequency, 250 + 3200 * rpm * rpm, 0.1);
-      glide(p.roarGain.gain, 0.2 + 0.8 * rpm * rpm);
+      glide(p.whineGain.gain, 0.06 + 0.04 * rpm);
+      glide(p.roarFilter.frequency, 650 + 2800 * rpm * rpm, 0.1);
+      glide(p.roarGain.gain, 0.45 + 0.55 * rpm * rpm);
       glide(p.rumbleGain.gain, 0.35 + 0.65 * rpm);
       if (p.burnGain) {
         const burn = snapshot.engineRunning ? Math.max(0, (snapshot.throttle - 0.85) / 0.15) : 0;
@@ -375,7 +375,7 @@ export class FlightSound {
       filter.Q.value = 6;
       filter.frequency.setValueAtTime(2600, now);
       filter.frequency.exponentialRampToValueAtTime(1500, now + 0.18);
-      gain.gain.linearRampToValueAtTime(0.7 * strength, now + 0.008);
+      gain.gain.linearRampToValueAtTime(0.9 * strength, now + 0.008);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
     }
     source.connect(filter).connect(gain).connect(this.cabin);
