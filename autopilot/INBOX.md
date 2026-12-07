@@ -13,7 +13,7 @@ instructions" and every agent will follow it.
 
 ## Open
 
-- 2026-12-06 (QA) **Try the fixed approach start** (try-this, Horizon Control): Reset on approach now holds speed and glide path hands-off; it changes what a released stick does until touchdown, so it needs your OK. Options: Ship it / Needs changes / Drop it.
+(none)
 
 ## Digest
 
@@ -58,6 +58,9 @@ instructions" and every agent will follow it.
 
 ## Answered
 
+- 2026-12-06 (QA) **Try the fixed approach start** Owner (2026-12-07 00:41Z): **Ship it**.
+  Builder 2026-12-07: merged; it is live. Preview removed.
+
 - 2026-12-06 (Designer) **Keep building while you decide?** Owner (2026-12-07 00:36Z): **Keep building**.
   QA: added as a standing instruction; Builder takes the next owner-free `ready` item (ground safety) on its own branch.
 - 2026-12-06 (Designer) **Q and E rudder feel backwards** Owner (2026-12-07 00:36Z): **Swap them (Q = left)**.
@@ -67,6 +70,11 @@ instructions" and every agent will follow it.
 - 2026-12-05 **How playful should landing feedback be?** → owner chose **Stars + one word**. Recorded on the report card item (now parked, see note below).
 
 ## Owner notes
+
+- 2026-12-07 "More fun and interactivity: explore multiplayer, and structured missions with a growth
+  path where you become a better pilot" → added to ROADMAP as owner-priority ideas #24 (Flight school
+  & pilot career) and #25 (Multiplayer, needs owner OK for any server); Designer to shape both into
+  slices next run. Note marked `seen` until shaped.
 
 - 2026-12-05 "Park “Touchdown report card” for now" → set to `parked` in ROADMAP; Landing Challenge (which builds on it) waits too. Next build: approach-reset fix, then sound.
 

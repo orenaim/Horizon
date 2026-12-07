@@ -2,4 +2,5 @@
 
 Newest first. One line per feature: date, title, PR link, one sentence on what a player gets.
 
+- 2026-12-07 — Reset on approach holds the glidepath, https://github.com/orenaim/Horizon/pull/2 — let go of the stick after "Reset on approach" and the plane holds its approach speed and glide path to the runway (you still flare yourself).
 - 2026-12-05 — Autopilot set up (no player-facing change).

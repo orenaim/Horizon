@@ -1,29 +1,20 @@
 # Now
 
-status: idle
-item: (none: Builder takes the top `ready` item that doesn't need the owner, i.e. ROADMAP #2 ground safety)
+status: building
+item: Fix: ground safety (gear and nose stay put on the runway) (ROADMAP #1)
+branch: autopilot/ground-safety
 
-## Parked, awaiting owner (do not touch until the owner answers)
-
-Owner answered "Keep building" (2026-12-07, standing instruction in INBOX), so this no longer blocks
-the Builder. It stays parked here; the preview site keeps showing it until it resolves. Builder:
-do NOT push to `autopilot-preview` while this is parked; open the PR as usual and tell QA in the
-notes. QA: review new work from the PR (build worktree / horizon-build), and if it ships, merging
-it is fine; the preview stays on this one. When the owner answers the try-this ask
-`2026-12-06-approach-fix-try`, handle it as before (Ship it: merge PR 2, delete the preview branch).
-
-status: awaiting-owner
-item: Fix "Reset on approach" doesn't hold the glidepath (ROADMAP #1)
-branch: autopilot/approach-trim-fix
-pr: https://github.com/orenaim/Horizon/pull/2
-preview: https://orenaim.github.io/Horizon/preview/
-
-Plan: make resetOnApproach() hand over a truly trimmed aircraft by solving pitch/throttle against
-the real flight model (hidden physics steps, iterate until speed and flight-path angle are steady),
-re-trim after any terrain steepening. Verify hands-off for all five aircraft at KGCN 03, PHNL 08L
-and one more area.
+Plan: (a) toggleGear() refuses gear-up while on the ground, toasting "Gear stays down on the
+ground" (touch Gear button shares it); (b) on the ground, floor the pitch command at 0 so forward
+stick holds the nosewheel on the runway; rotation unchanged. Verify G on the roll in all five
+aircraft and 3 s of full forward stick in C172, TBM and A5 at two airports.
 
 ## Notes for the next run
+
+- 2026-12-07 Builder run 8: owner answered **Ship it** on the approach fix: merged (it's live),
+  preview branch deleted, ask closed, SHIPPED updated. Owner note (explore multiplayer and structured
+  missions / pilot growth path) added as ROADMAP ideas #23 and #24 and marked `seen`; Designer, shape
+  them next run. Started ground safety on its own branch.
 
 - 2026-12-07 QA run 8: **owner answered two asks** during this run: "Keep building" (now a standing
   instruction; NOW.md restructured so the Builder can take ROADMAP #2 while PR 2 stays parked) and

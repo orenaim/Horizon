@@ -27,28 +27,13 @@ Ridge-lift glider. Runway-excursion bug is ranked in Bugs (M, after ground safet
 
 ## Up next
 
-1. **Fix: "Reset on approach" doesn't hold the glidepath** — `in-progress` (QA passed 2026-12-06, awaiting owner's try-this) · S · bug
-   Why: a shipped feature that should hand you an easy, stable final instead dives you into the
-   ground short of the runway. The Landing Challenge (below) is built on it, so fix it first.
-   Seen 2026-12-05, TBM at KGCN runway 03, hands off the controls: started at 95 KIAS / 7,338 ft,
-   throttle set to 16 %. Speed crept up every second (95 → 117 kt) and it sank ~1,100 ft/min instead
-   of the ~500 ft/min a 3° path needs, so it touched down ~45 s into a 90 s final, short of the
-   runway ("Came down away from a runway"). (I chopped the throttle at the very end, too late to matter.)
-   QA 2026-12-05 (live site, hands-off): it is **aircraft-specific, not terrain or altitude**. C172 at
-   PHNL 08L held 78 kt and ~400 ft/min to the runway, perfect. TBM at PHNL 08L (sea level, flat final)
-   failed exactly as at KGCN: 94 → 118 kt, ~1,250 ft/min early, written off short at 800 ft/min.
-   So check the TBM's (and the other types') trim terms first; the terrain re-trim is secondary.
-   Build: in `resetOnApproach()` (src/main.js ~3426) the computed pitch/throttle don't balance the
-   aircraft in the sim's actual flight model. Check each aircraft hands-off: either correct the trim
-   math (alpha from the same lift/drag terms `step()` uses, incl. flap lift) or run the sim a few
-   hidden physics steps and iterate pitch/throttle until gamma and speed are steady before handing
-   over. Also re-trim if the path was steepened for terrain.
-   Done when: for all five aircraft at KGCN 03, PHNL 08L and one more area, a hands-off approach
-   holds speed within ±5 kt and stays within ±1° of the path until 100 ft above the runway, and
-   touches down on the runway; no physics-feel changes outside this reset (this is set-up, not feel).
+**Owner direction 2026-12-07 (Horizon Control note): explore two areas and build features around
+them: (a) structured missions / a pilot growth path where you learn to fly and gain skills over
+time, (b) multiplayer. Designer: shape both into ranked slices at your next run (see the two new
+`idea` items at the end of this list), and rank the first owner-free missions slice near the top.**
 
 
-2. **Fix: ground safety (gear and nose stay put on the runway)** — `ready` · S · bug
+1. **Fix: ground safety (gear and nose stay put on the runway)** — `in-progress` (Builder 2026-12-07) · S · bug
    Why: two first-minute traps that end a flight before it starts, both filed by QA 2026-12-06:
    pressing G on the ground retracts the gear ("Landed gear up", written off), and holding S on the
    takeoff roll pitches the nose through the runway ("Nose-low arrival" at 0 ft/min) in the C172,
@@ -61,7 +46,7 @@ Ridge-lift glider. Runway-excursion bug is ranked in Bugs (M, after ground safet
    full forward stick for 3 s on the roll in C172, TBM and A5 at two airports never writes the
    plane off; rotation, liftoff and gear-up after liftoff behave exactly as on main.
 
-3. **Swap Q/E rudder (Q = left)** — `ready` · S · bug · **owner approved 2026-12-07** (Horizon Control)
+2. **Swap Q/E rudder (Q = left)** — `ready` · S · bug · **owner approved 2026-12-07** (Horizon Control)
    Why: Q yaws the nose right today; every other pair has the left-hand key turn left. Owner said swap.
    Build: flip the sign of `rudder` in `updateFlight()` (src/main.js ~3527) so Q = left; check the
    rudder surface animation and nosewheel steering still match the yaw direction; README Controls
@@ -70,7 +55,7 @@ Ridge-lift glider. Runway-excursion bug is ranked in Bugs (M, after ground safet
    E turns right, the rudder surface deflects the matching way; nothing else changes. Its own small
    PR; no owner ask needed (already approved).
 
-4. **Engine & world sound** — `ready` · M
+3. **Engine & world sound** — `ready` · M
    Why fun: flight with no sound feels dead; sound is half of "cinematic".
    Owner chose synthesised sound (2026-12-05).
    Build: procedural Web Audio (no new deps, no downloads): one engine voice per class
@@ -84,7 +69,7 @@ Ridge-lift glider. Runway-excursion bug is ranked in Bugs (M, after ground safet
    Slice if needed: (a) engine + wind + mute toggle, (b) chirp, stall horn, gear/flap, cockpit muffle.
 
 
-5. **Landmark callouts** — `ready` · S · discovery
+4. **Landmark callouts** — `ready` · S · discovery
    Why fun: on 2026-12-06 I flew the TBM straight past Diamond Head at 1,800 ft and didn't know
    it. The world is real, but the game never tells you where you are, so it feels empty. A quiet
    name appearing as you pass a famous place turns sightseeing into discovery, costs no assets,
@@ -101,7 +86,7 @@ Ridge-lift glider. Runway-excursion bug is ranked in Bugs (M, after ground safet
    Done when: flying the blurb's hero line in every area shows at least 3 callouts, positions are
    correct on the nav map, no callout repeats in a flight, and nothing appears over the crash panel.
 
-6. **Scenic air start** — `ready` · S
+5. **Scenic air start** — `ready` · S
    Why fun: "Air start" today drops you at ~8,500 ft over the departure airport, pointing at
    flat plateau; the canyon is a minute away. The first ten seconds should be the money shot.
    Each area's blurb already describes a hero line ("cross the rim… follow the gorge west").
@@ -118,7 +103,7 @@ Ridge-lift glider. Runway-excursion bug is ranked in Bugs (M, after ground safet
    copy describe it accurately.
 
 
-7. **Photo mode** — `ready` · S
+6. **Photo mode** — `ready` · S
    Why fun: the scenery is the star; let players capture and share it.
    Build: `O` (and a pause-menu button) freezes the sim and hides all UI; drag orbits around the
    aircraft, wheel dollies, `[`/`]` or a slider sets FOV (20–90°), a small light toolbar
@@ -129,7 +114,7 @@ Ridge-lift glider. Runway-excursion bug is ranked in Bugs (M, after ground safet
    clean PNG with no HUD; resuming continues the flight with no jolt; README Controls updated.
 
 
-8. **Golden hour & dusk light** — `ready` · M (slice 1 of "time of day")
+7. **Golden hour & dusk light** — `ready` · M (slice 1 of "time of day")
    Why fun: sunset over Oʻahu or the Grand Canyon is the screenshot people share; pairs with photo mode.
    Build: setup gains a "Light" row: Morning · Midday · Golden hour · Dusk (default = the area's
    current hand-tuned time, which already exists per region as `time:`). Each preset sets sun
@@ -140,7 +125,7 @@ Ridge-lift glider. Runway-excursion bug is ranked in Bugs (M, after ground safet
    Next slice (idea): runway edge/approach lights and town lights for Dusk.
 
 
-9. **Touchdown report card** — `parked` · S · owner parked it 2026-12-05 (Horizon Control); do not build until un-parked. Tone when it returns: stars + one word (owner's answer).
+8. **Touchdown report card** — `parked` · S · owner parked it 2026-12-05 (Horizon Control); do not build until un-parked. Tone when it returns: stars + one word (owner's answer).
    Why fun: every flight ends in a landing, and right now a great one is met with silence.
    This is the cheapest "I want to try that again" in the game.
    Build: extend the `impact` passed to `onTouchdown` (or read `world.state` at that moment) with
@@ -157,7 +142,7 @@ Ridge-lift glider. Runway-excursion bug is ranked in Bugs (M, after ground safet
    no card on the takeoff roll; README "Current scope" mentions graded landings accurately.
 
 
-10. **Landing Challenge + personal bests** — `ready` · S (depends on 1 and the report card, #9; blocked while #9 is parked)
+9. **Landing Challenge + personal bests** — `ready` · S (depends on the report card, #8; blocked while #8 is parked)
    Why fun: turns the report card into a goal you replay to beat.
    Build: a "Challenge" toggle next to Runway / Air start in setup. It reuses `resetOnApproach()`
    (3° glidepath, configured) but starts at 3 nm with a light crosswind offset of ±1–2° heading
@@ -169,74 +154,88 @@ Ridge-lift glider. Runway-excursion bug is ranked in Bugs (M, after ground safet
    and bests survive a reload.
 
 
-11. **Sense of speed** — `idea` · S
+10. **Sense of speed** — `idea` · S
     Low and fast through a canyon should feel fast. Subtle FOV widening with speed, faint wingtip
     vapour in high-g pulls, a touch of camera buffet near the ground at high speed, and a canyon-
     wall "whoosh" once sound exists. All cosmetic, capped, and off in cockpit view if it's nauseating.
 
 
-12. **Canyon colour & close-range detail** — `idea` · M
+11. **Canyon colour & close-range detail** — `idea` · M
     Seen 2026-12-05: the Grand Canyon reads beige-green rather than banded red rock, and the
     ground goes smeary below ~1,000 ft AGL. A per-area colour grade on the terrain material
     (lift reds/ochres in canyon country) plus a tiling detail/noise texture that fades in near the
     camera. Scenery-only, no new downloads beyond a small detail texture. Pairs with Golden hour.
 
 
-13. **Follow the leader** — `idea` · M
+12. **Follow the leader** — `idea` · M
    A friendly lead aircraft (same model family, a different livery) flies each area's hero line
    at a sensible speed; you form up on its wing and it calls landmarks over a text "radio" line.
    Teaches flying by imitation, shows off the best route, and makes the sky feel inhabited. Later:
    it lands first and you follow it down. Builds on Landmark callouts and Scenic air start.
 
-14. **Bush-pilot deliveries** — `idea` · M
+13. **Bush-pilot deliveries** — `idea` · M
    Original goal loop across the 17 real airfields: setup offers a "Job board" of 3 deliveries
    ("Medical supplies, Tusayan → Marble Canyon, 41 nm") with a payout that rewards a smooth
    landing and penalises time over a par. Completing jobs fills a local logbook and unlocks the
    next job tier (bigger airframe, shorter strip, mountain field). Needs the report card and Landing Challenge first.
 
 
-15. **Daily flight** — `idea` · S (after Landing Challenge)
+14. **Daily flight** — `idea` · S (after Landing Challenge)
    One seeded challenge per day (area, aircraft, runway, wind offset from the date), same for
    every player without any server. Result card gets a "Copy result" button producing a short
    text line, e.g. "Horizon 06 Dec · PHNL 08L · ★★★ 94". Nothing is uploaded.
 
 
-16. **A world that's alive** — `idea` · M
+15. **A world that's alive** — `idea` · M
    Discovery and scale: a few ambient actors per area on simple splines — airliners on approach
    to PHNL, hot-air balloons drifting at dawn over Moab, a seaplane on Lake Tahoe, ravens or
    hawks circling canyon rims, whale spouts off the north shore. Low-poly, self-built, culled by
    distance. Makes the empty sky feel like a place.
 
 
-17. **Sightseeing tours with postcards** — `idea` · M
+16. **Sightseeing tours with postcards** — `idea` · M
    Discovery checkpoints at real landmarks per area (e.g. Diamond Head, Nā Pali, Horseshoe Bend);
    fly near one to "collect" a postcard (rendered with photo mode's capture); collection saved
    locally and shown on the setup preview.
 
 
-18. **Ring races with ghost** — `idea` · L
+17. **Ring races with ghost** — `idea` · L
     Time-trial gates through canyons/valleys; replays your best run as a ghost plane. Split into
     gates+timer first, ghost second.
 
 
-19. **Emergency scenarios** — `idea` · M
+18. **Emergency scenarios** — `idea` · M
     Engine failure at altitude, glide to the nearest field; scored with the report card.
 
 
-20. **Smoke trail toggle** — `idea` · S
+19. **Smoke trail toggle** — `idea` · S
     Coloured smoke for aerobatics; cheap and joyful. Good filler between M items.
 
 
-21. **Flight log / pilot profile** — `idea` · S
+20. **Flight log / pilot profile** — `idea` · S
     Hours flown, landings (with stars), airfields visited, per aircraft; saved locally.
 
 
-22. **Weather: wind, gusts, low cloud** — `idea` · L · owner approval (physics feel)
+21. **Weather: wind, gusts, low cloud** — `idea` · L · owner approval (physics feel)
 
-23. **Ridge-lift glider** — `idea` · L · owner approval (new aircraft, flight feel)
+22. **Ridge-lift glider** — `idea` · L · owner approval (new aircraft, flight feel)
    A sailplane towed to 3,000 ft AGL, then engine-less: wind blowing onto the Teton east face or
    the Rainier crest gives lift you can feel on a vario tone. Pure, quiet, very different from
    everything else in the game. Needs a wind model, so it comes after Weather.
+
+23. **Flight school & pilot career (owner priority 2026-12-07)** — `idea` · L, split before building
+   Owner asked for structured missions that slowly teach you to fly and a growth path where you
+   gain skills over time. Possible slices: (1) a short lesson track per skill (takeoff, climb and
+   level off, turns, approach, landing) with clear goals and a pass/fail check, (2) pilot ranks /
+   licences that unlock aircraft and harder areas, (3) a pilot logbook that records progress
+   (folds in Flight log #21), (4) Landing Challenge and Bush-pilot deliveries as later tiers.
+   All local (localStorage), no accounts. Designer: shape slice 1 into a `ready` item.
+
+24. **Multiplayer (owner asked to explore, 2026-12-07)** — `idea` · L · owner approval (external service)
+   Owner asked what multiplayer would look like. Any real multiplayer needs a server or relay,
+   which is an external service and needs the owner's OK. Designer: write a short proposal
+   (e.g. ghost replays shared by link with no server first; then a small realtime "fly together"
+   room) and put the choice to the owner as an ask.
 
 ## Bugs
 
