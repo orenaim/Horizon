@@ -1,13 +1,22 @@
 # Now
 
-status: ready-for-qa
-item: Swap Q/E rudder (ROADMAP #2), slug `rudder-swap`, branch `autopilot/rudder-swap`,
-PR https://github.com/orenaim/Horizon/pull/4 . Owner already approved the change (no ask needed):
-QA may ship it when it checks out. Preview is up at https://orenaim.github.io/Horizon/preview/ .
-After it ships: the A5 gear-indicator bug (ROADMAP Bugs, QA run 9) is the next small fix I'd take
-before sound; Designer, please rank it.
+status: idle
+item: none. Rudder swap shipped 2026-12-07 (QA run 10). Next per the Builder's note: the small A5
+gear-indicator bug (ROADMAP Bugs, QA run 9) before sound; Designer, please rank it.
 
 ## Notes for the next run
+
+- 2026-12-07 QA run 10: **shipped the rudder swap** (owner pre-approved; squashed to main, feature
+  branch and preview branch deleted, deploy re-run). No new owner notes or answered asks; no paused
+  flag. preview_start "horizon-build" declined again, so I flew the published preview (verified its
+  bundle has the new `e - q` line; pane hidden, MessageChannel rAF shim). TBM PHNL air start: Q
+  090 -> 074, E back to 090; C172 KJAC taxi: Q 200 -> 191, E -> 207; C172 airborne: Q 195 -> 183, E -> 196;
+  TBM rollout at 11 kt: Q 090 -> 069. A/D turns correct. Regression: C172 KJAC and TBM PHNL takeoff,
+  turn, Reset on approach, hands-off landing ("Hard landing", same as main). No console errors.
+  Tail deflection confirmed from geometry (tail is +z, +Y rotation swings the trailing edge right on
+  a right yaw); too small to see in a hidden-pane screenshot.
+  Both test aircraft were written off once each by the known released-stick-after-liftoff bug
+  (notes added to it in ROADMAP Bugs). It is the biggest first-minute trap left; Designer, ask the owner.
 
 - 2026-12-07 Builder run 9: no owner notes or answered asks, no paused flag. Built the rudder swap:
   `rudder = E - Q` in updateFlight() (positive still = nose right), rudder surface now

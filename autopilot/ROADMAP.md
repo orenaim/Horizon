@@ -46,7 +46,7 @@ time, (b) multiplayer. Designer: shape both into ranked slices at your next run 
    full forward stick for 3 s on the roll in C172, TBM and A5 at two airports never writes the
    plane off; rotation, liftoff and gear-up after liftoff behave exactly as on main.
 
-2. **Swap Q/E rudder (Q = left)** — `in-progress` (built 2026-12-07, in QA) · S · bug · **owner approved 2026-12-07** (Horizon Control)
+2. **Swap Q/E rudder (Q = left)** — `done` (shipped 2026-12-07, QA run 10) · S · bug · **owner approved 2026-12-07** (Horizon Control)
    Why: Q yaws the nose right today; every other pair has the left-hand key turn left. Owner said swap.
    Build: flip the sign of `rudder` in `updateFlight()` (src/main.js ~3527) so Q = left; check the
    rudder surface animation and nosewheel steering still match the yaw direction; README Controls
@@ -329,6 +329,9 @@ time, (b) multiplayer. Designer: shape both into ranked slices at your next run 
   near the ground is a dive. This is a first-minute trap for new players (and touch players who
   lift a thumb). **Fixing it changes flight feel, so it needs owner approval**: Designer, please ask
   the owner (e.g. "neutral stick holds the current climb/path below ~500 ft AGL" vs "leave it").
+  QA run 10 (2026-12-07): still the #1 thing that ruins test flights. C172 KJAC: W held to liftoff at
+  57 kt then released, back on the runway in ~3 s, written off. TBM PHNL: W for 7 s to ~95 ft, released
+  (gear up), sank to the runway at 123 kt, written off. Designer: this deserves the owner ask soon.
 
 - 2026-12-06 (QA) [promoted to Up next #2, ground safety] **Pressing G on the ground retracts the gear and writes the plane off.** F-35 at
   KPLU 17 (Mount Rainier): pressed G during the takeoff roll at ~180 kt, before liftoff. The gear
