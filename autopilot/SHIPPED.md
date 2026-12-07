@@ -2,6 +2,7 @@
 
 Newest first. One line per feature: date, title, PR link, one sentence on what a player gets.
 
+- 2026-12-07 — Engine & world sound + crash sound, https://github.com/orenaim/Horizon/pull/6 — every aircraft has its own engine voice that follows the throttle, plus wind, wheels on the runway, touchdown chirps and splashes, a stall warning, gear and flap motors and a muffled cockpit; a crash now explodes, crunches or splashes; Sound on/off in the pause menu.
 - 2026-12-07 — Landmark callouts, https://github.com/orenaim/Horizon/pull/7 — fly past Diamond Head, Mather Point, the Grand Teton or Dead Horse Point and its name fades in with one line about it, 8 to 11 places per area, once each per flight, never while you're landing.
 - 2026-12-07 — A5 gear indicator, https://github.com/orenaim/Horizon/pull/5 — in the Icon A5 the gear readout now shows Transit, Up and Down as you work the gear, so you can't be surprised by a wheels-up landing.
 - 2026-12-07 — Rudder keys swapped, https://github.com/orenaim/Horizon/pull/4 — Q now yaws the nose left and E right, in the air and when steering on the ground, and the tail's rudder moves the matching way.

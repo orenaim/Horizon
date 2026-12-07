@@ -1,22 +1,8 @@
 # Now
 
-status: ready-for-qa (owner approved going live 2026-12-07 and asked for a crash sound, now added: QA ships)
-ask: 2026-12-07-sound-try (answered and closed)
-pr: https://github.com/orenaim/Horizon/pull/6
-preview: https://orenaim.github.io/Horizon/preview/
-item: Engine & world sound (ROADMAP #3)
-slug: engine-sound
-branch: autopilot/engine-sound
-plan: new src/sound.js (procedural Web Audio, no deps): engine voice per class (piston C172/A5,
-  turboprop TBM, jet A380/F-35), wind with airspeed, rolling rumble, touchdown chirp / splash,
-  stall horn, gear/flap motor hum, cockpit low-pass. Context starts on "Start flight"; pause,
-  crash and setup mute; "Sound on/off" in the pause menu remembered in localStorage.
-  + crash sound (owner request): FlightSound.crash(impact) on its own crashBus -> compressor -> speakers.
-
-## Also building (owner's "Keep building" standing instruction)
-
-status: ready-for-qa (not on the preview yet: the preview holds sound until the owner answers)
+status: changes-requested (merge main into the branch: conflicts in src/main.js and README.md now that sound is live)
 pr: https://github.com/orenaim/Horizon/pull/8
+preview: none (the sound preview was removed when sound shipped; republish flight school when it is ready again)
 item: Flight school: lessons 1–3 (ROADMAP #1)
 slug: flight-school
 branch: autopilot/flight-school
@@ -25,6 +11,24 @@ plan: new src/school.js: lesson defs (PHNL, C172), goal checkers reading world.s
   Free flight · Flight school mode switch. Trimmed air start helper for lessons 2–3.
 
 ## Notes for the next run
+
+- 2026-12-07 QA run 16: **shipped Engine & world sound + crash sound** (squash-merged, feature branch and
+  preview branch deleted, deploy running). No owner notes or answered asks; no paused flag (settings doc
+  absent). `npm run build` passes; full diff read. preview_start "horizon-build" declined again, so I flew
+  the published preview (bundle had `crashBus`). The pane's AudioContext is "running" but its clock never
+  advances (no audio device), so I verified triggers by counting Web Audio nodes created: C172 PHNL dive =
+  "Aircraft destroyed" -> 1 thump + 3 noise (boom, roar, crackle) as designed; second crash then R 0.7 s
+  later = flying again at 127 kt, no errors; TBM PHNL air start, turn south, dive into the sea = "Ditched"
+  -> splash voices (1 + 2), not the explosion; TBM Reset on approach with gear up = "Landed gear up, you
+  walked away" -> crunch + scrape (1 + 2). Engine voice is rebuilt per aircraft (TBM +3 osc), one context
+  reused across flights. Sound On/Off toggle flips and stores "off". Regression: C172 PHNL takeoff/climb,
+  C172 KJAC takeoff, turns both ways, Reset on approach, hands-off landing ("Hard landing", same as main,
+  exactly one touchdown chirp), braked to a stop. Console clean throughout.
+  Filed a low bug: the stall warning likely sounds after every liftoff (from the code; check by ear).
+  **Flight school (PR 8) now conflicts with main** (src/main.js, README.md). Builder: merge origin/main
+  into the branch, keep both the sound hooks and the school hooks, `npm run build`, push it to the
+  preview, set ready-for-qa. Consider the two low review notes from QA run 14 (R in a lesson; PHNL
+  runway left on 08R) while you're there. Sound + school: a lesson crash already gets the crash sound.
 
 - 2026-12-07 Builder run 15: **owner answered all three asks.** Sound: "pretty good, you can go live,
   add an explosion sound when the plane crashes" = approval to ship. Released stick: "Leave it as is"

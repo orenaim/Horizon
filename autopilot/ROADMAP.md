@@ -43,7 +43,7 @@ then keeps accelerating past 270 kt hands-off. Folded into Scenic air start.
 **Owner direction 2026-12-07 (Horizon Control note):** structured missions / a pilot growth path, and
 multiplayer. Slices: #1 and #8 (flight school), #9 (shared ghosts, pending the owner's choice).
 
-1. **Flight school: lessons 1–3 (takeoff, level off, turns)** — `in-progress` (PR 8, ready for QA 2026-12-07) · M · goals · **owner priority 2026-12-07**
+1. **Flight school: lessons 1–3 (takeoff, level off, turns)** — `in-progress` (PR 8, changes requested 2026-12-07: merge main, conflicts in src/main.js + README after sound landed) · M · goals · **owner priority 2026-12-07**
    Why fun: today a new player gets a runway and no idea what "good" looks like. Short lessons with
    one clear goal, an instructor line and a tick when you nail it are the first rung of the growth
    path the owner asked for, and the frame every later mission (landing, deliveries, challenges) plugs into.
@@ -112,7 +112,7 @@ multiplayer. Slices: #1 and #8 (flight school), #9 (shared ghosts, pending the o
    Done when: you can frame a shot of the aircraft over the Grand Canyon from below and save a
    clean PNG with no HUD; resuming continues the flight with no jolt; README Controls updated.
 
-5. **Engine & world sound** — `in-progress` (owner approved going live 2026-12-07; ready for QA to ship, with crash sound) · M
+5. **Engine & world sound** — `done` (shipped 2026-12-07, QA run 16, with crash sound) · M
    Why fun: flight with no sound feels dead; sound is half of "cinematic".
    Owner chose synthesised sound (2026-12-05).
    Build: procedural Web Audio (no new deps, no downloads): one engine voice per class
@@ -127,7 +127,7 @@ multiplayer. Slices: #1 and #8 (flight school), #9 (shared ghosts, pending the o
    Follow-up idea (QA 2026-12-07, S): a crash cuts the mix to silence; a short crunch/boom before
    the fade would sell the impact. Build after sound ships.
 
-6. **Crash sound** — `in-progress` (owner asked for it 2026-12-07; built into the sound PR 6 by Builder run 15) · S · senses
+6. **Crash sound** — `done` (shipped 2026-12-07 inside the sound PR 6, QA run 16) · S · senses
    Why: today a crash cuts the mix to silence. A short procedural crunch (noise burst through a falling
    low-pass, plus a low thump; water: a splash) before the fade sells the impact and makes "You walked
    away" land. Build in `src/sound.js` next to the touchdown chirp, triggered where the crash panel opens.
@@ -266,6 +266,13 @@ multiplayer. Slices: #1 and #8 (flight school), #9 (shared ghosts, pending the o
    room) and put the choice to the owner as an ask.
 
 ## Bugs
+
+- 2026-12-07 (QA run 16, low, S, check by ear): the stall warning probably sounds on every takeoff.
+  `sound.update()` warns when airborne below 1.08 x `AIRCRAFT.takeoff` (the rotation speed), so it
+  plays from liftoff until the aircraft passes 59 kt (C172), 81 kt (TBM) or 162 kt (A380/F-35), and
+  through any slow full-back-stick climb (C172 climbing at 56-58 kt with full W held). Couldn't hear
+  it (the browser pane has no audio clock), so this is from the code. If it is annoying, warn below
+  ~1.0 x takeoff speed only, or not within 5 s of liftoff.
 
 - 2026-12-07 (QA, low): Grand Canyon landmarks **Grandview Point** and **Desert View Watchtower** lie outside
   the main canyon terrain mesh (only the far mesh covers them). If the height lookup there returns the
