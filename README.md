@@ -26,6 +26,7 @@ Open `http://127.0.0.1:5173`.
 - Drag: look around (chase orbits the aircraft, cockpit turns your head)
 - `P` or `Esc`: pause
 - `R`: rewind five seconds
+- Sound: on/off in the pause menu (remembered between visits)
 
 ### Touch
 
@@ -51,9 +52,25 @@ selectable
 as a departure, runway and airborne starts, selectable fuel loads with
 per-aircraft capacities and consumption, simplified assisted flight physics,
 graded landings and crashes, cockpit and chase views, live telemetry, pause,
-rewind, and runway reset. Famous places are named as you fly past them: each
+rewind, runway reset, and synthesised sound. Famous places are named as you fly past them: each
 area lists eight to eleven landmarks in `src/landmarks.js`, and each one is
 called out once per flight, below 8,000 ft and never low near a runway.
+
+### Sound
+
+Every sound is generated in the browser with the Web Audio API (`src/sound.js`),
+so there are no audio files to download or license. Each aircraft class has its
+own engine voice that follows the throttle with that engine's spool lag: a
+pulsing harmonic stack for the C172 and A5 pistons, turbine whine over propeller
+thrum for the TBM, and filtered-noise roar with a spool tone for the A380 and
+F-35 (whose afterburner adds a deep rumble above 85 % throttle). Wind rises with
+airspeed, the wheels rumble on the runway, touchdowns chirp (or splash on water),
+a stall warning sounds within about 8 % of the stall, and the gear and flap
+motors hum while they move. A crash sounds like what you see: an explosion when
+the aircraft is destroyed, a crunch and scrape when it is wrecked in one piece,
+and a heavy splash on water; Rewind and Restart cut it short. The cockpit view hears it all through a low-pass.
+Audio starts on the **Start flight** click, never before, and is silent while
+paused, once a crash has played out, in a background tab and back at flight setup.
 
 The simulation uses a consistent physical scale of one Three.js world unit per ten metres. Terrain dimensions, elevations, aircraft, runways, movement speed, cameras, ground clearance, and altitude telemetry all use this convention.
 
