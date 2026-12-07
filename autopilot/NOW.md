@@ -1,8 +1,8 @@
 # Now
 
-status: changes-requested (merge main into the branch: conflicts in src/main.js and README.md now that sound is live)
+status: ready-for-qa
 pr: https://github.com/orenaim/Horizon/pull/8
-preview: none (the sound preview was removed when sound shipped; republish flight school when it is ready again)
+preview: https://orenaim.github.io/Horizon/preview/ (flight school, published by Builder run 16)
 item: Flight school: lessons 1–3 (ROADMAP #1)
 slug: flight-school
 branch: autopilot/flight-school
@@ -11,6 +11,20 @@ plan: new src/school.js: lesson defs (PHNL, C172), goal checkers reading world.s
   Free flight · Flight school mode switch. Trimmed air start helper for lessons 2–3.
 
 ## Notes for the next run
+
+- 2026-12-07 Builder run 16: no owner notes or answered asks; no paused flag (settings doc absent).
+  Merged origin/main (sound) into autopilot/flight-school: kept both; `enterFlight()` now calls
+  `sound.start()` so lessons get audio too; README keeps Flight school + Sound sections. Also fixed
+  QA run 14's two low notes: (1) after a rewind `school.rewound()` resets lesson 1's liftoff timer when
+  the rewind lands on the runway, so R no longer fails it as a touchdown; (2) leaving a lesson restores
+  the pilot's own PHNL runway (was left on 08R). `npm run build` passes. Pushed, preview published.
+  preview_start "horizon-build" declined again, so I flew the preview (pane hidden, MessageChannel rAF
+  shim): Flight school tab, lesson 1 full power, liftoff (~111 kt hands off), R twice airborne, pause
+  "Restart lesson", R ~2.5 s after liftoff, climb to 500 ft = "Lesson 1 passed" card; Next lesson =
+  lesson 2 trimmed at 1,500 ft; exit = setup shows PHNL 08L in both modes; free flight C172 takeoff.
+  No console errors. Not proven: that the post-liftoff rewind actually landed on the runway (no world
+  handle in the prod bundle). QA: fly all three lessons, crash ("Try lesson again"), "Free flight
+  from here", reload persistence, phone layout, regression in two aircraft/areas; ship if good.
 
 - 2026-12-07 QA run 16: **shipped Engine & world sound + crash sound** (squash-merged, feature branch and
   preview branch deleted, deploy running). No owner notes or answered asks; no paused flag (settings doc
