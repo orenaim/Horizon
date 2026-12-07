@@ -4,6 +4,7 @@ import { asset } from "./asset.js";
 import { classifyImpact, CrashEffects, CrashSequence, OUTCOME } from "./crash.js";
 import { buildC172Model } from "./c172.js";
 import { preloadC172, c172Source, buildC172FromModel } from "./c172-glb.js";
+import { LandmarkCallouts } from "./landmarks.js";
 import { enableModelInspector } from "./model-inspector.js";
 import { buildTbm930Model } from "./tbm930.js";
 import { preloadTbm930, tbm930Source, buildTbm930FromModel } from "./tbm930-glb.js";
@@ -1246,6 +1247,10 @@ document.querySelector("#app").innerHTML = `
       </div>
     </aside>
     <div id="crashVignette" class="crash-vignette" aria-hidden="true"></div>
+    <div id="landmarkCallout" class="landmark-callout" role="status" aria-live="polite">
+      <span class="landmark-name" data-landmark-name></span>
+      <span class="landmark-fact" data-landmark-fact></span>
+    </div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </div>
 `;
@@ -3394,6 +3399,8 @@ class FlightWorld {
   start(airportIndex, airStart, fuelFraction = this.startFuelFraction ?? 1) {
     this.clearCrash();
     this.upgradeAirframe();
+    // Counts flights, so anything kept "once per flight" knows when to forget.
+    this.flightNumber = (this.flightNumber ?? 0) + 1;
     this.running = true;
     this.paused = false;
     this.airborne = airStart;
@@ -4392,6 +4399,7 @@ const mapOverlay = document.querySelector("#mapOverlay");
 const closeMapButton = document.querySelector("#closeMapButton");
 const toast = document.querySelector("#toast");
 const flightMap = new FlightMap(world, document.querySelector("#miniMapCanvas"), document.querySelector("#fullMapCanvas"));
+new LandmarkCallouts(world, document.querySelector("#landmarkCallout"), () => AIRPORTS);
 let regionId = REGIONS[0].id;
 let airportIndex = 0;
 let airStart = false;

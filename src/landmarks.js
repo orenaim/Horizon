@@ -1,0 +1,211 @@
+// Landmark callouts: the world is real, so the game names it as you pass.
+//
+// Each area lists a handful of hand-picked places by latitude and longitude.
+// They are projected with the same linear mapping as the nav map's position
+// readout (the area's reference terrain bounds), so a callout fires where the
+// map says you are. `radius` is in metres and sized to how big the place looks
+// from the air: a peak or a bay is a few kilometres across, a lake more.
+//
+// A callout fires once per flight, only in the air, only below
+// MAX_AGL_FT, and never while the pilot is low near a runway, where the
+// screen belongs to the landing.
+
+const FEET = 0.3048;
+const UNITS_PER_METRE = 0.1;
+const MAX_AGL_FT = 8000;
+const RUNWAY_QUIET_AGL_FT = 500;
+const RUNWAY_QUIET_RADIUS_M = 4000;
+const CHECK_INTERVAL_S = 0.25;
+const SHOW_MS = 4200;
+// Neighbours (a peak and its glacier) wait their turn instead of cutting in.
+const MIN_GAP_S = 6;
+
+export const LANDMARKS = {
+  hawaii: [
+    { name: "Diamond Head", fact: "Lēʻahi · volcanic tuff cone · 761 ft", lat: 21.262, lon: -157.806, radius: 2200 },
+    { name: "Waikīkī", fact: "Honolulu's beachfront, once a royal retreat", lat: 21.2793, lon: -157.8292, radius: 1800 },
+    { name: "Pearl Harbor", fact: "USS Arizona Memorial · 7 December 1941", lat: 21.365, lon: -157.95, radius: 2800 },
+    { name: "Hanauma Bay", fact: "A flooded volcanic crater, now a reef preserve", lat: 21.269, lon: -157.6938, radius: 1600 },
+    { name: "Makapuʻu Point", fact: "Oʻahu's eastern tip · lighthouse since 1909", lat: 21.31, lon: -157.649, radius: 1800 },
+    { name: "Nuʻuanu Pali", fact: "The windward cliffs of the Koʻolau Range", lat: 21.3667, lon: -157.7933, radius: 2200 },
+    { name: "Mokoliʻi", fact: "A basalt islet off Kualoa Point", lat: 21.51, lon: -157.83, radius: 1600 },
+    { name: "Waimea Bay", fact: "North Shore · big-wave surf in winter", lat: 21.642, lon: -158.066, radius: 1800 },
+    { name: "Nā Pali Coast", fact: "Kauaʻi · sea cliffs rising 4,000 ft", lat: 22.175, lon: -159.64, radius: 4500 },
+    { name: "Waimea Canyon", fact: "Kauaʻi · the Grand Canyon of the Pacific", lat: 22.07, lon: -159.66, radius: 3500 },
+    { name: "Hanalei Bay", fact: "Kauaʻi · a crescent bay below green cliffs", lat: 22.21, lon: -159.5, radius: 2200 },
+  ],
+  "grand-canyon": [
+    { name: "Grand Canyon Village", fact: "South Rim · lodges on the edge since 1905", lat: 36.0544, lon: -112.1401, radius: 2000 },
+    { name: "Mather Point", fact: "Most visitors' first look into the canyon", lat: 36.0617, lon: -112.1078, radius: 1800 },
+    { name: "Phantom Ranch", fact: "On the Colorado River, a mile below the rim", lat: 36.1057, lon: -112.0947, radius: 2200 },
+    { name: "Hermits Rest", fact: "The west end of the South Rim road", lat: 36.0601, lon: -112.2108, radius: 2000 },
+    { name: "Grandview Point", fact: "South Rim · one of the widest views east", lat: 35.9985, lon: -111.9875, radius: 2200 },
+    { name: "Point Sublime", fact: "North Rim · a long finger into the canyon", lat: 36.199, lon: -112.244, radius: 2400 },
+    { name: "Bright Angel Point", fact: "North Rim · about 1,000 ft above the South", lat: 36.198, lon: -112.052, radius: 2000 },
+    { name: "Desert View Watchtower", fact: "Mary Colter's stone tower, 1932", lat: 36.0441, lon: -111.8261, radius: 2000 },
+    { name: "Supai", fact: "Havasupai village, reached by trail, mule or helicopter", lat: 36.2364, lon: -112.6894, radius: 2400 },
+  ],
+  "grand-teton": [
+    { name: "Grand Teton", fact: "Highest peak of the range · 13,775 ft", lat: 43.741, lon: -110.8024, radius: 2800 },
+    { name: "Mount Moran", fact: "Its black dike runs up the east face · 12,605 ft", lat: 43.835, lon: -110.776, radius: 2600 },
+    { name: "Jenny Lake", fact: "A glacial lake at the foot of the peaks", lat: 43.752, lon: -110.73, radius: 2000 },
+    { name: "Jackson Lake", fact: "The Snake River's lake below Mount Moran", lat: 43.9, lon: -110.66, radius: 5000 },
+    { name: "Oxbow Bend", fact: "A slow bend of the Snake River", lat: 43.865, lon: -110.55, radius: 1800 },
+    { name: "Mormon Row", fact: "Weathered homestead barns on Antelope Flats", lat: 43.665, lon: -110.664, radius: 1800 },
+    { name: "Jackson", fact: "The town at the south end of the valley", lat: 43.4799, lon: -110.7624, radius: 2000 },
+    { name: "Teton Pass", fact: "The road over the range to Idaho · 8,431 ft", lat: 43.497, lon: -110.955, radius: 2200 },
+  ],
+  tahoe: [
+    { name: "Emerald Bay", fact: "Fannette Island, the lake's only island", lat: 38.955, lon: -120.105, radius: 2200 },
+    { name: "Mount Tallac", fact: "Above the south shore · 9,735 ft", lat: 38.906, lon: -120.099, radius: 2200 },
+    { name: "Lake Tahoe", fact: "1,645 ft deep and famously clear", lat: 39.09, lon: -120.03, radius: 4500 },
+    { name: "Stateline", fact: "Where California meets Nevada on the shore", lat: 38.96, lon: -119.94, radius: 1800 },
+    { name: "Sand Harbor", fact: "Granite boulders in clear shallows", lat: 39.199, lon: -119.931, radius: 1600 },
+    { name: "Olympic Valley", fact: "Host of the 1960 Winter Olympics", lat: 39.197, lon: -120.235, radius: 2200 },
+    { name: "Donner Lake", fact: "Below Donner Pass, the emigrant route west", lat: 39.323, lon: -120.265, radius: 2200 },
+    { name: "Truckee", fact: "A railroad town in the Sierra", lat: 39.328, lon: -120.1833, radius: 2000 },
+  ],
+  rainier: [
+    { name: "Mount Rainier", fact: "Columbia Crest · 14,410 ft", lat: 46.8529, lon: -121.7604, radius: 3000 },
+    { name: "Little Tahoma", fact: "Rainier's eastern shoulder · 11,138 ft", lat: 46.8495, lon: -121.713, radius: 1800 },
+    { name: "Emmons Glacier", fact: "The largest glacier in the lower 48", lat: 46.865, lon: -121.72, radius: 2200 },
+    { name: "Carbon Glacier", fact: "Reaches lower than any glacier in the lower 48", lat: 46.9, lon: -121.77, radius: 2200 },
+    { name: "Paradise", fact: "One of the snowiest places on Earth", lat: 46.786, lon: -121.735, radius: 2000 },
+    { name: "Sunrise", fact: "The highest point in the park you can drive to", lat: 46.915, lon: -121.642, radius: 2000 },
+    { name: "Mowich Lake", fact: "The largest lake in the park", lat: 46.933, lon: -121.863, radius: 1600 },
+    { name: "Packwood", fact: "A logging town on the Cowlitz River", lat: 46.607, lon: -121.675, radius: 2000 },
+  ],
+  moab: [
+    { name: "Dead Horse Point", fact: "2,000 ft above a gooseneck of the Colorado", lat: 38.4706, lon: -109.7406, radius: 2000 },
+    { name: "Grand View Point", fact: "Island in the Sky's southern tip", lat: 38.311, lon: -109.858, radius: 2200 },
+    { name: "Mesa Arch", fact: "A rim-top arch framing the canyon below", lat: 38.389, lon: -109.868, radius: 1500 },
+    { name: "Upheaval Dome", fact: "A crater whose origin is still argued over", lat: 38.438, lon: -109.928, radius: 1800 },
+    { name: "The Confluence", fact: "The Green River meets the Colorado", lat: 38.1925, lon: -109.8853, radius: 2200 },
+    { name: "Delicate Arch", fact: "Arches · Utah's best-known arch", lat: 38.7436, lon: -109.4993, radius: 1800 },
+    { name: "Moab", fact: "The town between Arches and Canyonlands", lat: 38.5733, lon: -109.5498, radius: 2000 },
+    { name: "Castleton Tower", fact: "A 400 ft sandstone spire above Castle Valley", lat: 38.651, lon: -109.37, radius: 1800 },
+  ],
+};
+
+/** Latitude/longitude to world x/z, by the nav map's linear mapping. */
+export function landmarkToWorld(metadata, { lat, lon }) {
+  const [west, south, east, north] = metadata.sourceBounds;
+  const [width, depth] = metadata.worldSize;
+  return {
+    x: ((lon - west) / (east - west) - 0.5) * width,
+    z: ((north - lat) / (north - south) - 0.5) * depth,
+  };
+}
+
+export class LandmarkCallouts {
+  /**
+   * @param {object} world The FlightWorld.
+   * @param {HTMLElement} element The callout container.
+   * @param {() => Array<{lines?: number[][], x?: number, z?: number}>} airports
+   */
+  constructor(world, element, airports) {
+    this.world = world;
+    this.element = element;
+    this.airports = airports;
+    this.nameElement = element.querySelector("[data-landmark-name]");
+    this.factElement = element.querySelector("[data-landmark-fact]");
+    this.places = [];
+    this.placesFor = null;
+    this.seen = new Set();
+    this.flight = null;
+    this.elapsed = 0;
+    this.sinceShown = Infinity;
+    this.last = performance.now();
+    this.hideTimer = 0;
+    this.tick = this.tick.bind(this);
+    requestAnimationFrame(this.tick);
+  }
+
+  /** Projects the area's landmarks once its reference terrain has loaded. */
+  preparePlaces() {
+    const { region, terrainMetadata } = this.world;
+    if (!region || !terrainMetadata) return false;
+    if (this.placesFor === terrainMetadata) return true;
+    this.placesFor = terrainMetadata;
+    const radiusUnits = (metres) => metres * UNITS_PER_METRE;
+    this.places = (LANDMARKS[region.id] ?? []).map((landmark) => ({
+      ...landmark,
+      ...landmarkToWorld(terrainMetadata, landmark),
+      radiusUnits: radiusUnits(landmark.radius),
+    }));
+    return true;
+  }
+
+  hide() {
+    clearTimeout(this.hideTimer);
+    this.element.classList.remove("is-visible");
+  }
+
+  show(place) {
+    this.nameElement.textContent = place.name;
+    this.factElement.textContent = place.fact;
+    this.element.classList.add("is-visible");
+    clearTimeout(this.hideTimer);
+    this.hideTimer = setTimeout(() => this.element.classList.remove("is-visible"), SHOW_MS);
+  }
+
+  nearRunway(x, z) {
+    const limit = RUNWAY_QUIET_RADIUS_M * UNITS_PER_METRE;
+    for (const airport of this.airports()) {
+      for (const [x1, , z1, x2, , z2] of airport.lines ?? []) {
+        // Distance to the runway's centreline segment.
+        const dx = x2 - x1;
+        const dz = z2 - z1;
+        const t = Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / (dx * dx + dz * dz || 1)));
+        if (Math.hypot(x - (x1 + dx * t), z - (z1 + dz * t)) < limit) return true;
+      }
+      if (!airport.lines?.length && Number.isFinite(airport.x)
+        && Math.hypot(x - airport.x, z - airport.z) < limit) return true;
+    }
+    return false;
+  }
+
+  tick(now) {
+    requestAnimationFrame(this.tick);
+    const dt = Math.min((now - this.last) / 1000, 0.25);
+    this.last = now;
+    const world = this.world;
+    if (!world.running || world.crashed) {
+      this.hide();
+      return;
+    }
+    if (world.paused) return;
+    // A new flight (start or reset on runway) gets every landmark back.
+    if (this.flight !== world.flightNumber) {
+      this.flight = world.flightNumber;
+      this.seen.clear();
+      this.sinceShown = Infinity;
+      this.hide();
+    }
+    this.elapsed += dt;
+    this.sinceShown += dt;
+    if (this.elapsed < CHECK_INTERVAL_S) return;
+    this.elapsed = 0;
+    if (this.sinceShown < MIN_GAP_S || !world.airborne || !this.preparePlaces()) return;
+
+    const { x, y, z } = world.state.position;
+    const aglFt = (y - world.getTerrainHeight(x, z)) / UNITS_PER_METRE / FEET;
+    if (aglFt > MAX_AGL_FT) return;
+    if (aglFt < RUNWAY_QUIET_AGL_FT && this.nearRunway(x, z)) return;
+
+    let nearest = null;
+    let nearestDistance = Infinity;
+    for (const place of this.places) {
+      if (this.seen.has(place.name)) continue;
+      const distance = Math.hypot(x - place.x, z - place.z);
+      if (distance < place.radiusUnits && distance < nearestDistance) {
+        nearest = place;
+        nearestDistance = distance;
+      }
+    }
+    if (!nearest) return;
+    this.seen.add(nearest.name);
+    this.sinceShown = 0;
+    this.show(nearest);
+  }
+}
