@@ -37,7 +37,13 @@ function makeNoiseBuffer(context, seconds = 2) {
 export class FlightSound {
   constructor() {
     this.context = null;
-    this.enabled = localStorage.getItem(STORAGE_KEY) !== "off";
+    // Storage can throw when the browser blocks site data; sound then
+    // defaults to on and the choice lasts for this visit only.
+    try {
+      this.enabled = localStorage.getItem(STORAGE_KEY) !== "off";
+    } catch {
+      this.enabled = true;
+    }
     this.voiceId = null;
     this.engine = null;
     this.rpm = 0;
@@ -70,7 +76,11 @@ export class FlightSound {
 
   setEnabled(enabled) {
     this.enabled = enabled;
-    localStorage.setItem(STORAGE_KEY, enabled ? "on" : "off");
+    try {
+      localStorage.setItem(STORAGE_KEY, enabled ? "on" : "off");
+    } catch {
+      // Not remembered between visits; the toggle still works now.
+    }
   }
 
   build() {
