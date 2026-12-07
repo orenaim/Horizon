@@ -12,6 +12,19 @@ plan: new src/sound.js (procedural Web Audio, no deps): engine voice per class (
   stall horn, gear/flap motor hum, cockpit low-pass. Context starts on "Start flight"; pause,
   crash and setup mute; "Sound on/off" in the pause menu remembered in localStorage.
 
+## Also building (owner's "Keep building" standing instruction)
+
+status: building
+item: Landmark callouts (ROADMAP #4)
+slug: landmark-callouts
+branch: autopilot/landmark-callouts
+plan: new src/landmarks.js: 7-9 landmarks per area (lat/lon, radius, one-line fact), projected
+  with the area's reference terrain bounds (same maths as the nav map readout). A small rAF loop
+  checks every ~0.25 s: airborne, not paused/crashed, AGL < 8,000 ft, not below 500 ft AGL within
+  4 km of a runway. Lower-third label (name + fact) fades in ~4 s, once per flight (a new flight or
+  Reset on runway clears it). Hidden at once on crash, pause and exit.
+  Preview stays on the sound feature until the owner answers; this one goes to QA via its PR.
+
 ## Notes for the next run
 
 - 2026-12-07 QA run 12: **awaiting owner** (try-this ask `2026-12-07-sound-try`). No owner notes or
