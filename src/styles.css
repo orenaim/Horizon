@@ -1824,3 +1824,257 @@ h1 {
     transition: opacity 400ms linear;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Flight school
+   --------------------------------------------------------------------------- */
+
+/* Fieldsets set their own display, which would otherwise beat [hidden]. */
+.setup-form [hidden] {
+  display: none;
+}
+
+/* The mode sits where the eyebrow did: two quiet tabs, the chosen one in orange. */
+.mode-switch {
+  display: flex;
+  gap: var(--space-lg);
+}
+
+.mode-option {
+  padding: 0.125rem 0;
+  border: 0;
+  border-bottom: 0.125rem solid transparent;
+  background: none;
+  color: var(--ink-muted);
+  cursor: pointer;
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  transition: color 150ms var(--ease-out), border-color 150ms var(--ease-out);
+}
+
+.mode-option:hover {
+  color: var(--ink);
+}
+
+.mode-option[aria-pressed="true"] {
+  border-bottom-color: currentColor;
+  color: var(--orange);
+}
+
+.lesson-list {
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.lesson-option {
+  display: grid;
+  grid-template-columns: 2.25rem 1fr auto;
+  align-items: center;
+  gap: var(--space-md);
+  min-height: 4rem;
+  padding: var(--space-sm) var(--space-md);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: border-color 150ms var(--ease-out), background 150ms var(--ease-out), transform 150ms var(--ease-out);
+}
+
+.lesson-option:hover {
+  border-color: var(--navy);
+  transform: translateY(-0.125rem);
+}
+
+.choice input:focus-visible + .lesson-option {
+  outline: 0.1875rem solid var(--orange);
+  outline-offset: 0.1875rem;
+}
+
+.choice input:checked + .lesson-option {
+  color: var(--paper-raised);
+  border-color: var(--navy-dark);
+  background: var(--navy-dark);
+}
+
+.lesson-number {
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1;
+  text-align: center;
+  opacity: 0.55;
+}
+
+.lesson-copy {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.lesson-title {
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+  font-size: 1.1875rem;
+  font-weight: 600;
+  line-height: 1.05;
+}
+
+.lesson-summary {
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+}
+
+.choice input:checked + .lesson-option .lesson-summary {
+  color: oklch(87% 0.02 235);
+}
+
+.lesson-status {
+  color: var(--green);
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+  font-size: 1rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.choice input:checked + .lesson-option .lesson-status {
+  color: oklch(82% 0.12 154);
+}
+
+/* The instructor: one line and one number, under the top bar, never over the
+   horizon ahead. */
+.lesson-strip {
+  position: fixed;
+  z-index: var(--z-hud);
+  top: 4.75rem;
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-xs);
+  width: max-content;
+  max-width: min(34rem, calc(100% - 2rem));
+  padding: var(--space-md) var(--space-xl);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  background: oklch(97% 0.01 92 / 0.9);
+  box-shadow: 0 0.5rem 2rem oklch(20% 0.04 235 / 0.18);
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -0.5rem);
+  transition: opacity 400ms var(--ease-out), transform 400ms var(--ease-out);
+}
+
+.lesson-strip.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.lesson-strip .eyebrow {
+  font-size: 0.75rem;
+}
+
+.lesson-line {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+.lesson-goal {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+}
+
+.lesson-goal:has(.lesson-label:empty) {
+  display: none;
+}
+
+.lesson-value {
+  color: var(--navy);
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+  font-size: 1.125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Fills clockwise as the goal comes closer. */
+.lesson-ring {
+  --lesson-progress: 0;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background:
+    radial-gradient(closest-side, oklch(97% 0.01 92) 62%, transparent 64%),
+    conic-gradient(var(--green) calc(var(--lesson-progress) * 1turn), var(--line) 0);
+}
+
+/* Pass or retry: the crash panel's shape, without the drama. */
+.lesson-card {
+  position: absolute;
+  z-index: var(--z-panel);
+  top: 50%;
+  left: clamp(1rem, 4vw, 3.5rem);
+  display: none;
+  width: min(25rem, calc(100% - 2rem));
+  gap: var(--space-lg);
+  padding: var(--space-2xl);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--paper);
+  box-shadow: 0 1.5rem 5rem oklch(20% 0.04 235 / 0.3);
+  transform: translateY(-50%);
+}
+
+.lesson-card.is-visible {
+  display: grid;
+  animation: crash-panel-in 420ms var(--ease-out) both;
+}
+
+.lesson-card h2 {
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+  font-size: 2.75rem;
+  line-height: 0.95;
+  text-transform: uppercase;
+}
+
+.lesson-card[data-tone="survived"] .eyebrow {
+  color: var(--green);
+}
+
+.lesson-card .crash-stats {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.lesson-card .crash-stats[hidden] {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .lesson-strip {
+    top: calc(10rem + var(--space-lg));
+    padding: var(--space-sm) var(--space-lg);
+  }
+
+  .lesson-line {
+    font-size: 0.9375rem;
+  }
+
+  /* The strip has the callout's usual spot; landmarks drop below it. */
+  .is-lesson .landmark-callout {
+    top: calc(17rem + var(--space-lg));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lesson-strip {
+    transform: translate(-50%, 0);
+    transition: opacity 300ms linear;
+  }
+
+  .lesson-card.is-visible {
+    animation: none;
+  }
+}

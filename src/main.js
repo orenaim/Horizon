@@ -6,6 +6,7 @@ import { buildC172Model } from "./c172.js";
 import { preloadC172, c172Source, buildC172FromModel } from "./c172-glb.js";
 import { LandmarkCallouts } from "./landmarks.js";
 import { enableModelInspector } from "./model-inspector.js";
+import { FlightSchool, LESSONS, formatLessonTime } from "./school.js";
 import { buildTbm930Model } from "./tbm930.js";
 import { preloadTbm930, tbm930Source, buildTbm930FromModel } from "./tbm930-glb.js";
 import { buildF35Model } from "./f35.js";
@@ -949,12 +950,34 @@ document.querySelector("#app").innerHTML = `
         </header>
 
         <div class="setup-heading">
-          <span class="eyebrow">Free flight · Clear skies</span>
+          <div class="mode-switch" role="group" aria-label="Mode">
+            <button type="button" class="mode-option" data-mode="free" aria-pressed="true">Free flight</button>
+            <button type="button" class="mode-option" data-mode="school" aria-pressed="false">Flight school</button>
+          </div>
           <h1 id="setup-title">Wheels up.</h1>
         </div>
 
         <form class="setup-form" id="flightForm">
-          <fieldset class="choice-group">
+          <fieldset class="choice-group" data-school-only hidden>
+            <legend class="section-label">Lessons · Cessna 172 · Honolulu</legend>
+            <div class="lesson-list">
+              ${LESSONS.map((lesson, index) => `
+                <label class="choice">
+                  <input type="radio" name="lesson" value="${lesson.id}" ${index === 0 ? "checked" : ""} />
+                  <span class="lesson-option">
+                    <span class="lesson-number" aria-hidden="true">${lesson.number}</span>
+                    <span class="lesson-copy">
+                      <strong class="lesson-title">${lesson.title}</strong>
+                      <span class="lesson-summary">${lesson.summary}</span>
+                    </span>
+                    <span class="lesson-status" data-lesson-status="${lesson.id}"></span>
+                  </span>
+                </label>
+              `).join("")}
+            </div>
+          </fieldset>
+
+          <fieldset class="choice-group" data-free-only>
             <legend class="section-label">01 · Area</legend>
             <div class="area-grid">
               ${REGIONS.map((region, index) => `
@@ -970,7 +993,7 @@ document.querySelector("#app").innerHTML = `
             </div>
           </fieldset>
 
-          <fieldset class="choice-group">
+          <fieldset class="choice-group" data-free-only>
             <legend class="section-label">02 · Departure</legend>
             <div class="location-row">
               <button class="select-like" id="airportButton" type="button" aria-label="Change departure airport">
@@ -989,7 +1012,7 @@ document.querySelector("#app").innerHTML = `
             </div>
           </fieldset>
 
-          <fieldset class="choice-group">
+          <fieldset class="choice-group" data-free-only>
             <legend class="section-label">03 · Aircraft</legend>
             <div class="aircraft-strip">
               ${Object.entries(AIRCRAFT).map(([id, plane], index) => `
@@ -1007,7 +1030,7 @@ document.querySelector("#app").innerHTML = `
             </div>
           </fieldset>
 
-          <fieldset class="choice-group">
+          <fieldset class="choice-group" data-free-only>
             <legend class="section-label">04 · Fuel</legend>
             <div class="fuel-planner">
               <div class="fuel-summary">
@@ -1128,7 +1151,7 @@ document.querySelector("#app").innerHTML = `
       <div class="hud-top">
         <div class="flight-brand">
           <span class="brand-mark" aria-hidden="true"></span>
-          <span><strong id="flightAircraft">C172</strong> · <span id="flightRegion">OʻAHU + KAUAʻI</span> FREE FLIGHT</span>
+          <span><strong id="flightAircraft">C172</strong> · <span id="flightRegion">OʻAHU + KAUAʻI</span> <span id="flightMode">FREE FLIGHT</span></span>
         </div>
         <div class="hud-actions">
           <button class="hud-button" id="cameraButton" type="button">Camera · Chase</button>
@@ -1251,6 +1274,32 @@ document.querySelector("#app").innerHTML = `
       <span class="landmark-name" data-landmark-name></span>
       <span class="landmark-fact" data-landmark-fact></span>
     </div>
+    <div id="lessonStrip" class="lesson-strip" role="status" aria-live="polite">
+      <span class="eyebrow" data-lesson-kicker></span>
+      <p class="lesson-line" data-lesson-line></p>
+      <div class="lesson-goal">
+        <span class="lesson-ring" data-lesson-ring aria-hidden="true"></span>
+        <span class="lesson-label" data-lesson-label></span>
+        <strong class="lesson-value" data-lesson-value></strong>
+      </div>
+    </div>
+    <aside id="lessonCard" class="lesson-card" aria-labelledby="lesson-card-title" aria-hidden="true">
+      <div class="crash-heading">
+        <span class="eyebrow" id="lessonCardKicker">Lesson passed</span>
+        <h2 id="lesson-card-title">Takeoff</h2>
+        <p class="crash-cause" id="lessonCardCause"></p>
+      </div>
+      <dl class="crash-stats" id="lessonCardStats">
+        <div><dt>Time</dt><dd id="lessonCardTime">—</dd></div>
+        <div><dt>Best</dt><dd id="lessonCardBest">—</dd></div>
+      </dl>
+      <div class="pause-actions">
+        <button id="lessonPrimaryButton" type="button">Next lesson</button>
+        <button id="lessonAgainButton" type="button">Fly again</button>
+        <button id="lessonFreeButton" type="button">Free flight from here</button>
+        <button id="lessonListButton" type="button">Back to lessons</button>
+      </div>
+    </aside>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </div>
 `;
@@ -3500,6 +3549,42 @@ class FlightWorld {
     this.placeChaseCamera();
   }
 
+  /**
+   * Starts in level flight at a chosen pose, trimmed so it stays there hands
+   * off: the wing carries the weight at this speed, the stick rests at that
+   * attitude and the power balances the drag. Shared by anything that hands
+   * the player an aircraft already flying (Flight school lessons, for one).
+   *
+   * @param {number} airportIndex The departure, kept for Reset on runway.
+   * @param {{x: number, z: number, y: number, heading: number, speed: number}} pose
+   *   World position, heading in degrees and indicated speed in knots.
+   */
+  startTrimmed(airportIndex, { x, z, y, heading, speed }, fuelFraction = this.startFuelFraction) {
+    this.start(airportIndex, true, fuelFraction);
+    const spec = AIRCRAFT[this.aircraftId];
+    const aero = aeroModel(spec);
+    const state = this.state;
+    const airspeed = speed * KNOTS_TO_WORLD;
+    state.position.set(x, y, z);
+    state.heading = THREE.MathUtils.degToRad(heading);
+    state.velocity = speed;
+    state.roll = 0;
+    state.gamma = 0;
+    state.flaps = 0;
+    state.flapPosition = 0;
+    // The same lift and drag terms updateFlight() uses, so the aircraft is in
+    // equilibrium the moment it is handed over.
+    const lifting = GRAVITY_WORLD / (aero.liftK * airspeed * airspeed);
+    const alpha = (lifting - aero.clTrim) / CL_PER_RADIAN;
+    state.pitch = THREE.MathUtils.clamp(alpha, -0.3, 0.3);
+    state.pitchTrim = state.pitch;
+    const configDrag = state.gear ? spec.gearDrag ?? 0.5 : 0;
+    const drag = aero.dragK * airspeed * airspeed * (1 + INDUCED_DRAG * lifting * lifting + configDrag);
+    state.throttle = state.engineRunning ? THREE.MathUtils.clamp(drag / aero.thrustMax, 0, 1) : 0;
+    this.history = [];
+    this.placeChaseCamera();
+  }
+
   placeChaseCamera() {
     const spec = AIRCRAFT[this.aircraftId];
     const forward = new THREE.Vector3(Math.sin(this.state.heading), 0, -Math.cos(this.state.heading));
@@ -4404,6 +4489,10 @@ let regionId = REGIONS[0].id;
 let airportIndex = 0;
 let airStart = false;
 let mapOpen = false;
+// "free" or "school": which kind of flight the setup screen is preparing.
+let mode = "free";
+let currentLesson = null;
+let lessonCardOpen = false;
 let hintTimer;
 let toastTimer;
 const fuelSelections = Object.fromEntries(Object.keys(AIRCRAFT).map((id) => [id, 100]));
@@ -4491,6 +4580,7 @@ function updateAirport() {
   launchButton.disabled = false;
   document.querySelector("#launchLabel").textContent = "Start flight";
   updateStartModeButtons();
+  if (mode === "school") updateSchoolLaunch();
 }
 
 function selectedAircraftId() {
@@ -4532,6 +4622,7 @@ function setPaused(paused, showPanel = true) {
 }
 
 function togglePause() {
+  if (lessonCardOpen) return;
   setPaused(!world.paused);
 }
 
@@ -4556,6 +4647,7 @@ function closeExpandedMap() {
 }
 
 function rewind() {
+  if (lessonCardOpen) return;
   const recovered = world.rewind();
   hideCrashPanel();
   if (recovered) showToast("Rewound five seconds");
@@ -4677,26 +4769,241 @@ document.querySelector("#airStartButton").addEventListener("click", () => {
   updateStartModeButtons();
 });
 
-document.querySelector("#flightForm").addEventListener("submit", (event) => {
-  event.preventDefault();
-  if (!activeRegion().built) return;
-  const aircraftId = new FormData(event.currentTarget).get("aircraft");
-  const fuelFraction = fuelSelections[aircraftId] / 100;
-  world.selectAircraft(aircraftId);
-  world.start(airportIndex, airStart, fuelFraction);
+/** Swaps the setup screen for the flight view once an aircraft is in place. */
+function enterFlight(aircraftId, modeLabel, message) {
   setup.classList.add("is-hidden");
   setup.setAttribute("aria-hidden", "true");
   hud.classList.add("is-visible");
   miniMapButton.classList.add("is-visible");
   document.querySelector("#flightAircraft").textContent = AIRCRAFT[aircraftId].code;
   document.querySelector("#flightRegion").textContent = activeRegion().place.toUpperCase();
+  document.querySelector("#flightMode").textContent = modeLabel;
   controlHint.classList.add("is-visible");
   clearTimeout(hintTimer);
   hintTimer = setTimeout(() => controlHint.classList.remove("is-visible"), 7500);
-  showToast(fuelFraction <= 0
+  if (message) showToast(message);
+}
+
+document.querySelector("#flightForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!activeRegion().built) return;
+  if (mode === "school") {
+    startLesson(selectedLesson());
+    return;
+  }
+  const aircraftId = new FormData(event.currentTarget).get("aircraft");
+  const fuelFraction = fuelSelections[aircraftId] / 100;
+  world.selectAircraft(aircraftId);
+  world.start(airportIndex, airStart, fuelFraction);
+  enterFlight(aircraftId, "FREE FLIGHT", fuelFraction <= 0
     ? "No usable fuel · engine off"
     : airStart ? "Airborne east of the runway" : "Increase throttle to begin your takeoff roll");
 });
+
+// ---------------------------------------------------------------------------
+// Flight school
+// ---------------------------------------------------------------------------
+
+const FEET_PER_UNIT = 32.8084;
+const lessonCard = document.querySelector("#lessonCard");
+const school = new FlightSchool(world, document.querySelector("#lessonStrip"), {
+  onPass: showLessonPassed,
+  onFail: showLessonFailed,
+});
+
+function schoolAirportIndex() {
+  return AIRPORTS.findIndex(({ code, ends }) => code === "PHNL" && ends.length);
+}
+
+function selectedLesson() {
+  const id = document.querySelector('input[name="lesson"]:checked')?.value;
+  return LESSONS.find((lesson) => lesson.id === id) ?? LESSONS[0];
+}
+
+function updateSchoolLaunch() {
+  const ready = activeRegion().id === "hawaii" && schoolAirportIndex() !== -1;
+  document.querySelector("#launchButton").disabled = !ready;
+  document.querySelector("#launchLabel").textContent = ready
+    ? `Start lesson ${selectedLesson().number}`
+    : "Loading Honolulu…";
+}
+
+function refreshLessonList({ pickNext = false } = {}) {
+  for (const lesson of LESSONS) {
+    const status = document.querySelector(`[data-lesson-status="${lesson.id}"]`);
+    const best = school.best(lesson.id);
+    status.textContent = school.passed(lesson.id) ? `✓ ${best != null ? formatLessonTime(best) : ""}` : "";
+    status.classList.toggle("is-passed", school.passed(lesson.id));
+    status.setAttribute("aria-label", school.passed(lesson.id) ? "Passed" : "");
+  }
+  if (pickNext) {
+    const next = school.nextUp();
+    const input = document.querySelector(`input[name="lesson"][value="${next.id}"]`);
+    if (input) input.checked = true;
+  }
+}
+
+function setMode(next) {
+  mode = next;
+  const schoolMode = mode === "school";
+  for (const button of document.querySelectorAll(".mode-option")) {
+    button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
+  }
+  for (const element of document.querySelectorAll("[data-free-only]")) element.hidden = schoolMode;
+  for (const element of document.querySelectorAll("[data-school-only]")) element.hidden = !schoolMode;
+  document.querySelector("#setup-title").textContent = schoolMode ? "Learn to fly." : "Wheels up.";
+  if (schoolMode) {
+    refreshLessonList({ pickNext: true });
+    // Every lesson flies out of Honolulu.
+    if (regionId !== "hawaii") {
+      const area = document.querySelector('input[name="area"][value="hawaii"]');
+      if (area) area.checked = true;
+      selectRegion("hawaii");
+      return;
+    }
+  }
+  updateAirport();
+}
+
+/** Labels the recovery buttons for what they do in the current mode. */
+function updatePauseLabels() {
+  const lesson = Boolean(currentLesson);
+  document.querySelector("#resetButton").textContent = lesson ? "Restart lesson" : "Reset on runway";
+  document.querySelector("#approachButton").hidden = lesson;
+  document.querySelector("#crashRewindButton").textContent = lesson ? "Try lesson again" : "Rewind and try again";
+  document.querySelector("#crashResetButton").textContent = lesson ? "Rewind five seconds" : "Restart on runway";
+}
+
+function startLesson(lesson) {
+  const index = schoolAirportIndex();
+  if (index === -1) return;
+  const airport = AIRPORTS[index];
+  const end = airport.ends.find(({ ident }) => ident === "08R") ?? airport.ends[airport.selected ?? 0];
+  airport.selected = airport.ends.indexOf(end);
+  world.applyRunway(airport, end);
+  airportIndex = index;
+  const aircraft = document.querySelector('input[name="aircraft"][value="c172"]');
+  if (aircraft) aircraft.checked = true;
+  world.selectAircraft("c172");
+  updateFuelPlanner();
+  closeLessonCard();
+  hideCrashPanel();
+  pausePanel.classList.remove("is-visible");
+
+  let lessonSetup = {};
+  if (lesson.start.kind === "air") {
+    const { east, south, altitudeFt, heading, speed } = lesson.start;
+    // Offsets are metres east and south of the threshold; 1 world unit = 10 m.
+    world.startTrimmed(index, {
+      x: airport.x + east / 10,
+      z: airport.z + south / 10,
+      y: altitudeFt / FEET_PER_UNIT,
+      heading,
+      speed,
+    }, 1);
+    lessonSetup = { heading, altitude: altitudeFt, cruisePower: world.state.throttle };
+  } else {
+    world.start(index, false, 1);
+  }
+  document.querySelector("#pauseButton").textContent = "Pause";
+  currentLesson = lesson;
+  school.begin(lesson, lessonSetup);
+  updatePauseLabels();
+  enterFlight("c172", `FLIGHT SCHOOL · LESSON ${lesson.number}`);
+}
+
+/** Leaves the lesson but keeps flying: the aircraft is yours now. */
+function continueFreeFlight() {
+  school.end();
+  currentLesson = null;
+  updatePauseLabels();
+  closeLessonCard();
+  world.paused = false;
+  document.querySelector("#flightMode").textContent = "FREE FLIGHT";
+  showToast("Free flight · the sky is yours");
+}
+
+function openLessonCard({ kicker, tone, title, cause, stats, actions }) {
+  lessonCard.dataset.tone = tone;
+  document.querySelector("#lessonCardKicker").textContent = kicker;
+  document.querySelector("#lesson-card-title").textContent = title;
+  document.querySelector("#lessonCardCause").textContent = cause;
+  const statsList = document.querySelector("#lessonCardStats");
+  statsList.hidden = !stats;
+  if (stats) {
+    document.querySelector("#lessonCardTime").textContent = stats.time;
+    document.querySelector("#lessonCardBest").textContent = stats.best;
+  }
+  const row = lessonCard.querySelector(".pause-actions");
+  row.replaceChildren(...actions.map(([label, action]) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.addEventListener("click", action);
+    return button;
+  }));
+  // Freeze the moment rather than fly on under the card.
+  world.paused = true;
+  lessonCardOpen = true;
+  lessonCard.classList.add("is-visible");
+  lessonCard.setAttribute("aria-hidden", "false");
+  hud.setAttribute("inert", "");
+  row.firstElementChild?.focus();
+}
+
+function closeLessonCard() {
+  if (!lessonCardOpen) return;
+  lessonCardOpen = false;
+  lessonCard.classList.remove("is-visible");
+  lessonCard.setAttribute("aria-hidden", "true");
+  hud.removeAttribute("inert");
+}
+
+function backToLessons() {
+  closeLessonCard();
+  document.querySelector("#exitButton").click();
+}
+
+function showLessonPassed(lesson, { time, best, newBest }) {
+  const next = LESSONS[LESSONS.indexOf(lesson) + 1];
+  const actions = [];
+  if (next) actions.push(["Next lesson", () => startLesson(next)]);
+  actions.push(["Fly again", () => startLesson(lesson)]);
+  actions.push(["Free flight from here", continueFreeFlight]);
+  actions.push(["Back to lessons", backToLessons]);
+  openLessonCard({
+    kicker: `Lesson ${lesson.number} passed`,
+    tone: "survived",
+    title: lesson.title,
+    cause: next
+      ? `Next up: ${next.title.toLowerCase()}.`
+      : "That's lessons 1 to 3. Take her anywhere you like.",
+    stats: { time: formatLessonTime(time), best: newBest ? "New best" : formatLessonTime(best) },
+    actions,
+  });
+}
+
+function showLessonFailed(lesson, reason) {
+  openLessonCard({
+    kicker: `Lesson ${lesson.number} · Not quite`,
+    tone: "retry",
+    title: lesson.title,
+    cause: reason,
+    stats: null,
+    actions: [
+      ["Try again", () => startLesson(lesson)],
+      ["Free flight from here", continueFreeFlight],
+      ["Back to lessons", backToLessons],
+    ],
+  });
+}
+
+for (const button of document.querySelectorAll(".mode-option")) {
+  button.addEventListener("click", () => setMode(button.dataset.mode));
+}
+for (const input of document.querySelectorAll('input[name="lesson"]')) {
+  input.addEventListener("change", updateAirport);
+}
 
 // ---------------------------------------------------------------------------
 // Touch controls
@@ -4950,6 +5257,10 @@ closeMapButton.addEventListener("click", closeExpandedMap);
 document.querySelector("#resumeButton").addEventListener("click", () => setPaused(false));
 document.querySelector("#rewindButton").addEventListener("click", rewind);
 document.querySelector("#resetButton").addEventListener("click", () => {
+  if (currentLesson) {
+    startLesson(currentLesson);
+    return;
+  }
   world.reset();
   hideCrashPanel();
   setPaused(false);
@@ -4962,8 +5273,15 @@ document.querySelector("#approachButton").addEventListener("click", () => {
   const airport = AIRPORTS[world.airportIndex];
   showToast(`On final · Runway ${airport.runway} · ${Math.round(world.state.velocity)} kt`);
 });
-document.querySelector("#crashRewindButton").addEventListener("click", rewind);
+document.querySelector("#crashRewindButton").addEventListener("click", () => {
+  if (currentLesson) startLesson(currentLesson);
+  else rewind();
+});
 document.querySelector("#crashResetButton").addEventListener("click", () => {
+  if (currentLesson) {
+    rewind();
+    return;
+  }
   world.reset();
   hideCrashPanel();
   setPaused(false);
@@ -4973,6 +5291,14 @@ document.querySelector("#crashExitButton").addEventListener("click", () => {
   document.querySelector("#exitButton").click();
 });
 document.querySelector("#exitButton").addEventListener("click", () => {
+  school.end();
+  currentLesson = null;
+  closeLessonCard();
+  updatePauseLabels();
+  if (mode === "school") {
+    refreshLessonList({ pickNext: true });
+    updateAirport();
+  }
   world.clearCrash();
   hideCrashPanel();
   world.running = false;
@@ -4993,7 +5319,7 @@ document.querySelector("#exitButton").addEventListener("click", () => {
 });
 
 // Handy for inspecting scenery from the console while iterating on it.
-if (import.meta.env.DEV) window.horizon = { world, flightMap, AIRPORTS, AIRCRAFT };
+if (import.meta.env.DEV) window.horizon = { world, flightMap, AIRPORTS, AIRCRAFT, school };
 
 setInterval(() => {
   if (!world.running) return;
