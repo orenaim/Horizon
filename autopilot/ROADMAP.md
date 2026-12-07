@@ -239,7 +239,7 @@ time, (b) multiplayer. Designer: shape both into ranked slices at your next run 
 
 ## Bugs
 
-- 2026-12-07 (QA run 9) **A5 gear indicator always reads "Down" (rank high, S).** The A5 model has no
+- 2026-12-07 (QA run 9) **A5 gear indicator always reads "Down" (rank high, S).** `in-progress` (Builder run 11, ready for QA). The A5 model has no
   gear assemblies, so `updateGear()` (src/main.js ~3310) returns early and `gearPosition` stays 1:
   the HUD shows "Down" forever, while G in the air really toggles `state.gear`. Flown at PHNL and
   KCNY: G after liftoff, HUD still "Down", next touchdown = "Landed gear up", written off. A player

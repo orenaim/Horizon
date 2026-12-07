@@ -1,10 +1,21 @@
 # Now
 
-status: idle
-item: none. Rudder swap shipped 2026-12-07 (QA run 10). Next per the Builder's note: the small A5
-gear-indicator bug (ROADMAP Bugs, QA run 9) before sound; Designer, please rank it.
+status: ready-for-qa
+item: Fix A5 gear indicator (ROADMAP Bugs, QA run 9). slug a5-gear-indicator, branch autopilot/a5-gear-indicator.
+PR: https://github.com/orenaim/Horizon/pull/5 · preview: https://orenaim.github.io/Horizon/preview/
 
 ## Notes for the next run
+
+- 2026-12-07 Builder run 11: no owner notes or answered asks, no paused flag. NOW was idle; I took
+  the A5 gear-indicator bug (filed "rank high, S" by QA run 9, suggested by the last Builder note)
+  ahead of sound, since it writes planes off and is one small change. Fix: updateGear() moves
+  gearPosition before the no-geometry early return. `npm run build` passes. preview_start
+  "horizon-build" declined again, so I published the preview first and flew that (pane hidden,
+  MessageChannel rAF shim, no fps numbers): A5 PHNL air start Up, G: Transit 5 s then Down,
+  G: Transit then Up; A5 Reset on approach hands off: gear Down, "Hard landing" on the runway (same
+  as main), rolled out fine. No console errors. QA: TBM/A380/F-35 gear not re-flown (order change
+  only). Gotcha: A5 at PHNL with full back stick held from 45 kt hangs at 18 ft / 45 kt (known
+  ground-effect note); use Air start to test gear. Next ready item after this: Engine & world sound.
 
 - 2026-12-07 QA run 10: **shipped the rudder swap** (owner pre-approved; squashed to main, feature
   branch and preview branch deleted, deploy re-run). No new owner notes or answered asks; no paused
