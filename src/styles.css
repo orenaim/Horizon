@@ -1777,6 +1777,9 @@ h1 {
   justify-items: center;
   gap: var(--space-xs);
   max-width: min(32rem, calc(100% - 2rem));
+  /* A soft scrim, so the label still reads over snowfields and pale sand. */
+  padding: 0.75rem 2.5rem;
+  background: radial-gradient(closest-side, oklch(20% 0.04 235 / 0.42), oklch(20% 0.04 235 / 0.2) 65%, transparent);
   color: var(--paper-raised);
   text-align: center;
   text-shadow: 0 0.0625rem 0.75rem oklch(20% 0.04 235 / 0.55), 0 0 0.125rem oklch(20% 0.04 235 / 0.5);
@@ -1803,6 +1806,16 @@ h1 {
   font-size: 0.9375rem;
   font-weight: 500;
   opacity: 0.92;
+}
+
+/* On touch screens the lower third belongs to the pads: sit under the nav map. */
+@media (pointer: coarse) {
+  .landmark-callout {
+    bottom: auto;
+    top: calc(10rem + var(--space-lg));
+    width: max-content;
+    max-width: calc(100% - 2rem);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
