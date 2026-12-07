@@ -1766,3 +1766,48 @@ h1 {
     display: none;
   }
 }
+
+/* Landmark callouts: a quiet lower-third naming the place below. */
+.landmark-callout {
+  position: fixed;
+  z-index: var(--z-toast);
+  bottom: 22vh;
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-xs);
+  max-width: min(32rem, calc(100% - 2rem));
+  color: var(--paper-raised);
+  text-align: center;
+  text-shadow: 0 0.0625rem 0.75rem oklch(20% 0.04 235 / 0.55), 0 0 0.125rem oklch(20% 0.04 235 / 0.5);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 0.5rem);
+  transition: opacity 900ms var(--ease-out), transform 900ms var(--ease-out);
+}
+
+.landmark-callout.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.landmark-name {
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+  font-size: clamp(1.75rem, 3.2vw, 2.5rem);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+
+.landmark-fact {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  opacity: 0.92;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landmark-callout {
+    transform: translate(-50%, 0);
+    transition: opacity 400ms linear;
+  }
+}
