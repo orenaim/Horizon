@@ -272,7 +272,9 @@ export class FlightSound {
     this.rpm += (target - this.rpm) * (snapshot.engineRunning ? k : k * 0.25);
     const rpm = this.rpm;
     const running = rpm > 0.02 ? 1 : 0;
-    glide(engine.out.gain, voice.level * Math.min(1, rpm * 2.2) * running);
+    // Turbines are loud even at idle; a piston settles to a soft tick-over.
+    const swell = voice.kind === "piston" ? 2.2 : 3.5;
+    glide(engine.out.gain, voice.level * Math.min(1, rpm * swell) * running);
     const p = engine.parts;
 
     if (voice.kind === "piston") {
@@ -300,7 +302,7 @@ export class FlightSound {
       glide(p.whineGain.gain, 0.02 + 0.05 * rpm);
       glide(p.roarFilter.frequency, 250 + 3200 * rpm * rpm, 0.1);
       glide(p.roarGain.gain, 0.2 + 0.8 * rpm * rpm);
-      glide(p.rumbleGain.gain, 0.2 + 0.8 * rpm);
+      glide(p.rumbleGain.gain, 0.35 + 0.65 * rpm);
       if (p.burnGain) {
         const burn = snapshot.engineRunning ? Math.max(0, (snapshot.throttle - 0.85) / 0.15) : 0;
         glide(p.burnGain.gain, burn * 0.9, 0.12);
