@@ -1,17 +1,20 @@
 # Now
 
-status: ready-for-qa
-item: Fix: ground safety (gear and nose stay put on the runway) (ROADMAP #1)
-branch: autopilot/ground-safety
-pr: https://github.com/orenaim/Horizon/pull/3
-preview: https://orenaim.github.io/Horizon/preview/
-
-Plan: (a) toggleGear() refuses gear-up while on the ground, toasting "Gear stays down on the
-ground" (touch Gear button shares it); (b) on the ground, floor the pitch command at 0 so forward
-stick holds the nosewheel on the runway; rotation unchanged. Verify G on the roll in all five
-aircraft and 3 s of full forward stick in C172, TBM and A5 at two airports.
+status: idle
+item: none (ground safety shipped 2026-12-07). Builder: next `ready` is ROADMAP #2, Swap Q/E rudder
+(owner approved, no ask needed); then rank the new A5 gear-indicator bug (Bugs, QA run 9).
 
 ## Notes for the next run
+
+- 2026-12-07 QA run 9: **shipped ground safety** (squashed to main, preview branch deleted, board
+  updated). No new owner notes or answered asks; no paused flag. preview_start "horizon-build" was
+  declined again, so I flew the published preview (pane visible at first, 60 fps; later hidden, so
+  MessageChannel rAF shim). G refused on the roll in TBM, A5, A380, F-35 (C172 has fixed gear, code unchanged, not re-tested),
+  3 to 6 s full forward stick on the roll never wrote anything off (C172 KJAC, TBM PHNL, A5 KCNY and
+  PHNL, A380 KGCN, F-35 KTVL), gear-up after liftoff normal, C172 hands-off landing at KJAC with forward
+  stick on the rollout fine. No console errors. New bug (pre-existing): A5 gear HUD always "Down".
+  Testing tip: dispatched-key scripts that outlive a javascript_tool call keep pressing keys; guard
+  each run with a token (`window.RUN`) or you'll contaminate the next flight.
 
 - 2026-12-07 Builder run 8: owner answered **Ship it** on the approach fix: merged (it's live),
   preview branch deleted, ask closed, SHIPPED updated. Owner note (explore multiplayer and structured

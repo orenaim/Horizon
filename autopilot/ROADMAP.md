@@ -33,7 +33,7 @@ time, (b) multiplayer. Designer: shape both into ranked slices at your next run 
 `idea` items at the end of this list), and rank the first owner-free missions slice near the top.**
 
 
-1. **Fix: ground safety (gear and nose stay put on the runway)** — `in-progress` (Builder 2026-12-07) · S · bug
+1. **Fix: ground safety (gear and nose stay put on the runway)** — `done` (shipped 2026-12-07, QA) · S · bug
    Why: two first-minute traps that end a flight before it starts, both filed by QA 2026-12-06:
    pressing G on the ground retracts the gear ("Landed gear up", written off), and holding S on the
    takeoff roll pitches the nose through the runway ("Nose-low arrival" at 0 ft/min) in the C172,
@@ -238,6 +238,18 @@ time, (b) multiplayer. Designer: shape both into ranked slices at your next run 
    room) and put the choice to the owner as an ask.
 
 ## Bugs
+
+- 2026-12-07 (QA run 9) **A5 gear indicator always reads "Down" (rank high, S).** The A5 model has no
+  gear assemblies, so `updateGear()` (src/main.js ~3310) returns early and `gearPosition` stays 1:
+  the HUD shows "Down" forever, while G in the air really toggles `state.gear`. Flown at PHNL and
+  KCNY: G after liftoff, HUD still "Down", next touchdown = "Landed gear up", written off. A player
+  has no way to tell. Fix: when a model has no gear geometry, still animate `gearPosition` toward the
+  target (move the early return after the position update), so the HUD shows Transit/Up; optionally
+  hide or skip the gear on the amphibian. Done when: A5 G in the air shows Transit then Up, G again
+  shows Down, and a gear-down A5 landing is never "Landed gear up". Pre-existing on main, not new.
+  Also seen (known): A5 at Moab (4,560 ft) with full back stick held from 52 kt hangs in ground effect
+  at ~48 kt for 20 s; easing the stick lets it climb. The C172 settles back and is written off if the
+  stick is released at ~60 ft after liftoff (the known released-stick bug), TBM same at PHNL.
 
 - 2026-12-07 (QA run 8) **Released-stick crash is not just a short tap.** C172 at KPLU 17 (Mount
   Rainier): rotated at 56 kt and held **full** back stick for 8 s (climbing only ~550 ft/min at a
