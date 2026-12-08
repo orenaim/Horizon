@@ -4,7 +4,7 @@ import { asset } from "./asset.js";
 import { classifyImpact, CrashEffects, CrashSequence, OUTCOME } from "./crash.js";
 import { buildC172Model } from "./c172.js";
 import { preloadC172, c172Source, buildC172FromModel } from "./c172-glb.js";
-import { LandmarkCallouts } from "./landmarks.js";
+import { LandmarkCallouts, landmarkToWorld } from "./landmarks.js";
 import { enableModelInspector } from "./model-inspector.js";
 import { FlightSchool, LESSONS, formatLessonTime } from "./school.js";
 import { buildTbm930Model } from "./tbm930.js";
@@ -615,6 +615,11 @@ const REGIONS = [
     conditions: "Clear · 26°C · Wind 078° / 6 kt",
     heading: "Honolulu",
     blurb: "Climb east over Waikīkī, turn around Diamond Head, and follow the windward coast.",
+    // Air start from the first departure begins here instead, on the area's
+    // hero line with the landmark in frame (degrees true, feet above sea level).
+    // Each pose was checked against the baked elevation model for at least
+    // 1,000 ft of clearance at the start and for several kilometres ahead.
+    scenic: { lat: 21.266, lon: -157.848, altitudeFt: 1500, heading: 103, place: "Diamond Head", line: "Off Waikīkī with Diamond Head ahead" },
   },
   {
     id: "grand-canyon",
@@ -662,6 +667,7 @@ const REGIONS = [
     conditions: "Clear · 21°C · Wind 210° / 8 kt",
     heading: "Grand Canyon",
     blurb: "Depart Tusayan, cross the rim four minutes out, and follow the gorge west past Hermit Creek.",
+    scenic: { lat: 35.985, lon: -111.975, altitudeFt: 8500, heading: 320, place: "Grandview Point", line: "Over the South Rim with the gorge opening ahead" },
   },
   {
     id: "grand-teton",
@@ -715,6 +721,7 @@ const REGIONS = [
     conditions: "Clear · 6°C · Wind 200° / 5 kt",
     heading: "Jackson Hole",
     blurb: "Depart Jackson Hole, run the east face north to Jackson Lake, and cross the pass into Teton Valley.",
+    scenic: { lat: 43.62, lon: -110.74, altitudeFt: 9500, heading: 0, place: "Grand Teton", line: "Up the valley with the Grand Teton off the left" },
   },
   {
     id: "tahoe",
@@ -768,6 +775,7 @@ const REGIONS = [
     conditions: "Clear · 9°C · Wind 250° / 7 kt",
     heading: "Lake Tahoe",
     blurb: "Climb out of South Lake Tahoe, cross to Emerald Bay, and follow the west shore north to Truckee.",
+    scenic: { lat: 38.97, lon: -120.05, altitudeFt: 9200, heading: 250, place: "Emerald Bay", line: "Across the lake with Emerald Bay ahead" },
   },
   {
     id: "rainier",
@@ -812,6 +820,7 @@ const REGIONS = [
     conditions: "Clear · 14°C · Wind 230° / 6 kt",
     heading: "Mount Rainier",
     blurb: "Climb out of Thun Field, cross the Carbon and the Puyallup, and circle the summit before running the crest south to Packwood.",
+    scenic: { lat: 46.82, lon: -121.87, altitudeFt: 12000, heading: 85, place: "Mount Rainier", line: "West of the summit with the mountain off the left" },
   },
   {
     id: "moab",
@@ -856,6 +865,7 @@ const REGIONS = [
     conditions: "Clear · 24°C · Wind 300° / 7 kt",
     heading: "Canyonlands",
     blurb: "Leave Canyonlands Field south down the Colorado, cross Island in the Sky, and pick up the Green above the confluence.",
+    scenic: { lat: 38.5, lon: -109.7, altitudeFt: 7000, heading: 225, place: "Dead Horse Point", line: "Above the Colorado with Dead Horse Point ahead" },
   },
 ];
 
@@ -4502,6 +4512,61 @@ const fuelSelections = Object.fromEntries(Object.keys(AIRCRAFT).map((id) => [id,
 
 const activeRegion = () => REGIONS.find(({ id }) => id === regionId) ?? REGIONS[0];
 
+// Air starts hand over in level cruise, trimmed. Speed is a multiple of the
+// type's takeoff (stall) speed, so every aircraft starts comfortably flying
+// rather than below the stall.
+const AIR_START_SPEED_FACTOR = 1.6;
+// Over an airport, the aircraft starts this high above the field (800 m).
+const AIRPORT_AIR_START_AGL = 80;
+const AIR_START_MIN_CLEARANCE_FT = 1000;
+const FEET_PER_UNIT = 32.8084;
+
+/**
+ * The area's hand-picked air start, used from its first departure; any other
+ * departure starts above its own airport. Null until the scenery is loaded.
+ */
+function scenicAirStart() {
+  const region = activeRegion();
+  if (airportIndex !== 0 || !region.scenic || !world.terrainMetadata) return null;
+  return region.scenic;
+}
+
+/** Where an air start puts the aircraft: world position, heading and speed. */
+function airStartPose(aircraftId) {
+  const speed = AIRCRAFT[aircraftId].takeoff * AIR_START_SPEED_FACTOR;
+  const scenic = scenicAirStart();
+  if (!scenic) {
+    const airport = AIRPORTS[airportIndex];
+    return {
+      x: airport.x,
+      z: airport.z,
+      y: world.getTerrainHeight(airport.x, airport.z) + AIRPORT_AIR_START_AGL,
+      heading: airport.heading,
+      speed,
+    };
+  }
+  const { x, z } = landmarkToWorld(world.terrainMetadata, scenic);
+  // The poses were chosen with room to spare, but never hand over closer to
+  // the ground than the minimum, whatever the elevation model says here.
+  let ground = 0;
+  for (let ring = 0; ring <= 2; ring += 1) {
+    for (let i = 0; i < 12; i += 1) {
+      const angle = (i / 12) * Math.PI * 2;
+      // Rings 30 and 60 units out (300 and 600 m).
+      ground = Math.max(ground, world.getTerrainHeight(
+        x + Math.cos(angle) * ring * 30, z + Math.sin(angle) * ring * 30));
+    }
+  }
+  const y = Math.max(scenic.altitudeFt, AIR_START_MIN_CLEARANCE_FT) / FEET_PER_UNIT;
+  return {
+    x,
+    z,
+    y: Math.max(y, ground + AIR_START_MIN_CLEARANCE_FT / FEET_PER_UNIT),
+    heading: scenic.heading,
+    speed,
+  };
+}
+
 function updateStartModeButtons() {
   document.querySelector("#runwayButton").setAttribute("aria-pressed", String(!airStart));
   document.querySelector("#airStartButton").setAttribute("aria-pressed", String(airStart));
@@ -4561,8 +4626,19 @@ function updateAirport() {
     return;
   }
 
-  code.textContent = `${airport.code} · Runway ${airport.runway}`;
-  name.textContent = `${airport.locale} · ${airport.name}`;
+  // With Air start chosen, the departure line says where you will be flying
+  // rather than which runway you won't be using.
+  const scenic = airStart ? scenicAirStart() : null;
+  if (scenic) {
+    code.textContent = `Air start · ${scenic.place}`;
+    name.textContent = `${scenic.line} · ${scenic.altitudeFt.toLocaleString("en-US")} ft`;
+  } else if (airStart) {
+    code.textContent = `Air start · Over ${airport.code}`;
+    name.textContent = `${airport.locale} · ${(Math.round(AIRPORT_AIR_START_AGL * FEET_PER_UNIT / 100) * 100).toLocaleString("en-US")} ft above ${airport.name}`;
+  } else {
+    code.textContent = `${airport.code} · Runway ${airport.runway}`;
+    name.textContent = `${airport.locale} · ${airport.name}`;
+  }
   // An area with one airfield has nothing to cycle to, but dimming the button
   // the way an unavailable one is dimmed reads as "no departure here" rather
   // than "this is the only one".
@@ -4795,7 +4871,10 @@ document.querySelector("#runwayButton").addEventListener("click", () => {
   const wasAirStart = airStart;
   airStart = false;
   updateStartModeButtons();
-  if (wasAirStart) return;
+  if (wasAirStart) {
+    updateAirport();
+    return;
+  }
   if (airport.ends.length < 2) return;
   airport.selected = ((airport.selected ?? 0) + 1) % airport.ends.length;
   world.applyRunway(airport, airport.ends[airport.selected]);
@@ -4804,7 +4883,7 @@ document.querySelector("#runwayButton").addEventListener("click", () => {
 
 document.querySelector("#airStartButton").addEventListener("click", () => {
   airStart = true;
-  updateStartModeButtons();
+  updateAirport();
 });
 
 /** Swaps the setup screen for the flight view once an aircraft is in place. */
@@ -4833,17 +4912,20 @@ document.querySelector("#flightForm").addEventListener("submit", (event) => {
   const aircraftId = new FormData(event.currentTarget).get("aircraft");
   const fuelFraction = fuelSelections[aircraftId] / 100;
   world.selectAircraft(aircraftId);
-  world.start(airportIndex, airStart, fuelFraction);
+  const scenic = airStart ? scenicAirStart() : null;
+  if (airStart) world.startTrimmed(airportIndex, airStartPose(aircraftId), fuelFraction);
+  else world.start(airportIndex, false, fuelFraction);
   enterFlight(aircraftId, "FREE FLIGHT", fuelFraction <= 0
     ? "No usable fuel · engine off"
-    : airStart ? "Airborne east of the runway" : "Increase throttle to begin your takeoff roll");
+    : scenic ? scenic.line
+      : airStart ? `Airborne over ${AIRPORTS[airportIndex].code}`
+        : "Increase throttle to begin your takeoff roll");
 });
 
 // ---------------------------------------------------------------------------
 // Flight school
 // ---------------------------------------------------------------------------
 
-const FEET_PER_UNIT = 32.8084;
 const lessonCard = document.querySelector("#lessonCard");
 const school = new FlightSchool(world, document.querySelector("#lessonStrip"), {
   onPass: showLessonPassed,
