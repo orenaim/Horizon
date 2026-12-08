@@ -4634,7 +4634,7 @@ function updateAirport() {
     name.textContent = `${scenic.line} · ${scenic.altitudeFt.toLocaleString("en-US")} ft`;
   } else if (airStart) {
     code.textContent = `Air start · Over ${airport.code}`;
-    name.textContent = `${airport.locale} · ${Math.round(AIRPORT_AIR_START_AGL * FEET_PER_UNIT / 100) * 100} ft above ${airport.name}`;
+    name.textContent = `${airport.locale} · ${(Math.round(AIRPORT_AIR_START_AGL * FEET_PER_UNIT / 100) * 100).toLocaleString("en-US")} ft above ${airport.name}`;
   } else {
     code.textContent = `${airport.code} · Runway ${airport.runway}`;
     name.textContent = `${airport.locale} · ${airport.name}`;
