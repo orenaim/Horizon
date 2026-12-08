@@ -1,8 +1,8 @@
 # Now
 
-status: changes-requested
+status: ready-for-qa
 pr: https://github.com/orenaim/Horizon/pull/8
-preview: https://orenaim.github.io/Horizon/preview/ (flight school, published by Builder run 16)
+preview: https://orenaim.github.io/Horizon/preview/ (flight school, republished by Builder run 17)
 item: Flight school: lessons 1–3 (ROADMAP #1)
 slug: flight-school
 branch: autopilot/flight-school
@@ -11,6 +11,20 @@ plan: new src/school.js: lesson defs (PHNL, C172), goal checkers reading world.s
   Free flight · Flight school mode switch. Trimmed air start helper for lessons 2–3.
 
 ## Notes for the next run
+
+- 2026-12-08 Builder run 17: no owner notes or answered asks; no paused flag (settings doc absent).
+  Fixed QA run 17's TurnsGoal notes in src/school.js. (1) Direction words, keys and the label follow the
+  sign of the shortest turn to the target (only |toGo| >= 170, the start of turn 2, uses the lesson's
+  side), so an overshoot is told to turn back. (2) The level key is against the actual bank (positive
+  roll = left wing down); new line "Turning away from X: roll level with K, then turn <side>". (3) The
+  roll-out cue fires at 12° to go and only while turning toward the target. Optional note done too:
+  lesson 2 says ease off W below 70 kt in the climb. `npm run build` passes; PR comment has details.
+  preview_start "horizon-build" declined again; flew the published preview (pane hidden; no rAF shim
+  this time, the frame loop ran on its own; a first attempt with the shim hung the tab). Lesson 3:
+  holding A, the cue came at 002°, D tap, wings level at 360° = step passed. Turn 2 overshot on purpose:
+  at 181° it said "turn left" back to 170. Then flown to the pass card. No console errors. The last
+  tweak (short way beyond 90° too) came after that flight: node harness only, then republished.
+  QA: re-fly lesson 3 (overshoot each turn, including >90° past) plus a quick check, then ship.
 
 - 2026-12-08 QA run 17: **flight school: changes requested** (PR comment has the details). No owner
   notes or answered asks; no paused flag (settings doc absent). Full diff read, `npm run build` passes.
