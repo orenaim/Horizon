@@ -28,6 +28,9 @@ Open `http://127.0.0.1:5173`.
 - `R`: rewind five seconds
 - Sound: on/off in the pause menu (remembered between visits)
 
+Flight school lessons use the same controls; on a touch device the instructor
+names the on-screen buttons instead of keys.
+
 ### Touch
 
 On a touch device the keyboard legend is replaced by on-screen controls: a pitch
@@ -55,6 +58,18 @@ graded landings and crashes, cockpit and chase views, live telemetry, pause,
 rewind, runway reset, and synthesised sound. Famous places are named as you fly past them: each
 area lists eight to eleven landmarks in `src/landmarks.js`, and each one is
 called out once per flight, below 8,000 ft and never low near a runway.
+
+**Flight school** (the second tab above the setup title) teaches the basics in
+three short lessons, all in the Cessna 172 out of Honolulu: (1) takeoff to
+500 ft, (2) climb to 3,000 ft and hold it for 15 seconds, (3) a left turn to 350
+and a right turn to 170, rolling level after each. An instructor line under the
+top bar says what to do next and a small ring fills as you close on the goal.
+Pass and you get your time with Next lesson / Fly again / Free flight from here;
+miss (touching back down, a bank past 45°, drifting 300 ft) and you get the
+reason and an instant retry, and a crash offers "Try lesson again" first.
+Ticks and best times are kept in this browser (`horizon.school.v1`). Lessons
+2 and 3 start trimmed for level flight, so hands off the aircraft holds its
+height and speed. Lesson definitions and goal checks live in `src/school.js`.
 
 ### Sound
 
