@@ -106,7 +106,9 @@ class LevelOffGoal {
         return {
           line: flight.throttle < 0.95
             ? `Full power (${keys.power}), then hold ${keys.back} gently to climb.`
-            : `Hold ${keys.back} gently and climb to 3,000 ft.`,
+            : flight.speed < 70
+              ? `Speed is getting low. Ease off ${keys.back} a little and let it climb at 75 kt.`
+              : `Hold ${keys.back} gently and climb to 3,000 ft.`,
           label: "Altitude · climb to 3,000",
           value: `${feet(flight.altitude)} ft`,
           progress: (flight.altitude - 1500) / (target - band - 1500),
@@ -174,18 +176,27 @@ class TurnsGoal {
     }
 
     const total = Math.abs(turnBetween(this.stepFrom, step.target)) || 1;
-    const roll = step.side === "left" ? keys.left : keys.right;
-    const level = step.side === "left" ? keys.right : keys.left;
+    // Within a quarter turn the shortest way round is the right way, even if
+    // that is back the other way after an overshoot; further out, stick with
+    // the lesson's side (the second turn is a full 180, either way is short).
+    const side = Math.abs(toGo) <= 90 ? (toGo > 0 ? "right" : "left") : step.side;
+    const roll = side === "left" ? keys.left : keys.right;
+    // Rolling level is against the bank you actually have (positive = left wing down).
+    const level = flight.bank > 0 ? keys.right : keys.left;
+    // Is the nose still swinging towards the target, or away from it?
+    const turningToward = (flight.bank > 0 ? "left" : "right") === side;
     let line;
     if (Math.abs(toGo) <= 10) line = `Now roll the wings level (${level}).`;
-    else if (Math.abs(toGo) <= 25 && Math.abs(flight.bank) > 10) line = `Coming up on ${step.target}. Start rolling level with ${level}.`;
-    else if (Math.abs(flight.bank) < 10) line = `Roll ${step.side} with ${roll} and turn to ${step.target}.`;
+    // The assisted roll-out takes about 5° of heading, so ~12° to go is the moment.
+    else if (Math.abs(toGo) <= 12 && Math.abs(flight.bank) > 10 && turningToward) line = `Coming up on ${step.target}. Start rolling level with ${level}.`;
+    else if (Math.abs(flight.bank) > 10 && !turningToward) line = `Turning away from ${step.target}: roll level with ${level}, then turn ${side}.`;
+    else if (Math.abs(flight.bank) < 10) line = `Roll ${side} with ${roll} and turn to ${step.target}.`;
     else if (drift < -100) line = `Nose is dropping: a touch of ${keys.back} to hold altitude.`;
     else line = `Good bank. Let the nose come round to ${step.target}.`;
 
     return {
       line,
-      label: `Turn ${step.side} to ${step.target}° · ${this.step + 1} of 2`,
+      label: `Turn ${side} to ${step.target}° · ${this.step + 1} of 2`,
       value: `${pad3(flight.heading)}°`,
       progress: 1 - Math.min(Math.abs(toGo), total) / total,
     };
