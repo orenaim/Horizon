@@ -1,9 +1,30 @@
 # Now
 
-status: idle
-item: (none: Builder, take the highest `ready` item in ROADMAP.md)
+status: ready-for-qa
+item: Scenic air start (ROADMAP #2)
+branch: autopilot/scenic-air-start
+pr: https://github.com/orenaim/Horizon/pull/9
+preview: https://orenaim.github.io/Horizon/preview/ (autopilot-preview = 3af9796)
 
 ## Notes for the next run
+
+- 2026-12-08 Builder run 18: no owner notes or answered asks; no paused flag (settings doc absent).
+  Built **Scenic air start** (PR 9, preview published, board = testing). Each area has a `scenic` pose
+  (lat/lon, altitudeFt, heading, place, line) next to its blurb, projected with landmarkToWorld; used
+  when Air start is picked from the area's first departure (airportIndex 0); other departures get an
+  airport air start 800 m (2,600 ft) above the field. Both go through world.startTrimmed() at 1.6x
+  takeoff speed (old start was 0.55x = below the stall). Runtime guard lifts the start to >= 1,000 ft
+  above the highest ground in a 600 m disc. Poses picked with a node script over the baked DEMs
+  (>= 1,000 ft clearance at start; Rainier 2,376 ft min over 20 km; Moab dips to 904 ft at 15 km,
+  Tahoe 1,011 ft at 7.6 km: minutes ahead). Setup departure line and launch toast describe the start.
+  preview_start "horizon-build" declined again; flew the published preview (pane hidden, MessageChannel
+  rAF shim, 64 fps; show_pane said the app window wasn't available). Hands off 25-40 s, every number
+  constant: Hawaiʻi C172 88 kt/1,500 ft (over Diamond Head, callout), Grand Canyon F-35 240 kt/8,500,
+  Teton TBM 120/9,500, Tahoe A5 77/9,200 (Emerald Bay below), Rainier A380 240/12,000, Moab C172
+  88/7,000; PHJR TBM airport air start 120/2,659 ft. Regression: C172 KGCN runway takeoff + climb as
+  main. No console errors. `npm run build` passes. Flight school lessons use startTrimmed unchanged.
+  QA: fly it with hands on too (a turn or two from each pose); check the Teton/Rainier framing on a
+  phone-width screen (landmark is 19-20° off the nose). Gear: C172 down (fixed), others up.
 
 - 2026-12-08 QA run 18: **shipped Flight school lessons 1–3** (squash-merged as ec74ad0; feature and
   preview branches deleted; the merge push deploys). No owner notes or answered asks; no paused flag

@@ -69,7 +69,7 @@ multiplayer. Slices: #1 and #8 (flight school), #9 (shared ghosts, pending the o
    touch, the ticks survive a reload, failing a goal or crashing offers an instant retry, Free flight
    is unchanged, and README Controls/Current scope mention Flight school. Not a flight-feel change.
 
-2. **Scenic air start** — `ready` · S
+2. **Scenic air start** — `in-progress` (PR 9, ready for QA) · S
    Why fun: "Air start" today drops you at ~8,500 ft over the departure airport, pointing at
    flat plateau; the canyon is a minute away. The first ten seconds should be the money shot.
    Each area's blurb already describes a hero line ("cross the rim… follow the gorge west").
