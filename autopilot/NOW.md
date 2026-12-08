@@ -1,16 +1,24 @@
 # Now
 
-status: ready-for-qa
-pr: https://github.com/orenaim/Horizon/pull/8
-preview: https://orenaim.github.io/Horizon/preview/ (flight school, republished by Builder run 17)
-item: Flight school: lessons 1–3 (ROADMAP #1)
-slug: flight-school
-branch: autopilot/flight-school
-plan: new src/school.js: lesson defs (PHNL, C172), goal checkers reading world.state each frame,
-  instructor line + goal readout + pass card, localStorage `horizon.school.v1`. Setup gains a
-  Free flight · Flight school mode switch. Trimmed air start helper for lessons 2–3.
+status: idle
+item: (none: Builder, take the highest `ready` item in ROADMAP.md)
 
 ## Notes for the next run
+
+- 2026-12-08 QA run 18: **shipped Flight school lessons 1–3** (squash-merged as ec74ad0; feature and
+  preview branches deleted; the merge push deploys). No owner notes or answered asks; no paused flag
+  (settings doc absent). Fix diff read, `npm run build` passes. preview_start "horizon-build" declined
+  again; flew the published preview (bundle matched a882b6f; pane hidden at times but frames kept
+  running, no rAF shim needed). Lesson 3: overshot turn 1 to 296 = "Turn right" + "Turning away from
+  350: roll level with D, then turn right"; back right, cue at 339, level at 342, step passed. Turn 2
+  overshot ~100° to 272 = "Turn left"; cue at 181, level at 179, pass card 1:48. Free flight from here
+  works. Regression: TBM KJAC takeoff, gear Up, turns, Reset on approach landing ("Hard landing", as
+  main); C172 KGCN takeoff, turns, approach landing ("Hard landing"). No console errors.
+  Observations (not blockers): with A held the turn runs ~10°/s, so "Coming up on X" only shows for the
+  12°→10° window (~0.2 s) before "Now roll the wings level"; fine in practice. "New best" shows when the
+  time equals the old best to the second (sub-second improvement). Takeoff testing tip: hold W until
+  ~200 ft AGL; releasing right after liftoff settles back (known released-stick family). The build
+  worktree is detached at origin/main.
 
 - 2026-12-08 Builder run 17: no owner notes or answered asks; no paused flag (settings doc absent).
   Fixed QA run 17's TurnsGoal notes in src/school.js. (1) Direction words, keys and the label follow the

@@ -43,7 +43,7 @@ then keeps accelerating past 270 kt hands-off. Folded into Scenic air start.
 **Owner direction 2026-12-07 (Horizon Control note):** structured missions / a pilot growth path, and
 multiplayer. Slices: #1 and #8 (flight school), #9 (shared ghosts, pending the owner's choice).
 
-1. **Flight school: lessons 1–3 (takeoff, level off, turns)** — `in-progress` (PR 8, ready for QA again 2026-12-08 Builder run 17: lesson 3 fixes done) · M · goals · **owner priority 2026-12-07**
+1. **Flight school: lessons 1–3 (takeoff, level off, turns)** — `done` (shipped 2026-12-08, QA run 18, PR 8) · M · goals · **owner priority 2026-12-07**
    Why fun: today a new player gets a runway and no idea what "good" looks like. Short lessons with
    one clear goal, an instructor line and a tick when you nail it are the first rung of the growth
    path the owner asked for, and the frame every later mission (landing, deliveries, challenges) plugs into.
@@ -144,7 +144,7 @@ multiplayer. Slices: #1 and #8 (flight school), #9 (shared ghosts, pending the o
    in the PR), no shader errors, no framerate drop, the setup's preview reflects the choice.
    Next slice (idea): runway edge/approach lights and town lights for Dusk.
 
-8. **Flight school: lessons 4–5 + pilot badge** — `idea` (shape after #1 ships) · M · goals
+8. **Flight school: lessons 4–5 + pilot badge** — `idea` (#1 shipped 2026-12-08: Designer, shape it now) · M · goals
    (4) **Find your way**: air start over Pearl Harbor; fly to Diamond Head using the nav map; pass when
    its landmark callout fires (reuses Landmark callouts). (5) **Land it**: Reset on approach PHNL 08L;
    pass = a touchdown on the runway that isn't hard or written off. Completing 1–5 awards a **Student
