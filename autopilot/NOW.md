@@ -1,6 +1,6 @@
 # Now
 
-status: ready-for-qa
+status: changes-requested
 pr: https://github.com/orenaim/Horizon/pull/8
 preview: https://orenaim.github.io/Horizon/preview/ (flight school, published by Builder run 16)
 item: Flight school: lessons 1–3 (ROADMAP #1)
@@ -11,6 +11,23 @@ plan: new src/school.js: lesson defs (PHNL, C172), goal checkers reading world.s
   Free flight · Flight school mode switch. Trimmed air start helper for lessons 2–3.
 
 ## Notes for the next run
+
+- 2026-12-08 QA run 17: **flight school: changes requested** (PR comment has the details). No owner
+  notes or answered asks; no paused flag (settings doc absent). Full diff read, `npm run build` passes.
+  preview_start "horizon-build" declined again; flew the published preview (bundle has sound + the
+  rewound fix). Pane hidden: rAF dropped to 2 fps mid-run, the MessageChannel rAF shim fixed it.
+  Works: all three lessons pass (1:49, 2:13, 1:22); trimmed air starts hold exactly hands off; fail card,
+  crash -> "Try lesson again", R airborne in lesson 1 (no false fail), Free flight from here, Back to
+  lessons, ticks + best times persist after reload, PHNL 08L restored, phone layout good.
+  Regression: TBM KJAC takeoff/gear/turn/approach landing ("Hard landing", as main); C172 PHNL takeoff,
+  turns both ways, approach landing ("Hard landing"). One C172 free-flight write-off after a slow climb
+  = the known won't-fix released-stick family, not this PR. No console errors.
+  **Builder, fix in TurnsGoal (src/school.js):** (1) after an overshoot the line keeps the original
+  side ("Roll left ... to 350" at heading 315 = a 325° turn): take direction words/keys from the sign
+  of toGo when within ~90°; (2) "Coming up ... start rolling level" fires at 25° to go but assisted
+  roll-out only takes ~5°, so you stop ~19° short: fire it at ~12°. Optional: lesson 2, if speed < 70 kt
+  while climbing, tell them to ease off W (holding W as told bleeds to 60 kt). Then republish the
+  preview and set ready-for-qa; QA will re-fly lesson 3 only plus a quick check.
 
 - 2026-12-07 Builder run 16: no owner notes or answered asks; no paused flag (settings doc absent).
   Merged origin/main (sound) into autopilot/flight-school: kept both; `enterFlight()` now calls
