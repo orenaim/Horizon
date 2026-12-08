@@ -176,10 +176,10 @@ class TurnsGoal {
     }
 
     const total = Math.abs(turnBetween(this.stepFrom, step.target)) || 1;
-    // Within a quarter turn the shortest way round is the right way, even if
-    // that is back the other way after an overshoot; further out, stick with
-    // the lesson's side (the second turn is a full 180, either way is short).
-    const side = Math.abs(toGo) <= 90 ? (toGo > 0 ? "right" : "left") : step.side;
+    // The shortest way round is the right way, even back the other way after
+    // an overshoot. Only a near-180 (the start of turn two) is a coin toss,
+    // and there the lesson's own side wins.
+    const side = Math.abs(toGo) >= 170 ? step.side : toGo > 0 ? "right" : "left";
     const roll = side === "left" ? keys.left : keys.right;
     // Rolling level is against the bank you actually have (positive = left wing down).
     const level = flight.bank > 0 ? keys.right : keys.left;
