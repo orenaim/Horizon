@@ -9,6 +9,7 @@ import { LANDMARKS, LandmarkCallouts, landmarkToWorld } from "./landmarks.js";
 import { enableModelInspector } from "./model-inspector.js";
 import { FlightSchool, LESSONS, formatLessonTime } from "./school.js";
 import { buildGliderModel, TowTug } from "./glider.js";
+import { LiftField, SoaringVisuals } from "./soaring.js";
 import { Weather, WEATHER, weatherById } from "./weather.js";
 import { MISSIONS, MissionRunner, describeTourStops, starText } from "./missions.js";
 import { buildTbm930Model } from "./tbm930.js";
@@ -1067,7 +1068,7 @@ document.querySelector("#app").innerHTML = `
                 <label class="choice">
                   <input type="radio" name="mission" value="${mission.id}" ${index === 0 ? "checked" : ""} />
                   <span class="lesson-option mission-option">
-                    <span class="lesson-number" aria-hidden="true">${mission.type === "tour" ? "◎" : "▲"}</span>
+                    <span class="lesson-number" aria-hidden="true">${{ tour: "◎", delivery: "▲", soar: "↗" }[mission.type]}</span>
                     <span class="lesson-copy">
                       <strong class="lesson-title">${mission.title}</strong>
                       <span class="lesson-summary">${mission.pitch}</span>
@@ -1404,6 +1405,7 @@ document.querySelector("#app").innerHTML = `
         <button id="soundButton" type="button" aria-pressed="true">Sound · On</button>
         <button id="turbulenceButton" type="button" aria-pressed="false">Calm turbulence · Off</button>
         <button id="cloudsButton" type="button">Clouds · High</button>
+        <button id="assistButton" class="glider-only" type="button" aria-pressed="false">Soaring assist · Off</button>
         <button id="exitButton" type="button">Return to flight setup</button>
       </div>
     </aside>
@@ -1770,6 +1772,13 @@ class FlightWorld {
     this.tow = null;
     this.tug = new TowTug(this.scene);
     this.vario = 0;
+    // Soaring: the lift field the glider flies in, and the cumulus that marks it.
+    this.lift = new LiftField(this);
+    this.soaringVisuals = new SoaringVisuals(this, this.lift);
+    this.liftNow = 0;
+    this.liftMode = null;
+    this.onLift = null;
+    this.liftSeconds = 0;
   }
 
   /**
@@ -2058,6 +2067,7 @@ class FlightWorld {
     this.clouds.position.y = region.cloudBase ?? 0;
     if (this.weather.extra) this.weather.extra.position.y = (region.cloudBase ?? 0) + 40;
     this.weather.updateWindDirection();
+    this.lift.reset();
     // The chosen time of day is graded against this area's colours.
     this.setLight(this.lightId);
   }
@@ -3824,7 +3834,7 @@ class FlightWorld {
    */
   startTow(airportIndex) {
     this.start(airportIndex, false, 0);
-    this.tow = { phase: "roll", heading: this.state.heading, climb: 0.13, ready: false, t: 0 };
+    this.tow = { phase: "roll", heading: this.state.heading, climb: 0.21, ready: false, t: 0 };
     this.tug.show(true);
   }
 
@@ -3882,6 +3892,26 @@ class FlightWorld {
       this.onTowReady?.();
     }
     if (agl >= 760) this.releaseTow();
+  }
+
+  /** Advances the lift field's clock, redraws the thermals' cumulus and raises the first-time hint. */
+  updateSoaring(dt) {
+    const glider = AIRCRAFT[this.aircraftId].glider && this.running && !this.crashed;
+    if (!glider) {
+      if (this.soaringVisuals.cumulus.visible) this.soaringVisuals.cumulus.visible = false;
+      if (this.soaringVisuals.markers.visible) this.soaringVisuals.markers.visible = false;
+      return;
+    }
+    this.soaringVisuals.cumulus.visible = true;
+    this.soaringVisuals.markers.visible = this.soaringVisuals.assist;
+    if (this.paused) return;
+    this.lift.tick(dt);
+    this.soaringVisuals.update(dt, this.state.position);
+    this.liftSeconds = this.liftNow > 1 && this.airborne ? this.liftSeconds + dt : Math.max(0, this.liftSeconds - dt * 2);
+    if (this.liftSeconds > 1.5) {
+      this.liftSeconds = 0;
+      this.onLift?.(this.liftMode);
+    }
   }
 
   updateTow(dt) {
@@ -4256,6 +4286,15 @@ class FlightWorld {
       this.state.roll += weather.rollKick * dt;
     }
 
+    // A glider lives on rising air: ridge lift and thermals move it straight up.
+    this.liftNow = 0;
+    if (AIRCRAFT[this.aircraftId].glider && this.airborne && (!this.tow || this.tow.phase === "released")) {
+      const air = this.lift.sample(this.state.position.x, this.state.position.y, this.state.position.z);
+      this.liftNow = air.total;
+      this.liftMode = air.thermal > Math.abs(air.ridge) ? "thermal" : "ridge";
+      this.state.position.y += (air.total / 10) * dt;
+    }
+
     this.updateGear(dt);
 
     if (this.resolveImpact(overGround, dt)) return;
@@ -4306,7 +4345,7 @@ class FlightWorld {
         brake.rotation.x = brake.userData.open * 1.2;
       }
     }
-    this.vario += (this.state.verticalSpeed * 10 - this.vario) * Math.min(1, dt / 0.8);
+    this.vario += (this.state.verticalSpeed * 10 + this.liftNow - this.vario) * Math.min(1, dt / 0.8);
     if (this.history.length > 900) this.history.shift();
     this.history.push(this.snapshot());
   }
@@ -4664,6 +4703,7 @@ class FlightWorld {
     this.updateClouds(dt);
     this.weather.update(dt);
     this.updateTow(dt);
+    this.updateSoaring(dt);
     this.nightLights.update(dt);
     this.landingLight.update();
     this.updateCockpitGlow();
@@ -5009,9 +5049,58 @@ function scenicAirStart() {
   return region.scenic;
 }
 
+/**
+ * A soaring start puts the glider where there is something to climb: on the
+ * windward side of a ridge when the wind is up, otherwise a short glide from
+ * the strongest thermal nearby. Null when the air offers nothing (night,
+ * overcast), in which case the ordinary air start is used.
+ */
+function soaringPoseAt(x, z, { ridgeRadius = 0, thermalRadius = 0, speed }) {
+  const lift = world.lift;
+  if (ridgeRadius && lift.wind() >= 3) {
+    const ridge = lift.findRidge(x, z, ridgeRadius);
+    if (ridge) {
+      return {
+        x: ridge.x - lift.dir.x * 6,
+        z: ridge.z - lift.dir.y * 6,
+        y: ridge.ground + 22,
+        heading: ridge.heading,
+        speed,
+        why: "ridge",
+      };
+    }
+  }
+  if (thermalRadius && lift.heat >= 0.2) {
+    const thermal = lift.findThermal(x, z, thermalRadius);
+    if (thermal) {
+      // A short glide from the strongest thermal nearby, heading for its core.
+      const heading = (THREE.MathUtils.radToDeg(Math.atan2(x - thermal.x, -(z - thermal.z))) + 360) % 360;
+      const back = THREE.MathUtils.degToRad(heading);
+      const y = thermal.ground + 45;
+      const centre = lift.centreAt(thermal, y);
+      return {
+        x: centre.x - Math.sin(back) * thermal.radius * 3,
+        z: centre.y + Math.cos(back) * thermal.radius * 3,
+        y,
+        heading,
+        speed,
+        why: "thermal",
+      };
+    }
+  }
+  return null;
+}
+
+function soaringPose(speed) {
+  const airport = AIRPORTS[airportIndex];
+  return soaringPoseAt(airport.x, airport.z, { ridgeRadius: 700, thermalRadius: 800, speed });
+}
+
 /** Where an air start puts the aircraft: world position, heading and speed. */
 function airStartPose(aircraftId) {
   const speed = AIRCRAFT[aircraftId].takeoff * AIR_START_SPEED_FACTOR;
+  const soaring = AIRCRAFT[aircraftId].glider && airportIndex === 0 && world.terrainMetadata ? soaringPose(speed) : null;
+  if (soaring) return soaring;
   const scenic = scenicAirStart();
   if (!scenic) {
     const airport = AIRPORTS[airportIndex];
@@ -5328,6 +5417,42 @@ world.weather.onQualityDrop = () => {
 };
 world.weather.calm = Boolean(weatherPrefs.calm);
 const turbulenceButton = document.querySelector("#turbulenceButton");
+// Soaring assist and the first-time "Lift!" hint, remembered between visits.
+const SOARING_PREFS = "horizon.soaring.v1";
+let soaringPrefs = {};
+try {
+  soaringPrefs = JSON.parse(localStorage.getItem(SOARING_PREFS) ?? "{}") ?? {};
+} catch {
+  soaringPrefs = {};
+}
+function saveSoaringPrefs() {
+  try {
+    localStorage.setItem(SOARING_PREFS, JSON.stringify(soaringPrefs));
+  } catch {
+    // Not remembered between visits; the toggle still works now.
+  }
+}
+const assistButton = document.querySelector("#assistButton");
+function updateAssistButton() {
+  assistButton.textContent = `Soaring assist · ${world.soaringVisuals.assist ? "On" : "Off"}`;
+  assistButton.setAttribute("aria-pressed", String(world.soaringVisuals.assist));
+}
+world.soaringVisuals.setAssist(Boolean(soaringPrefs.assist));
+updateAssistButton();
+assistButton.addEventListener("click", () => {
+  world.soaringVisuals.setAssist(!world.soaringVisuals.assist);
+  soaringPrefs.assist = world.soaringVisuals.assist;
+  saveSoaringPrefs();
+  updateAssistButton();
+});
+world.onLift = (mode) => {
+  if (soaringPrefs.hinted) return;
+  soaringPrefs.hinted = true;
+  saveSoaringPrefs();
+  showToast(mode === "ridge"
+    ? "Lift! Rising air off the slope. Fly along it to climb."
+    : "Lift! A thermal. Bank and circle inside it to climb.");
+};
 const cloudsButton = document.querySelector("#cloudsButton");
 function updateWeatherButtons() {
   turbulenceButton.textContent = `Calm turbulence · ${world.weather.calm ? "On" : "Off"}`;
@@ -5474,11 +5599,15 @@ document.querySelector("#flightForm").addEventListener("submit", (event) => {
   setFlightWeather(document.querySelector('input[name="weather"]:checked')?.value ?? "clear");
   const scenic = airStart ? scenicAirStart() : null;
   const glider = Boolean(AIRCRAFT[aircraftId].glider);
-  if (airStart) world.startTrimmed(airportIndex, airStartPose(aircraftId), fuelFraction);
+  const pose = airStart ? airStartPose(aircraftId) : null;
+  const soaringWhy = pose?.why ?? null;
+  if (airStart) world.startTrimmed(airportIndex, pose, fuelFraction);
   else if (glider) world.startTow(airportIndex);
   else world.start(airportIndex, false, fuelFraction);
   enterFlight(aircraftId, glider ? "SOARING" : "FREE FLIGHT", glider
-    ? (airStart ? "No engine · find lift, or glide home" : "Tow launch · release with T at 2,000 ft")
+    ? (airStart ? (soaringWhy === "ridge" ? "Wind on the slope · fly along the ridge to climb"
+      : soaringWhy === "thermal" ? "Thermal ahead · watch the vario and the cumulus"
+        : "No engine · find lift, or glide home") : "Tow launch · release with T at 2,000 ft")
     : fuelFraction <= 0
       ? "No usable fuel · engine off"
       : scenic ? scenic.line
@@ -5812,9 +5941,11 @@ function missionField(spec) {
   return { ...found, end };
 }
 
+const missionNoun = (mission) => ({ tour: "tour", delivery: "delivery", soar: "soaring flight" })[mission.type];
+
 function missionReady(mission) {
   if (activeRegion().id !== mission.area || !activeRegion().built || !world.terrainMetadata) return false;
-  if (mission.type === "tour") return true;
+  if (mission.type === "tour" || mission.type === "soar") return true;
   return Boolean(missionField(mission.from) && missionField(mission.to));
 }
 
@@ -5823,13 +5954,16 @@ function updateMissionLaunch() {
   const ready = missionReady(mission);
   document.querySelector("#launchButton").disabled = !ready;
   document.querySelector("#launchLabel").textContent = ready
-    ? `Start ${mission.type === "tour" ? "tour" : "delivery"}`
+    ? `Start ${missionNoun(mission)}`
     : `Loading ${REGIONS.find(({ id }) => id === mission.area).name}…`;
   const code = document.querySelector("#airportCode");
   const name = document.querySelector("#airportName");
   if (mission.type === "delivery") {
     code.textContent = `${mission.from.code} → ${mission.to.code}`;
     name.textContent = `Runway ${mission.from.runway} to runway ${mission.to.runway}`;
+  } else if (mission.type === "soar") {
+    code.textContent = `Soaring start · ${AIRCRAFT[mission.aircraft].name}`;
+    name.textContent = mission.aloftSec ? "Stay aloft, no engine" : mission.targetAltFt ? "Climb on thermals" : `Glide to ${mission.target}`;
   } else {
     code.textContent = `Air start · ${mission.route[0]}`;
     name.textContent = `${mission.route.length} stops · ${mission.route.at(-1)}`;
@@ -5894,7 +6028,30 @@ function startMission(mission) {
   const targetSpeed = AIRCRAFT[aircraftId].takeoff * 1.3;
   let setup;
 
-  if (mission.type === "tour") {
+  if (mission.type === "soar") {
+    const spot = landmarkToWorld(world.terrainMetadata, mission.start);
+    const speed = Math.round(AIRCRAFT[aircraftId].takeoff * AIR_START_SPEED_FACTOR);
+    const target = mission.target ? (LANDMARKS[mission.area] ?? []).find(({ name }) => name === mission.target) : null;
+    const destination = target ? landmarkToWorld(world.terrainMetadata, target) : null;
+    let pose = null;
+    if (mission.start.mode === "ridge") pose = soaringPoseAt(spot.x, spot.z, { ridgeRadius: (mission.start.radiusM ?? 6000) / 10, speed });
+    else if (mission.start.mode === "thermal") pose = soaringPoseAt(spot.x, spot.z, { thermalRadius: (mission.start.radiusM ?? 6000) / 10, speed });
+    if (!pose) {
+      const headingTo = destination ? Math.atan2(destination.x - spot.x, -(destination.z - spot.z)) * 180 / Math.PI : mission.start.heading ?? 0;
+      let ground = 0;
+      for (let i = 0; i < 12; i += 1) {
+        const angle = (i / 12) * Math.PI * 2;
+        for (const ring of [0, 30, 60]) ground = Math.max(ground, world.getTerrainHeight(spot.x + Math.cos(angle) * ring, spot.z + Math.sin(angle) * ring));
+      }
+      pose = {
+        x: spot.x, z: spot.z, heading: (headingTo + 360) % 360, speed,
+        y: Math.max((mission.start.altitudeFt ?? 8000) / FEET_PER_UNIT, ground + AIR_START_MIN_CLEARANCE_FT / FEET_PER_UNIT),
+      };
+    }
+    if (destination && mission.start.mode === "fixed") pose.heading = (Math.atan2(destination.x - pose.x, -(destination.z - pose.z)) * 180 / Math.PI + 360) % 360;
+    world.startTrimmed(0, pose, 1);
+    setup = { destination, targetName: mission.target, targetSpeed };
+  } else if (mission.type === "tour") {
     const stops = describeTourStops(mission, LANDMARKS[mission.area] ?? [], (landmark) => landmarkToWorld(world.terrainMetadata, landmark));
     const from = landmarkToWorld(world.terrainMetadata, mission.start);
     let ground = 0;
@@ -5939,7 +6096,7 @@ function startMission(mission) {
   currentMission = mission;
   missions.begin(mission, setup);
   updatePauseLabels();
-  enterFlight(aircraftId, mission.type === "tour" ? "TOUR" : "DELIVERY");
+  enterFlight(aircraftId, { tour: "TOUR", delivery: "DELIVERY", soar: "SOARING" }[mission.type], mission.brief && mission.type === "soar" ? mission.brief : undefined);
   syncLight();
 }
 
@@ -5951,7 +6108,9 @@ function showMissionPassed(mission, { time, best, newBest, stars, count, detail 
   const next = MISSIONS[MISSIONS.indexOf(mission) + 1];
   const labels = mission.type === "tour"
     ? ["Finished the tour", "Within par time", "Kept clear of the terrain"]
-    : ["Landed safely", "Good landing", "Within par time"];
+    : mission.type === "soar"
+      ? ["Finished the flight", mission.gainFt != null ? `Climbed ${mission.gainFt.toLocaleString("en-US")} ft` : "Within par time", "Kept clear of the ground"]
+      : ["Landed safely", "Good landing", "Within par time"];
   const actions = [];
   if (next) actions.push(["Next mission", () => {
     missionBack(next);
@@ -5960,7 +6119,7 @@ function showMissionPassed(mission, { time, best, newBest, stars, count, detail 
   actions.push(["Free flight from here", continueFreeFlight]);
   actions.push(["Back to missions", backToLessons]);
   openLessonCard({
-    kicker: `${mission.type === "tour" ? "Tour" : "Delivery"} complete · ${starText(count)}`,
+    kicker: `${{ tour: "Tour", delivery: "Delivery", soar: "Flight" }[mission.type]} complete · ${starText(count)}`,
     tone: "survived",
     title: mission.title,
     cause: `${missionStars(stars, labels)}\n${detail}`,
@@ -5971,7 +6130,7 @@ function showMissionPassed(mission, { time, best, newBest, stars, count, detail 
 
 function showMissionFailed(mission, reason) {
   openLessonCard({
-    kicker: `${mission.type === "tour" ? "Tour" : "Delivery"} · Not quite`,
+    kicker: `${{ tour: "Tour", delivery: "Delivery", soar: "Flight" }[mission.type]} · Not quite`,
     tone: "retry",
     title: mission.title,
     cause: reason,
