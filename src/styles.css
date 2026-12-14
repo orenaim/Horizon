@@ -2288,3 +2288,44 @@ h1 {
 #lessonCardCause {
   white-space: pre-line;
 }
+
+/* Weather: the same chips as the Light row, each with a swatch of its own sky. */
+.weather-option[data-weather="clear"] .light-swatch {
+  background: linear-gradient(to top, oklch(88% 0.05 220), oklch(62% 0.13 240));
+}
+
+.weather-option[data-weather="scattered"] .light-swatch {
+  background:
+    radial-gradient(circle at 28% 60%, oklch(98% 0.005 230) 0 22%, transparent 24%),
+    radial-gradient(circle at 70% 45%, oklch(98% 0.005 230) 0 18%, transparent 20%),
+    linear-gradient(to top, oklch(86% 0.05 225), oklch(62% 0.13 240));
+}
+
+.weather-option[data-weather="overcast"] .light-swatch {
+  background: linear-gradient(to top, oklch(80% 0.01 235), oklch(66% 0.012 235));
+}
+
+.weather-option[data-weather="windy"] .light-swatch {
+  background:
+    repeating-linear-gradient(100deg, transparent 0 0.5rem, oklch(98% 0.005 230 / 0.7) 0.5rem 0.625rem),
+    linear-gradient(to top, oklch(84% 0.05 225), oklch(60% 0.12 240));
+}
+
+.weather-option[data-weather="storm"] .light-swatch {
+  background:
+    repeating-linear-gradient(70deg, transparent 0 0.3rem, oklch(85% 0.02 235 / 0.55) 0.3rem 0.36rem),
+    linear-gradient(to top, oklch(46% 0.025 245), oklch(30% 0.03 255));
+}
+
+/* Wind, beside the other telemetry: an arrow for where the air is going
+   relative to the nose, then its speed. */
+.metric--wind[hidden] {
+  display: none;
+}
+
+.wind-arrow {
+  display: inline-block;
+  color: var(--orange);
+  font-size: 1.125rem;
+  transition: transform 200ms var(--ease-out);
+}

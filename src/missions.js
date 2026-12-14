@@ -27,7 +27,9 @@ import {
 //   tour:     { start: {lat, lon, altitudeFt, heading}, route: [landmark names],
 //               radiusM, minAglFt, parSec }
 //   delivery: { from: {code, runway}, to: {code, runway}, parSec, brief, arrival }
-// `aircraft` is an AIRCRAFT id and `light` a Light preset id.
+// `aircraft` is an AIRCRAFT id and `light` a Light preset id. `weather` is
+// optional (a Weather preset id, clear when absent) and `windFrom` turns its
+// wind to blow from that heading.
 
 const STORE_KEY = "horizon.missions.v1";
 /** Landing harder than this on a delivery is a retry, not a star. */
@@ -37,6 +39,7 @@ const ARRIVAL_RADIUS_M = 70;
 export const MISSIONS = [
   {
     id: "hawaii-tour",
+    weather: "overcast",
     area: "hawaii",
     type: "tour",
     title: "Diamond Head to Pearl Harbor",
@@ -65,6 +68,7 @@ export const MISSIONS = [
   },
   {
     id: "gc-rim-to-north",
+    weather: "scattered",
     area: "grand-canyon",
     type: "tour",
     title: "Village to the North Rim",
@@ -107,6 +111,9 @@ export const MISSIONS = [
   },
   {
     id: "teton-pass-delivery",
+    weather: "windy",
+    // Out of the east, across runway 04 at Driggs.
+    windFrom: 100,
     area: "grand-teton",
     type: "delivery",
     title: "Over the pass to Driggs",
@@ -149,6 +156,7 @@ export const MISSIONS = [
   },
   {
     id: "rainier-glacier-tour",
+    weather: "storm",
     area: "rainier",
     type: "tour",
     title: "Rainier's glaciers",

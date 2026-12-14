@@ -8,6 +8,7 @@ import { preloadC172, c172Source, buildC172FromModel } from "./c172-glb.js";
 import { LANDMARKS, LandmarkCallouts, landmarkToWorld } from "./landmarks.js";
 import { enableModelInspector } from "./model-inspector.js";
 import { FlightSchool, LESSONS, formatLessonTime } from "./school.js";
+import { Weather, WEATHER, weatherById } from "./weather.js";
 import { MISSIONS, MissionRunner, describeTourStops, starText } from "./missions.js";
 import { buildTbm930Model } from "./tbm930.js";
 import { preloadTbm930, tbm930Source, buildTbm930FromModel } from "./tbm930-glb.js";
@@ -1018,7 +1019,7 @@ document.querySelector("#app").innerHTML = `
                     <span class="lesson-copy">
                       <strong class="lesson-title">${mission.title}</strong>
                       <span class="lesson-summary">${mission.pitch}</span>
-                      <span class="mission-meta">${REGIONS.find(({ id }) => id === mission.area).name} · ${AIRCRAFT[mission.aircraft].name} · ${LIGHT_PRESETS.find(({ id }) => id === mission.light).label}</span>
+                      <span class="mission-meta">${REGIONS.find(({ id }) => id === mission.area).name} · ${AIRCRAFT[mission.aircraft].name} · ${LIGHT_PRESETS.find(({ id }) => id === mission.light).label}${mission.weather ? ` · ${weatherById(mission.weather).label}` : ""}</span>
                     </span>
                     <span class="lesson-status mission-stars" data-mission-stars="${mission.id}"></span>
                   </span>
@@ -1102,7 +1103,22 @@ document.querySelector("#app").innerHTML = `
           </fieldset>
 
           <fieldset class="choice-group" data-free-only>
-            <legend class="section-label">05 · Fuel</legend>
+            <legend class="section-label">05 · Weather</legend>
+            <div class="light-strip weather-strip" role="radiogroup" aria-label="Weather">
+              ${WEATHER.map((entry, index) => `
+                <label class="choice">
+                  <input type="radio" name="weather" value="${entry.id}" ${index === 0 ? "checked" : ""} />
+                  <span class="light-option weather-option" data-weather="${entry.id}" title="${entry.blurb}">
+                    <span class="light-swatch weather-swatch" aria-hidden="true"></span>
+                    <span class="light-name">${entry.label}</span>
+                  </span>
+                </label>
+              `).join("")}
+            </div>
+          </fieldset>
+
+          <fieldset class="choice-group" data-free-only>
+            <legend class="section-label">06 · Fuel</legend>
             <div class="fuel-planner">
               <div class="fuel-summary">
                 <span>
@@ -1233,6 +1249,7 @@ document.querySelector("#app").innerHTML = `
         <span class="metric"><span class="metric-value" id="speedValue">000</span><span class="metric-label">KIAS</span></span>
         <span class="metric"><span class="metric-value" id="altitudeValue">0000</span><span class="metric-label">Feet</span></span>
         <span class="metric"><span class="metric-value" id="headingValue">082</span><span class="metric-label">Heading</span></span>
+        <span class="metric metric--wind" id="windMetric" hidden><span class="metric-value"><span class="wind-arrow" id="windArrow" aria-hidden="true">↓</span> <span id="windValue">00</span></span><span class="metric-label" id="windLabel">Wind</span></span>
         <span class="metric"><span class="metric-value" id="throttleValue">00</span><span class="metric-label">Throttle %</span></span>
         <span class="metric metric--fuel" id="fuelMetric"><span class="metric-value" id="fuelValue">100</span><span class="metric-label">Fuel %</span></span>
         <span class="metric"><span class="metric-value" id="flapsValue">0</span><span class="metric-label">Flaps °</span></span>
@@ -1320,6 +1337,8 @@ document.querySelector("#app").innerHTML = `
         <button id="resetButton" type="button">Reset on runway</button>
         <button id="approachButton" type="button">Reset on approach</button>
         <button id="soundButton" type="button" aria-pressed="true">Sound · On</button>
+        <button id="turbulenceButton" type="button" aria-pressed="false">Calm turbulence · Off</button>
+        <button id="cloudsButton" type="button">Clouds · High</button>
         <button id="exitButton" type="button">Return to flight setup</button>
       </div>
     </aside>
@@ -1681,6 +1700,7 @@ class FlightWorld {
     };
     this.nightLights = new NightLights(this);
     this.landingLight = new LandingLight(this);
+    this.weather = new Weather(this);
   }
 
   /**
@@ -1967,6 +1987,8 @@ class FlightWorld {
     ocean.seaState.value = wind.scale;
     this.ocean.visible = Boolean(region.sea);
     this.clouds.position.y = region.cloudBase ?? 0;
+    if (this.weather.extra) this.weather.extra.position.y = (region.cloudBase ?? 0) + 40;
+    this.weather.updateWindDirection();
     // The chosen time of day is graded against this area's colours.
     this.setLight(this.lightId);
   }
@@ -2803,6 +2825,12 @@ class FlightWorld {
    */
   addClouds() {
     const span = 7600;
+    const geometry = this.createCloudGeometry(64, span);
+    this.buildCloudMaterial(geometry, span);
+  }
+
+  /** One field of cumulus as instanced billboards: `count` clouds across `span` units. */
+  createCloudGeometry(count, span) {
     const sun = new THREE.Vector3(-45, 95, -30).normalize();
     const lit = new THREE.Color(0xfffdf6);
     const shadow = new THREE.Color(0x6b7e9c);
@@ -2816,7 +2844,7 @@ class FlightWorld {
     const flips = [];
     const up = new THREE.Vector3(0, 1, 0);
 
-    for (let c = 0; c < 64; c += 1) {
+    for (let c = 0; c < count; c += 1) {
       const centre = new THREE.Vector3(
         random(-span / 2, span / 2),
         random(88, 152),
@@ -2891,7 +2919,10 @@ class FlightWorld {
     geometry.setAttribute("instanceFlip", instanced(flips, 1));
     geometry.instanceCount = flips.length;
     geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 120, 0), span);
+    return geometry;
+  }
 
+  buildCloudMaterial(geometry, span) {
     const material = new THREE.ShaderMaterial({
       uniforms: THREE.UniformsUtils.merge([
         THREE.UniformsLib.fog,
@@ -4045,6 +4076,15 @@ class FlightWorld {
     if (this.lessonWind && this.airborne) {
       this.state.position.x += this.lessonWind.x * dt;
       this.state.position.z += this.lessonWind.z * dt;
+    } else if (this.airborne && this.weather.active) {
+      // The weather's wind carries the aircraft over the ground: it changes
+      // ground speed and drift but not the airspeed the wings feel. Bumps are
+      // a vertical push and a small roll, which the controls easily absorb.
+      const weather = this.weather;
+      this.state.position.x += weather.windVelocity.x * dt;
+      this.state.position.z += weather.windVelocity.y * dt;
+      this.state.position.y += weather.vertical * dt;
+      this.state.roll += weather.rollKick * dt;
     }
 
     this.updateGear(dt);
@@ -4053,7 +4093,7 @@ class FlightWorld {
 
     this.plane.position.copy(this.state.position);
     // Aircraft meshes face local -Z; negate world heading so the nose follows the flight vector.
-    this.plane.rotation.set(this.state.pitch, -this.state.heading, this.state.roll);
+    this.plane.rotation.set(this.state.pitch + this.weather.pitchKick, -this.state.heading, this.state.roll);
     // Every surface is optional: a jet has no propeller, and its flaperons do
     // the work of both ailerons and flaps on a single panel.
     const controls = this.plane.userData.controls;
@@ -4444,6 +4484,7 @@ class FlightWorld {
     this.updateCamera(dt);
     this.updateSun();
     this.updateClouds(dt);
+    this.weather.update(dt);
     this.nightLights.update(dt);
     this.landingLight.update();
     this.updateCockpitGlow();
@@ -5072,6 +5113,55 @@ soundButton.addEventListener("click", () => {
   sound.setEnabled(!sound.enabled);
   updateSoundButton();
 });
+
+// Assists and quality for the weather, remembered between visits.
+const WEATHER_PREFS = "horizon.weather.v1";
+function loadWeatherPrefs() {
+  try {
+    return JSON.parse(localStorage.getItem(WEATHER_PREFS) ?? "{}") ?? {};
+  } catch {
+    return {};
+  }
+}
+const weatherPrefs = loadWeatherPrefs();
+function saveWeatherPrefs() {
+  try {
+    localStorage.setItem(WEATHER_PREFS, JSON.stringify(weatherPrefs));
+  } catch {
+    // Not remembered between visits; the toggles still work now.
+  }
+}
+// Phones and small laptops start on the lighter clouds unless told otherwise.
+const lowEnd = window.matchMedia("(pointer: coarse)").matches || (navigator.hardwareConcurrency ?? 8) <= 4;
+world.weather.quality = weatherPrefs.clouds ?? (lowEnd ? "low" : "high");
+world.weather.autoQuality = !weatherPrefs.clouds;
+world.weather.onQualityDrop = () => {
+  updateWeatherButtons();
+  showToast("Clouds · Low, for smoother flight");
+};
+world.weather.calm = Boolean(weatherPrefs.calm);
+const turbulenceButton = document.querySelector("#turbulenceButton");
+const cloudsButton = document.querySelector("#cloudsButton");
+function updateWeatherButtons() {
+  turbulenceButton.textContent = `Calm turbulence · ${world.weather.calm ? "On" : "Off"}`;
+  turbulenceButton.setAttribute("aria-pressed", String(world.weather.calm));
+  cloudsButton.textContent = `Clouds · ${world.weather.quality === "low" ? "Low" : "High"}`;
+}
+updateWeatherButtons();
+turbulenceButton.addEventListener("click", () => {
+  world.weather.calm = !world.weather.calm;
+  weatherPrefs.calm = world.weather.calm;
+  saveWeatherPrefs();
+  updateWeatherButtons();
+});
+cloudsButton.addEventListener("click", () => {
+  world.weather.setQuality(world.weather.quality === "low" ? "high" : "low");
+  weatherPrefs.clouds = world.weather.quality;
+  saveWeatherPrefs();
+  updateWeatherButtons();
+});
+world.weather.onThunder = (strength) => sound.thunder(strength);
+
 world.onFrame = (dt) => {
   const state = world.state;
   const onGround = !world.airborne;
@@ -5088,6 +5178,9 @@ world.onFrame = (dt) => {
     cockpit: world.cameraMode === "cockpit",
     gearPosition: state.gearPosition,
     flapPosition: state.flapPosition,
+    windKt: world.weather.active ? world.weather.windKt : 0,
+    rain: world.weather.rain,
+    gust: world.weather.gustKt,
   });
 };
 world.onFuelExhausted = () => showToast("Fuel exhausted · engine shut down");
@@ -5183,6 +5276,7 @@ document.querySelector("#flightForm").addEventListener("submit", (event) => {
   const aircraftId = new FormData(event.currentTarget).get("aircraft");
   const fuelFraction = fuelSelections[aircraftId] / 100;
   world.selectAircraft(aircraftId);
+  setFlightWeather(document.querySelector('input[name="weather"]:checked')?.value ?? "clear");
   const scenic = airStart ? scenicAirStart() : null;
   if (airStart) world.startTrimmed(airportIndex, airStartPose(aircraftId), fuelFraction);
   else world.start(airportIndex, false, fuelFraction);
@@ -5300,7 +5394,15 @@ function lessonAirport(code) {
   return index === -1 ? null : { index, airport: AIRPORTS[index] };
 }
 
+/** Sets the weather for the flight about to start; only a change rebuilds the sky. */
+function setFlightWeather(id, options) {
+  const world_ = world.weather;
+  if (world_.id === id && (options?.windFrom ?? null) === (world_.windOverride ?? null)) return;
+  world_.set(id, options);
+}
+
 function startLesson(lesson) {
+  setFlightWeather("clear");
   const home = lessonAirport("PHNL");
   if (!home) return;
   const place = lesson.start.airport ? lessonAirport(lesson.start.airport) : home;
@@ -5578,6 +5680,7 @@ function refreshMissionList({ pickNext = false } = {}) {
 
 function startMission(mission) {
   if (!missionReady(mission)) return;
+  setFlightWeather(mission.weather ?? "clear", { windFrom: mission.windFrom });
   closeLessonCard();
   hideCrashPanel();
   pausePanel.classList.remove("is-visible");
@@ -6000,6 +6103,8 @@ document.querySelector("#exitButton").addEventListener("click", () => {
   missions.end();
   currentLesson = null;
   currentMission = null;
+  // The setup screen's preview always shows the area as it normally is.
+  setFlightWeather("clear");
   closeLessonCard();
   updatePauseLabels();
   if (lessonRunwayRestore.size) {
@@ -6038,7 +6143,7 @@ document.querySelector("#exitButton").addEventListener("click", () => {
 });
 
 // Handy for inspecting scenery from the console while iterating on it.
-if (import.meta.env.DEV) window.horizon = { world, flightMap, AIRPORTS, AIRCRAFT, school, missions };
+if (import.meta.env.DEV) window.horizon = { world, flightMap, AIRPORTS, AIRCRAFT, school, missions, weather: world.weather };
 
 setInterval(() => {
   if (!world.running) return;
@@ -6046,6 +6151,16 @@ setInterval(() => {
   document.querySelector("#speedValue").textContent = Math.round(state.velocity).toString().padStart(3, "0");
   document.querySelector("#altitudeValue").textContent = Math.round(Math.max(0, state.position.y) * 32.8084).toString().padStart(4, "0");
   document.querySelector("#headingValue").textContent = ((Math.round(THREE.MathUtils.radToDeg(state.heading)) % 360 + 360) % 360).toString().padStart(3, "0");
+  const weather = world.weather;
+  const windMetric = document.querySelector("#windMetric");
+  windMetric.hidden = !weather.active;
+  if (weather.active) {
+    document.querySelector("#windValue").textContent = Math.round(weather.windKt).toString().padStart(2, "0");
+    document.querySelector("#windLabel").textContent = `Wind ${Math.round(weather.windDegrees).toString().padStart(3, "0")}° kt`;
+    // The arrow points where the air is going, relative to the nose.
+    const relative = weather.windDegrees + 180 - THREE.MathUtils.radToDeg(state.heading);
+    document.querySelector("#windArrow").style.transform = `rotate(${Math.round(relative + 180)}deg)`;
+  }
   document.querySelector("#throttleValue").textContent = Math.round(state.throttle * 100).toString().padStart(2, "0");
   const spec = AIRCRAFT[world.aircraftId];
   const fuelPercentage = spec.fuelCapacity > 0 ? state.fuel / spec.fuelCapacity * 100 : 0;

@@ -114,6 +114,10 @@ export class FlightSound {
 
     // Wind: band-passed noise whose centre and level rise with airspeed.
     this.wind = this.noiseVoice("bandpass", 500, 0.7);
+    // Weather: the air itself moving past, which gusts, and rain hissing on
+    // the skin. Both stay silent in clear weather.
+    this.airMove = this.noiseVoice("lowpass", 420, 0.6);
+    this.rainHiss = this.noiseVoice("highpass", 2800, 0.3);
     // Rolling: low rumble of the wheels on the runway.
     this.roll = this.noiseVoice("lowpass", 160, 0.8);
 
@@ -344,6 +348,13 @@ export class FlightSound {
     glide(this.wind.gain.gain, windLevel, 0.15);
     glide(this.wind.filter.frequency, 380 + kt * 6, 0.15);
 
+    // Weather. Wind that blows across the whole aircraft is a low roar that
+    // swells with each gust; rain is a bright hiss on top.
+    const windKt = snapshot.windKt ?? 0;
+    glide(this.airMove.gain.gain, Math.min(1, windKt / 42) * 0.5 + Math.min(1, (snapshot.gust ?? 0) / 14) * 0.22, 0.3);
+    glide(this.airMove.filter.frequency, 260 + windKt * 14, 0.3);
+    glide(this.rainHiss.gain.gain, Math.min(1, snapshot.rain ?? 0) * 0.3, 0.4);
+
     // Wheels on the ground.
     const rolling = snapshot.onGround && !snapshot.onWater ? Math.min(1, kt / 60) : 0;
     glide(this.roll.gain.gain, rolling * 0.55, 0.06);
@@ -378,6 +389,39 @@ export class FlightSound {
 
     // Through the canopy the world loses its top end.
     glide(this.cabin.frequency, snapshot.cockpit ? 1300 : 18000, 0.12);
+  }
+
+  /**
+   * Thunder: a sharp crack for a near strike, then a long low roll that dies
+   * away. `strength` runs 0..1 from far to close.
+   */
+  thunder(strength = 0.5) {
+    if (!this.context || !this.enabled) return;
+    const ctx = this.context;
+    const now = ctx.currentTime;
+    const roll = (from, to, peak, length, at, type = "lowpass") => {
+      const source = ctx.createBufferSource();
+      source.buffer = this.noise;
+      source.loop = true;
+      source.start(now + at, Math.random() * 1.5);
+      source.stop(now + at + length + 0.1);
+      const filter = ctx.createBiquadFilter();
+      filter.type = type;
+      filter.frequency.setValueAtTime(from, now + at);
+      filter.frequency.exponentialRampToValueAtTime(to, now + at + length);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now + at);
+      gain.gain.exponentialRampToValueAtTime(peak, now + at + 0.05 + (1 - strength) * 0.4);
+      // Rolling thunder swells and ebbs rather than simply fading.
+      for (let t = 0.4; t < length - 0.5; t += 0.5 + Math.random() * 0.6) {
+        gain.gain.linearRampToValueAtTime(peak * (0.45 + Math.random() * 0.55) * (1 - t / length), now + at + t);
+      }
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + at + length);
+      source.connect(filter).connect(gain).connect(this.cabin);
+      source.onended = () => gain.disconnect();
+    };
+    if (strength > 0.55) roll(5200, 400, 0.9 * strength, 0.5, 0, "bandpass");
+    roll(520, 50, 1.1 * (0.4 + strength * 0.6), 3 + strength * 3, 0.05);
   }
 
   /** Tyre chirp on a runway or field, a splash on water. */
