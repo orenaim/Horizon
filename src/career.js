@@ -29,6 +29,10 @@ export const AIRPORT_POINTS = 3;
 export const AREA_COMPLETE_POINTS = 8;
 /** Stamps that stand in for the wings: a pilot who has simply gone and looked has earned Private. */
 export const EXPLORER_STAMPS = 12;
+/** Today's flight: points for the first completion of each day, and a little more for a streak. */
+export const DAILY_POINTS = 10;
+export const STREAK_BONUS = 2;
+export const STREAK_BONUS_DAYS = 5;
 const LOG_LIMIT = 300;
 
 /** Points to reach each rank. Private and above also need the Student Pilot wings. */
@@ -60,6 +64,7 @@ const emptyState = () => ({
   totals: { flightSec: 0, distanceM: 0, landings: 0, bestLanding: null },
   stamps: {},
   areaDone: {},
+  daily: { done: {}, streak: 0, last: null, best: 0, points: 0 },
   announced: null,
 });
 
@@ -74,6 +79,8 @@ function load() {
     state.milestones = saved.milestones && typeof saved.milestones === "object" ? saved.milestones : {};
     state.stamps = saved.stamps && typeof saved.stamps === "object" ? saved.stamps : {};
     state.areaDone = saved.areaDone && typeof saved.areaDone === "object" ? saved.areaDone : {};
+    state.daily = { ...emptyState().daily, ...(saved.daily && typeof saved.daily === "object" ? saved.daily : {}) };
+    if (!state.daily.done || typeof state.daily.done !== "object") state.daily.done = {};
     return state;
   } catch {
     return emptyState();
@@ -181,7 +188,49 @@ export class Career {
       + this.missionStars() * STAR_POINTS
       + this.earned().size * MILESTONE_POINTS
       + atlas
-      + Object.keys(this.state.areaDone).length * AREA_COMPLETE_POINTS;
+      + Object.keys(this.state.areaDone).length * AREA_COMPLETE_POINTS
+      + (this.state.daily.points || 0);
+  }
+
+  // -- Daily Flight --------------------------------------------------------
+
+  /** The day before a YYYY-MM-DD key, in local time. */
+  static previous(key) {
+    const [y, m, d] = key.split("-").map(Number);
+    const date = new Date(y, m - 1, d - 1);
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  }
+
+  /** The streak as it stands on a given day: kept if the last flight was today or yesterday. */
+  streak(key) {
+    const { last, streak } = this.state.daily;
+    return last === key || last === Career.previous(key) ? streak : 0;
+  }
+
+  dailyResult(key) {
+    return this.state.daily.done[key] ?? null;
+  }
+
+  /**
+   * Call when a Daily Flight is flown to the end. The first completion of a
+   * day extends the streak and awards points; repeats award nothing.
+   */
+  dailyDone(mission, count, key = mission.date) {
+    const daily = this.state.daily;
+    const previous = daily.done[key];
+    daily.done[key] = { stars: Math.max(previous?.stars ?? 0, count), id: mission.id, title: mission.title };
+    if (previous) {
+      this.save();
+      return { first: false, award: 0, streak: this.streak(key) };
+    }
+    daily.streak = daily.last === Career.previous(key) ? daily.streak + 1 : 1;
+    daily.last = key;
+    daily.best = Math.max(daily.best, daily.streak);
+    const award = DAILY_POINTS + Math.min(daily.streak - 1, STREAK_BONUS_DAYS) * STREAK_BONUS;
+    daily.points += award;
+    this.save();
+    return { first: true, award, streak: daily.streak };
   }
 
   // -- Atlas ---------------------------------------------------------------

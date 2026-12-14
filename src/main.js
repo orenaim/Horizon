@@ -12,6 +12,7 @@ import { buildGliderModel, TowTug } from "./glider.js";
 import { LiftField, SoaringVisuals } from "./soaring.js";
 import { Weather, WEATHER, weatherById } from "./weather.js";
 import { Career, RANKS } from "./career.js";
+import { dailyMission, dateKey } from "./daily.js";
 import { MISSIONS, MissionRunner, describeTourStops, loadMissionProgress, starText } from "./missions.js";
 import { buildTbm930Model } from "./tbm930.js";
 import { preloadTbm930, tbm930Source, buildTbm930FromModel } from "./tbm930-glb.js";
@@ -1077,6 +1078,20 @@ document.querySelector("#app").innerHTML = `
 
           <fieldset class="choice-group" data-missions-only hidden>
             <legend class="section-label">Missions</legend>
+            <label class="choice daily-choice">
+              <input type="radio" name="mission" value="daily" />
+              <span class="lesson-option mission-option daily-option">
+                <span class="lesson-number" aria-hidden="true" id="dailyIcon">◎</span>
+                <span class="lesson-copy">
+                  <span class="mission-meta" id="dailyKicker">Today's flight</span>
+                  <strong class="lesson-title" id="dailyTitle"></strong>
+                  <span class="lesson-summary" id="dailyPitch"></span>
+                  <span class="mission-meta" id="dailyMeta"></span>
+                  <span class="daily-streak" id="dailyStreak"></span>
+                </span>
+                <span class="lesson-status mission-stars" id="dailyStars"></span>
+              </span>
+            </label>
             <p class="recommended-row" id="recommendedRow"></p>
             <div class="lesson-list">
               ${RANKS.slice(1).map((rank, tier) => {
@@ -6279,8 +6294,38 @@ world.setMissionMarker = (marker) => {
   missionMarker = marker;
 };
 
+// Daily Flight: derived from the local date alone, so everyone on a date gets the same flight.
+let dailyCache = null;
+const dailyFor = (key) => dailyMission(key, REGIONS.filter(({ built }) => built).map(({ id, name, airfields }) => ({ id, name, airfields })));
+function todaysFlight() {
+  const key = dateKey();
+  if (dailyCache?.date !== key) {
+    dailyCache = dailyFor(key);
+  }
+  return dailyCache;
+}
+
+const FLAME_SVG = '<svg viewBox="0 0 16 20" width="12" height="15" aria-hidden="true" focusable="false"><path d="M8 1c1 3.5 5 5.5 5 10.5A5 5 0 0 1 8 17a5 5 0 0 1-5-5.500c0-2 1-3 2-4 0 2 1 2.800 2 2.800C6.500 7 6.500 3.500 8 1Z" fill="currentColor"/></svg>';
+
+function refreshDaily() {
+  const flight = todaysFlight();
+  const result = career.dailyResult(flight.date);
+  const streak = career.streak(flight.date);
+  const [year, month, day] = flight.date.split("-").map(Number);
+  document.querySelector("#dailyKicker").textContent = `Today's flight · ${new Date(year, month - 1, day).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" })}`;
+  document.querySelector("#dailyIcon").textContent = { tour: "◎", delivery: "▲", soar: "↗" }[flight.type];
+  document.querySelector("#dailyTitle").textContent = flight.title;
+  document.querySelector("#dailyPitch").textContent = flight.pitch;
+  document.querySelector("#dailyMeta").textContent = `${REGIONS.find(({ id }) => id === flight.area).name} · ${AIRCRAFT[flight.aircraft].name} · ${LIGHT_PRESETS.find(({ id }) => id === flight.light).label}${flight.weather ? ` · ${weatherById(flight.weather).label}` : ""}`;
+  document.querySelector("#dailyStars").textContent = result ? starText(result.stars) : "";
+  document.querySelector("#dailyStreak").innerHTML = streak
+    ? `<span class="flame">${FLAME_SVG}</span>${streak}-day streak${result ? "" : " · fly today to keep it"}`
+    : result ? "" : "Fly today's flight to start a streak";
+}
+
 function selectedMission() {
   const id = document.querySelector('input[name="mission"]:checked')?.value;
+  if (id === "daily") return todaysFlight();
   return MISSIONS.find((mission) => mission.id === id) ?? MISSIONS[0];
 }
 
@@ -6315,7 +6360,7 @@ function updateMissionLaunch() {
     name.textContent = `Runway ${mission.from.runway} to runway ${mission.to.runway}`;
   } else if (mission.type === "soar") {
     code.textContent = `Soaring start · ${AIRCRAFT[mission.aircraft].name}`;
-    name.textContent = mission.aloftSec ? "Stay aloft, no engine" : mission.targetAltFt ? "Climb on thermals" : `Glide to ${mission.target}`;
+    name.textContent = mission.aloftSec ? "Stay aloft, no engine" : mission.targetAltFt || mission.climbFt ? "Climb on thermals" : `Glide to ${mission.target}`;
   } else {
     code.textContent = `Air start · ${mission.route[0]}`;
     name.textContent = `${mission.route.length} stops · ${mission.route.at(-1)}`;
@@ -6357,6 +6402,7 @@ function refreshMissionList({ pickNext = false } = {}) {
     return item;
   });
   document.querySelector("#flightLogList").replaceChildren(...rows);
+  refreshDaily();
   // The ladder: a recommended row and soft rank notes. Nothing here locks a mission.
   const recommended = career.recommended();
   const rankIndex = career.rankIndex();
@@ -6459,6 +6505,7 @@ function startMission(mission) {
   currentLesson = null;
   currentMission = mission;
   missions.begin(mission, setup);
+  if (mission.daily) missions.kicker.textContent = `Today's flight · ${mission.title}`;
   updatePauseLabels();
   enterFlight(aircraftId, { tour: "TOUR", delivery: "DELIVERY", soar: "SOARING" }[mission.type], mission.brief && mission.type === "soar" ? mission.brief : undefined);
   syncLight();
@@ -6470,8 +6517,10 @@ function missionStars(stars, labels) {
 
 function showMissionPassed(mission, { time, best, newBest, stars, count, detail }) {
   const rankUp = career.missionFlown(mission, { time, count });
+  const daily = mission.daily ? career.dailyDone(mission, count) : null;
+  const dailyRank = daily?.first ? career.checkRankUp() : null;
   refreshCareer();
-  const next = MISSIONS[MISSIONS.indexOf(mission) + 1];
+  const next = mission.daily ? null : MISSIONS[MISSIONS.indexOf(mission) + 1];
   const labels = mission.type === "tour"
     ? ["Finished the tour", "Within par time", "Kept clear of the terrain"]
     : mission.type === "soar"
@@ -6485,13 +6534,13 @@ function showMissionPassed(mission, { time, best, newBest, stars, count, detail 
   actions.push(["Free flight from here", continueFreeFlight]);
   actions.push(["Back to missions", backToLessons]);
   openLessonCard({
-    kicker: `${{ tour: "Tour", delivery: "Delivery", soar: "Flight" }[mission.type]} complete · ${starText(count)}`,
+    kicker: `${mission.daily ? "Today's flight" : { tour: "Tour", delivery: "Delivery", soar: "Flight" }[mission.type]} complete · ${starText(count)}`,
     tone: "survived",
     title: mission.title,
-    cause: `${missionStars(stars, labels)}\n${detail}`,
+    cause: `${missionStars(stars, labels)}\n${detail}${daily ? `\n${daily.first ? `Today's flight done: +${daily.award} points, ${daily.streak}-day streak.` : "Today's flight was already done. No new points, but the stars are yours."}` : ""}`,
     stats: { time: formatLessonTime(time), best: newBest ? "New best" : formatLessonTime(best) },
     actions,
-    rankUp,
+    rankUp: rankUp ?? dailyRank,
   });
 }
 
@@ -6872,7 +6921,7 @@ document.querySelector("#exitButton").addEventListener("click", () => {
 });
 
 // Handy for inspecting scenery from the console while iterating on it.
-if (import.meta.env.DEV) window.horizon = { career, ui: { showMissionPassed, showLessonPassed, areaCompleted }, world, flightMap, AIRPORTS, AIRCRAFT, school, missions, weather: world.weather };
+if (import.meta.env.DEV) window.horizon = { career, ui: { dailyFor, startMission, showMissionPassed, showLessonPassed, areaCompleted }, world, flightMap, AIRPORTS, AIRCRAFT, school, missions, weather: world.weather };
 
 setInterval(() => {
   if (!world.running) return;

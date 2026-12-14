@@ -51,7 +51,7 @@ export const LANDMARKS = {
     { name: "Desert View Watchtower", fact: "Mary Colter's stone tower, 1932", lat: 36.0441, lon: -111.8261, radius: 2000 },
     { name: "Supai", fact: "Havasupai village, reached by trail, mule or helicopter", lat: 36.2364, lon: -112.6894, radius: 2400 },
     { name: "Havasu Falls", fact: "Turquoise water over red rock, below Supai", lat: 36.2553, lon: -112.6982, radius: 1200, hidden: true, hint: "A bright blue waterfall deep in a side canyon to the north-west" },
-    { name: "Angels Window", fact: "North Rim · a natural arch at Cape Royal", lat: 36.0583, lon: -111.9378, radius: 1300, hidden: true, hint: "A rock window on a North Rim promontory in the east" },
+    { name: "Angels Window", fact: "A natural arch on a rim promontory at Cape Royal", lat: 36.028, lon: -111.922, radius: 1300, hidden: true, hint: "A rock window on a rim promontory in the east" },
     { name: "Ribbon Falls", fact: "A fern-green oasis off the North Kaibab trail", lat: 36.1383, lon: -112.0517, radius: 1200, hidden: true, hint: "A hidden waterfall north of the river, off the trail" },
   ],
   "grand-teton": [

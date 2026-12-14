@@ -376,10 +376,11 @@ class TourGoal {
  * (`gainFt`) or the par time, then never close to the ground.
  */
 class SoarGoal {
-  constructor({ aloftSec, holdFt, targetAltFt, gainFt, parSec, minAglFt, destination, radiusM, targetName }) {
+  constructor({ aloftSec, holdFt, targetAltFt, climbFt, gainFt, parSec, minAglFt, destination, radiusM, targetName }) {
     this.aloftSec = aloftSec;
     this.holdFt = holdFt;
     this.targetAltFt = targetAltFt;
+    this.climbFt = climbFt;
     this.gainFt = gainFt;
     this.parSec = parSec;
     this.minAglFt = minAglFt;
@@ -405,6 +406,8 @@ class SoarGoal {
 
   update(dt, flight) {
     this.startAlt ??= flight.altFt;
+    // A climb set relative to wherever the flight starts (the Daily Flight's).
+    if (this.climbFt != null && this.targetAltFt == null) this.targetAltFt = this.startAlt + this.climbFt;
     this.maxAlt = Math.max(this.maxAlt, flight.altFt);
     if (flight.airborne && flight.agl < this.minAglFt) this.lowFor += dt;
     else this.lowFor = Math.max(0, this.lowFor - dt * 2);

@@ -3077,3 +3077,33 @@ h1 {
     grid-template-areas: "kind kind" "name date" "fact fact";
   }
 }
+
+/* Today's flight: the first row of the Missions tab, set apart quietly. */
+.daily-choice {
+  margin-bottom: var(--space-sm);
+}
+
+.daily-option {
+  border-color: var(--orange);
+}
+
+.daily-streak {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+}
+
+.daily-streak:empty {
+  display: none;
+}
+
+.daily-streak .flame {
+  display: inline-grid;
+  color: var(--orange);
+}
+
+.choice input:checked + .daily-option .daily-streak {
+  color: oklch(88% 0.03 235);
+}
