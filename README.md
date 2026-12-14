@@ -21,7 +21,8 @@ Open `http://127.0.0.1:5173`.
 - `↑` / `↓`: throttle
 - `F` / `V`: extend or retract flaps
 - `G`: landing gear (it stays down while the wheels are on the ground)
-- `B`: speedbrake in the air, wheel brakes on the ground
+- `B`: speedbrake in the air, wheel brakes on the ground (airbrakes on the glider)
+- `T`: release the tow (glider)
 - `C`: cockpit/chase camera
 - `L`: landing light on or off (dusk and night only)
 - Drag: look around (chase orbits the aircraft, cockpit turns your head)
@@ -677,6 +678,29 @@ turn of 16°/s at 300 kt for a 540 m radius. The A380 rests with its flight deck
 Aircraft are placed on the runway by their wheels rather than at a fixed
 clearance, since an A380's undercarriage holds it four times higher off the
 tarmac than a light aircraft's.
+
+### Glider
+
+The sixth aircraft is a single-seat sailplane: no engine, no fuel, long light
+wings and a gentle stall. It glides at roughly 30:1 (about 0.8 m/s of sink at
+50 kt) and `B` opens the airbrakes to steepen the descent for landing. Its one
+wheel is fixed, so it lands on the wheel and skids; there is no gear-up wreck.
+
+- **Tow launch** (the Runway start): a yellow tug and a visible rope pull you
+  down the runway, through rotation and up to about 2 000 ft above the ground.
+  A **Release tow · T** prompt appears there; release with `T` or the button, or
+  the rope lets go on its own a little higher. The tug then dives away.
+- **Soaring start** (the Air start): trimmed, in the air, no tow.
+- **Instruments.** A variometer beside the view shows climb and sink (green up,
+  amber down), and the cockpit panel has airspeed, variometer and altimeter.
+  The variometer also beeps faster and higher as you climb and drones low when
+  you sink. The wind-and-hiss sound replaces the engine.
+
+Screenshots are in `docs/glider/`. The lift itself (ridges and thermals) and
+soaring missions follow in a separate change.
+
+On a 390 px phone the telemetry row now wraps to two rows above the Nav map, so
+the wind readout is no longer hidden behind it.
 
 ### Impacts
 

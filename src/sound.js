@@ -24,6 +24,8 @@ const ENGINE_VOICES = {
   a5: { kind: "piston", spool: 0.1, idleHz: 30, fullHz: 62, level: 0.45 },
   tbm: { kind: "turboprop", spool: 0.3, level: 0.5 },
   a380: { kind: "jet", spool: 0.45, level: 0.55, whineHz: [700, 1900] },
+  // No engine: the sailplane is just wind, a hiss over the skin, and the vario.
+  glider: { kind: "none", spool: 0.1, level: 0 },
   f35: { kind: "jet", spool: 0.3, level: 0.7, whineHz: [1200, 3600], afterburner: true },
 };
 
@@ -118,6 +120,18 @@ export class FlightSound {
     // the skin. Both stay silent in clear weather.
     this.airMove = this.noiseVoice("lowpass", 420, 0.6);
     this.rainHiss = this.noiseVoice("highpass", 2800, 0.3);
+    // A bright hiss of air over a clean airframe: most of what a glider sounds like.
+    this.skinHiss = this.noiseVoice("highpass", 3200, 0.4);
+    // The variometer: a tone that rises in lift and a low drone in heavy sink.
+    // It goes straight to the master so the cockpit filter cannot muffle it.
+    this.varioTone = ctx.createOscillator();
+    this.varioTone.type = "sine";
+    this.varioTone.frequency.value = 600;
+    this.varioGain = ctx.createGain();
+    this.varioGain.gain.value = 0;
+    this.varioTone.connect(this.varioGain).connect(this.master);
+    this.varioTone.start();
+    this.varioPhase = 0;
     // Rolling: low rumble of the wheels on the runway.
     this.roll = this.noiseVoice("lowpass", 160, 0.8);
 
@@ -206,6 +220,11 @@ export class FlightSound {
       return node;
     };
 
+    if (voice.kind === "none") {
+      this.engine = engine;
+      this.voiceId = voiceId;
+      return;
+    }
     if (voice.kind === "piston") {
       // A stack of harmonics on the firing frequency, chopped by a pulse at
       // the same rate: the "brrrm" of a four- or six-cylinder engine.
@@ -327,7 +346,7 @@ export class FlightSound {
       glide(p.propGain.gain, 0.25 + 0.6 * snapshot.throttle);
       glide(p.airFilter.frequency, 700 + 1600 * snapshot.throttle, 0.1);
       glide(p.airGain.gain, 0.06 + 0.25 * snapshot.throttle);
-    } else {
+    } else if (voice.kind === "jet") {
       const [lo, hi] = voice.whineHz;
       glide(p.whine.frequency, lo + (hi - lo) * rpm, 0.1);
       glide(p.whine2.frequency, (lo + (hi - lo) * rpm) * 1.49, 0.1);
@@ -344,9 +363,28 @@ export class FlightSound {
     // Wind: quadratic in airspeed, so it is a whisper on the taxiway and a
     // roar in a fast dive.
     const kt = snapshot.airspeedKt;
-    const windLevel = Math.min(1, (kt / 320) ** 2) * 0.9;
+    // A glider has no engine to cover it, so the air is louder and brighter.
+    const quiet = snapshot.glider ? 1.9 : 1;
+    const windLevel = Math.min(1, (kt / 320) ** 2 * quiet) * 0.9;
     glide(this.wind.gain.gain, windLevel, 0.15);
-    glide(this.wind.filter.frequency, 380 + kt * 6, 0.15);
+    glide(this.wind.filter.frequency, 380 + kt * (snapshot.glider ? 9 : 6), 0.15);
+    glide(this.skinHiss.gain.gain, snapshot.glider ? Math.min(1, (kt / 110) ** 2) * 0.32 : 0, 0.2);
+
+    // Variometer, with the tone in step with the climb: beeps that come faster
+    // and higher the stronger the lift, a drone in heavy sink, silence between.
+    let varioLevel = 0;
+    const climb = snapshot.vario ?? 0;
+    if (snapshot.glider && !snapshot.towing && !snapshot.onGround) {
+      if (climb > 0.3) {
+        this.varioPhase = (this.varioPhase + dt * Math.min(6, 1.6 + climb * 0.9)) % 1;
+        varioLevel = this.varioPhase < 0.55 ? 0.11 : 0;
+        glide(this.varioTone.frequency, Math.min(1300, 480 + climb * 130), 0.02);
+      } else if (climb < -2) {
+        varioLevel = 0.06;
+        glide(this.varioTone.frequency, 190, 0.05);
+      }
+    }
+    glide(this.varioGain.gain, varioLevel, 0.015);
 
     // Weather. Wind that blows across the whole aircraft is a low roar that
     // swells with each gust; rain is a bright hiss on top.

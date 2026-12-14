@@ -8,6 +8,7 @@ import { preloadC172, c172Source, buildC172FromModel } from "./c172-glb.js";
 import { LANDMARKS, LandmarkCallouts, landmarkToWorld } from "./landmarks.js";
 import { enableModelInspector } from "./model-inspector.js";
 import { FlightSchool, LESSONS, formatLessonTime } from "./school.js";
+import { buildGliderModel, TowTug } from "./glider.js";
 import { Weather, WEATHER, weatherById } from "./weather.js";
 import { MISSIONS, MissionRunner, describeTourStops, starText } from "./missions.js";
 import { buildTbm930Model } from "./tbm930.js";
@@ -212,6 +213,48 @@ const AIRCRAFT = {
     idleFuelBurn: 1200,
     maxFuelBurn: 30000,
     fuelBurnCurve: 2.4,
+  },
+  glider: {
+    name: "Sailplane",
+    code: "GLIDER",
+    type: "Glider",
+    glider: true,
+    // No engine: `cruise` is the speed the stick trims to (best glide, about
+    // 30:1), `takeoff` the stall, and `power` only sets the size of the drag
+    // so the glide comes out right.
+    cruise: 55,
+    takeoff: 34,
+    maxSpeed: 135,
+    power: 11.4,
+    lift: 0.0068,
+    color: 0xf6f4ec,
+    accent: 0xd86627,
+    scale: 1,
+    modelScale: 0.1,
+    chaseDistance: 1.7,
+    chaseHeight: 0.42,
+    cockpitOffset: 0.2,
+    steerRadius: 1.2,
+    flapTravel: 6,
+    // One wheel that does not retract, and big paddles on the upper wing.
+    fixedGear: true,
+    gearDrag: 0,
+    flapDrag: 0.3,
+    airbrakeDrag: 4,
+    brakingG: 0.25,
+    loadLimit: 5,
+    controlRate: 0.5,
+    maxBank: 0.85,
+    maxPitch: 0.3,
+    fuelCapacity: 0,
+    fuelUnit: "L",
+    fuelKind: "No engine",
+    fuelCapacityLabel: "",
+    fuelPrecision: 0,
+    cruiseFuelBurn: 1,
+    idleFuelBurn: 0,
+    maxFuelBurn: 0,
+    fuelBurnCurve: 1,
   },
 };
 
@@ -941,6 +984,15 @@ const aircraftSilhouettes = {
     <path d="M48 25 Q51 28 56 28 L62 27 L62 31 Q60 34 55 34 L51 33 Q48 30 48 25 Z"/>
     <path d="M68 28 Q71 31 76 31 L82 30 L82 34 Q80 37 75 37 L71 36 Q68 33 68 28 Z"/>
   `,
+  glider: `
+    <path d="M3 21 Q7 17 20 17 L62 18 L98 19 L117 17 L118 19 L98 22 L62 23 L20 24 Q7 24 3 21 Z"/>
+    <path d="M14 18 Q22 12 36 15 L38 18 Z" fill="var(--silhouette-cutout)"/>
+    <path d="M2 14 L118 12 L118 14 L40 19 L2 17 Z"/>
+    <path d="M100 19 L112 4 L116 5 L112 20 Z"/>
+    <path d="M98 11 L119 10 L119 13 L98 14 Z"/>
+    <path d="M10 25 L26 25" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="32" cy="26" r="2.1"/>
+  `,
   f35: `
     <path d="M4 20 L18 16 L40 14 L66 14 L92 16 L108 18 L114 21 L108 24 L90 26 L64 27 L34 26 L14 24 Z"/>
     <path d="M27 14 Q33 6 46 6 Q58 6 62 14 Z"/>
@@ -1241,17 +1293,29 @@ document.querySelector("#app").innerHTML = `
           <span><strong id="flightAircraft">C172</strong> · <span id="flightRegion">OʻAHU + KAUAʻI</span> <span id="flightMode">FREE FLIGHT</span></span>
         </div>
         <div class="hud-actions">
+          <button class="hud-button hud-button--release" id="releaseButton" type="button" hidden>Release tow · T</button>
           <button class="hud-button" id="cameraButton" type="button">Camera · Chase</button>
           <button class="hud-button" id="pauseButton" type="button">Pause</button>
         </div>
+      </div>
+      <div class="vario" id="vario" hidden role="img" aria-label="Variometer">
+        <div class="vario-scale" aria-hidden="true">
+          <span class="vario-tick" style="--at: 0%">+5</span>
+          <span class="vario-tick" style="--at: 25%">+2.5</span>
+          <span class="vario-tick vario-tick--zero" style="--at: 50%">0</span>
+          <span class="vario-tick" style="--at: 75%">−2.5</span>
+          <span class="vario-tick" style="--at: 100%">−5</span>
+          <span class="vario-needle" id="varioNeedle"></span>
+        </div>
+        <div class="vario-readout"><strong id="varioValue">+0.0</strong><small>m/s</small></div>
       </div>
       <div class="telemetry">
         <span class="metric"><span class="metric-value" id="speedValue">000</span><span class="metric-label">KIAS</span></span>
         <span class="metric"><span class="metric-value" id="altitudeValue">0000</span><span class="metric-label">Feet</span></span>
         <span class="metric"><span class="metric-value" id="headingValue">082</span><span class="metric-label">Heading</span></span>
         <span class="metric metric--wind" id="windMetric" hidden><span class="metric-value"><span class="wind-arrow" id="windArrow" aria-hidden="true">↓</span> <span id="windValue">00</span></span><span class="metric-label" id="windLabel">Wind</span></span>
-        <span class="metric"><span class="metric-value" id="throttleValue">00</span><span class="metric-label">Throttle %</span></span>
-        <span class="metric metric--fuel" id="fuelMetric"><span class="metric-value" id="fuelValue">100</span><span class="metric-label">Fuel %</span></span>
+        <span class="metric metric--powered"><span class="metric-value" id="throttleValue">00</span><span class="metric-label">Throttle %</span></span>
+        <span class="metric metric--fuel metric--powered" id="fuelMetric"><span class="metric-value" id="fuelValue">100</span><span class="metric-label">Fuel %</span></span>
         <span class="metric"><span class="metric-value" id="flapsValue">0</span><span class="metric-label">Flaps °</span></span>
         <span class="metric"><span class="metric-value" id="gearValue">Down</span><span class="metric-label">Gear</span></span>
         <span class="metric"><span class="metric-value" id="brakeValue">Off</span><span class="metric-label">Brakes</span></span>
@@ -1291,9 +1355,10 @@ document.querySelector("#app").innerHTML = `
       <span class="hint-item"><span class="key">W S</span> Pitch</span>
       <span class="hint-item"><span class="key">A D</span> Roll</span>
       <span class="hint-item"><span class="key">Q E</span> Rudder</span>
-      <span class="hint-item"><span class="key">↑ ↓</span> Throttle</span>
+      <span class="hint-item hint-powered"><span class="key">↑ ↓</span> Throttle</span>
       <span class="hint-item"><span class="key">F V</span> Flaps</span>
-      <span class="hint-item"><span class="key">B</span> Brakes</span>
+      <span class="hint-item"><span class="key">B</span> <span class="hint-powered">Brakes</span><span class="hint-glider">Airbrakes</span></span>
+      <span class="hint-item hint-glider"><span class="key">T</span> Release tow</span>
       <span class="hint-item"><span class="key">C</span> Camera · drag to orbit</span>
     </aside>
 
@@ -1701,6 +1766,10 @@ class FlightWorld {
     this.nightLights = new NightLights(this);
     this.landingLight = new LandingLight(this);
     this.weather = new Weather(this);
+    // Aerotow: set while a glider is being pulled up, null otherwise.
+    this.tow = null;
+    this.tug = new TowTug(this.scene);
+    this.vario = 0;
   }
 
   /**
@@ -3269,6 +3338,7 @@ class FlightWorld {
   }
 
   buildAirframe(spec) {
+    if (spec.code === "GLIDER") return buildGliderModel(spec.modelScale);
     if (spec.code === "C172") {
       const source = c172Source();
       return source
@@ -3430,6 +3500,7 @@ class FlightWorld {
       if (event.key.toLowerCase() === "f") this.adjustFlaps(10);
       if (event.key.toLowerCase() === "v") this.adjustFlaps(-10);
       if (event.key.toLowerCase() === "b") this.toggleBrakes();
+      if (event.key.toLowerCase() === "t" && this.running) this.releaseTow();
       if (event.key.toLowerCase() === "r" && this.running) rewind();
     });
     window.addEventListener("keyup", (event) => this.keys.delete(event.key.toLowerCase()));
@@ -3447,6 +3518,10 @@ class FlightWorld {
     if (!this.running) return;
     if (AIRCRAFT[this.aircraftId].code === "C172") {
       showToast("The C172 has fixed landing gear");
+      return;
+    }
+    if (AIRCRAFT[this.aircraftId].fixedGear) {
+      showToast("The sailplane's wheel stays down");
       return;
     }
     // Squat switch: with weight on the wheels the gear will not retract, as on
@@ -3471,9 +3546,10 @@ class FlightWorld {
     // The same control is wheel brakes on the ground and a speedbrake in the
     // air, so it has to say which one it just did.
     const ground = !this.airborne;
+    const brake = AIRCRAFT[this.aircraftId].glider ? "Airbrakes" : "Speedbrake";
     showToast(this.state.airbrake
-      ? (ground ? "Wheel brakes on" : "Speedbrake extended")
-      : (ground ? "Wheel brakes released" : "Speedbrake retracted"));
+      ? (ground ? "Wheel brakes on" : `${brake} extended`)
+      : (ground ? "Wheel brakes released" : `${brake} retracted`));
   }
 
   resize() {
@@ -3692,6 +3768,9 @@ class FlightWorld {
   start(airportIndex, airStart, fuelFraction = this.startFuelFraction ?? 1) {
     this.clearCrash();
     this.upgradeAirframe();
+    this.tow = null;
+    this.tug.show(false);
+    this.vario = 0;
     // Counts flights, so anything kept "once per flight" knows when to forget.
     this.flightNumber = (this.flightNumber ?? 0) + 1;
     this.running = true;
@@ -3719,18 +3798,104 @@ class FlightWorld {
     this.state.fuel = spec.fuelCapacity * this.startFuelFraction;
     this.state.engineRunning = this.state.fuel > 0;
     this.state.throttle = airStart && this.state.engineRunning ? 0.68 : 0;
-    this.state.gear = spec.code === "C172" || !airStart;
+    this.state.gear = spec.code === "C172" || spec.fixedGear || !airStart;
     // Start with the undercarriage already where the switch says, rather than
     // watching it cycle for five seconds after every air start.
     this.state.gearPosition = this.state.gear ? 1 : 0;
-    this.state.flaps = airStart ? 0 : 10;
+    this.state.flaps = airStart || spec.glider ? 0 : 10;
     this.state.flapPosition = this.state.flaps;
     this.history = [];
     this.placeChaseCamera();
   }
 
   reset() {
+    // A glider on the runway is always at the start of a tow.
+    if (AIRCRAFT[this.aircraftId].glider) {
+      this.startTow(this.airportIndex);
+      return;
+    }
     this.start(this.airportIndex, false, this.startFuelFraction);
+  }
+
+  /**
+   * Aerotow launch: the glider sits on the runway behind a tug, is pulled
+   * along it and up to release height on a script, and is the pilot's the
+   * moment the release is pulled (or after a safety margin, automatically).
+   */
+  startTow(airportIndex) {
+    this.start(airportIndex, false, 0);
+    this.tow = { phase: "roll", heading: this.state.heading, climb: 0.13, ready: false, t: 0 };
+    this.tug.show(true);
+  }
+
+  releaseTow() {
+    if (!this.running || !this.tow || this.tow.phase === "roll" || this.tow.phase === "released") return false;
+    const state = this.state;
+    const agl = (state.position.y - this.getTerrainHeight(state.position.x, state.position.z)) * 10;
+    if (agl < 120) {
+      showToast("Too low to release");
+      return false;
+    }
+    this.tow.phase = "released";
+    this.tug.release();
+    // Trim for level flight at the speed the tug left it at, then the pilot flies.
+    const spec = AIRCRAFT[this.aircraftId];
+    const aero = aeroModel(spec);
+    const airspeed = Math.max(state.velocity * KNOTS_TO_WORLD, 0.1);
+    const lifting = GRAVITY_WORLD / (aero.liftK * airspeed * airspeed);
+    state.pitchTrim = THREE.MathUtils.clamp((lifting - aero.clTrim) / CL_PER_RADIAN, -0.3, 0.3);
+    this.onTowReleased?.();
+    return true;
+  }
+
+  /** The scripted part of a tow, run inside the flight model once its own update is done. */
+  applyTow(dt) {
+    const tow = this.tow;
+    const state = this.state;
+    tow.t += dt;
+    // The tug flies the runway heading; a crosswind moves the pair, not the nose.
+    state.heading = tow.heading;
+    const TOW_SPEED = 62;
+    if (tow.phase === "roll") {
+      state.velocity = Math.min(TOW_SPEED, state.velocity + 3.6 * dt);
+      state.roll = 0;
+      if (state.velocity >= 47) tow.phase = "climb";
+      return;
+    }
+    state.velocity += (TOW_SPEED - state.velocity) * Math.min(1, dt * 0.8);
+    // The climb steepens when the ground ahead rises toward the path.
+    let need = 0;
+    const px = state.position.x;
+    const pz = state.position.z;
+    const sin = Math.sin(tow.heading);
+    const cos = -Math.cos(tow.heading);
+    for (const d of [20, 40, 70, 110, 160, 230]) {
+      need = Math.max(need, (this.getTerrainHeight(px + sin * d, pz + cos * d) + 7 - state.position.y) / d);
+    }
+    const target = THREE.MathUtils.clamp(Math.max(tow.climb, need), tow.climb, 0.3);
+    state.gamma += (target - state.gamma) * Math.min(1, dt * 0.9);
+    state.pitch += (state.gamma + 0.07 - state.pitch) * Math.min(1, dt * 3);
+    state.roll += (0 - state.roll) * Math.min(1, dt * 2);
+    const agl = (state.position.y - this.getTerrainHeight(px, pz)) * 10;
+    if (!tow.ready && agl >= 600) {
+      tow.ready = true;
+      this.onTowReady?.();
+    }
+    if (agl >= 760) this.releaseTow();
+  }
+
+  updateTow(dt) {
+    const state = this.state;
+    if (!this.running || this.crashed) {
+      if (this.tug.phase !== "off") this.tug.show(false);
+    } else {
+      this.tug.update(dt, { position: state.position, heading: state.heading, gamma: state.gamma, pitch: state.pitch });
+    }
+    // The cockpit dials only need drawing when they can be seen.
+    const panel = this.plane.userData.panel;
+    if (panel && this.cameraMode === "cockpit" && this.running) {
+      panel.update(performance.now() / 1000, state.velocity, Math.max(0, state.position.y) * 32.8084, this.vario);
+    }
   }
 
   /**
@@ -3856,6 +4021,7 @@ class FlightWorld {
       fuel: this.state.fuel,
       engineRunning: this.state.engineRunning,
       pitchTrim: this.state.pitchTrim,
+      tow: this.tow ? { ...this.tow } : null,
     };
   }
 
@@ -3865,8 +4031,10 @@ class FlightWorld {
     // Step back far enough to undo the approach that ended the flight, not just
     // the instant of contact.
     const steps = this.crashImpact ? 320 : 250;
-    const state = this.history[Math.max(0, this.history.length - steps)];
+    const { tow, ...state } = this.history[Math.max(0, this.history.length - steps)];
     this.state = { ...state, position: state.position.clone() };
+    this.tow = tow ? { ...tow } : null;
+    this.tug.show(Boolean(this.tow && this.tow.phase !== "released"));
     this.history.length = Math.max(0, this.history.length - steps);
     this.airborne = true;
     return true;
@@ -4065,6 +4233,7 @@ class FlightWorld {
       this.state.heading += rudder * 0.18 * dt * controlRate;
     }
 
+    if (this.tow && this.tow.phase !== "released") this.applyTow(dt);
     const speedWorld = this.state.velocity * KNOTS_TO_WORLD;
     this.state.verticalSpeed = speedWorld * Math.sin(this.state.gamma);
     const overGround = speedWorld * Math.cos(this.state.gamma);
@@ -4129,6 +4298,15 @@ class FlightWorld {
         controls.afterburner.setThrust(this.state.engineRunning ? this.state.throttle : 0, dt);
       }
     }
+    // Airbrake paddles stand up from the wing; the variometer is the climb rate
+    // smoothed over about a second, in metres per second.
+    if (controls?.airbrakes) {
+      for (const brake of controls.airbrakes) {
+        brake.userData.open += ((this.state.airbrake ? 1 : 0) - brake.userData.open) * Math.min(1, dt * 5);
+        brake.rotation.x = brake.userData.open * 1.2;
+      }
+    }
+    this.vario += (this.state.verticalSpeed * 10 - this.vario) * Math.min(1, dt / 0.8);
     if (this.history.length > 900) this.history.shift();
     this.history.push(this.snapshot());
   }
@@ -4485,6 +4663,7 @@ class FlightWorld {
     this.updateSun();
     this.updateClouds(dt);
     this.weather.update(dt);
+    this.updateTow(dt);
     this.nightLights.update(dt);
     this.landingLight.update();
     this.updateCockpitGlow();
@@ -4867,6 +5046,11 @@ function airStartPose(aircraftId) {
 }
 
 function updateStartModeButtons() {
+  const glider = Boolean(AIRCRAFT[selectedAircraftId()].glider);
+  const runwayButton = document.querySelector("#runwayButton");
+  const airButton = document.querySelector("#airStartButton");
+  runwayButton.innerHTML = glider ? '<span aria-hidden="true">⇥</span> Tow launch' : '<span aria-hidden="true">⇥</span> Runway';
+  airButton.innerHTML = glider ? '<span aria-hidden="true">↗</span> Soaring start' : '<span aria-hidden="true">↗</span> Air start';
   document.querySelector("#runwayButton").setAttribute("aria-pressed", String(!airStart));
   document.querySelector("#airStartButton").setAttribute("aria-pressed", String(airStart));
 }
@@ -4970,6 +5154,9 @@ function selectedAircraftId() {
 function updateFuelPlanner() {
   const id = selectedAircraftId();
   const spec = AIRCRAFT[id];
+  // A glider has no tank: the whole row steps aside rather than show an empty one.
+  const fuelGroup = document.querySelector("#fuelRange").closest("fieldset");
+  fuelGroup.hidden = Boolean(spec.glider) || mode !== "free";
   const percentage = fuelSelections[id];
   const amount = spec.fuelCapacity * percentage / 100;
   const range = document.querySelector("#fuelRange");
@@ -5161,6 +5348,9 @@ cloudsButton.addEventListener("click", () => {
   updateWeatherButtons();
 });
 world.weather.onThunder = (strength) => sound.thunder(strength);
+world.onTowReady = () => showToast("2,000 ft · release with T");
+world.onTowReleased = () => showToast("Released · you're flying");
+document.querySelector("#releaseButton").addEventListener("click", () => world.releaseTow());
 
 world.onFrame = (dt) => {
   const state = world.state;
@@ -5178,6 +5368,9 @@ world.onFrame = (dt) => {
     cockpit: world.cameraMode === "cockpit",
     gearPosition: state.gearPosition,
     flapPosition: state.flapPosition,
+    vario: world.vario,
+    glider: Boolean(AIRCRAFT[world.aircraftId].glider),
+    towing: Boolean(world.tow && world.tow.phase !== "released"),
     windKt: world.weather.active ? world.weather.windKt : 0,
     rain: world.weather.rain,
     gust: world.weather.gustKt,
@@ -5189,6 +5382,7 @@ document.querySelectorAll('input[name="aircraft"]').forEach((input) => {
   input.addEventListener("change", () => {
     world.selectAircraft(input.value);
     updateFuelPlanner();
+    updateStartModeButtons();
   });
 });
 
@@ -5249,6 +5443,7 @@ document.querySelector("#airStartButton").addEventListener("click", () => {
 /** Swaps the setup screen for the flight view once an aircraft is in place. */
 function enterFlight(aircraftId, modeLabel, message) {
   sound.start();
+  document.body.classList.toggle("is-glider", Boolean(AIRCRAFT[aircraftId].glider));
   setup.classList.add("is-hidden");
   setup.setAttribute("aria-hidden", "true");
   hud.classList.add("is-visible");
@@ -5278,13 +5473,17 @@ document.querySelector("#flightForm").addEventListener("submit", (event) => {
   world.selectAircraft(aircraftId);
   setFlightWeather(document.querySelector('input[name="weather"]:checked')?.value ?? "clear");
   const scenic = airStart ? scenicAirStart() : null;
+  const glider = Boolean(AIRCRAFT[aircraftId].glider);
   if (airStart) world.startTrimmed(airportIndex, airStartPose(aircraftId), fuelFraction);
+  else if (glider) world.startTow(airportIndex);
   else world.start(airportIndex, false, fuelFraction);
-  enterFlight(aircraftId, "FREE FLIGHT", fuelFraction <= 0
-    ? "No usable fuel · engine off"
-    : scenic ? scenic.line
-      : airStart ? `Airborne over ${AIRPORTS[airportIndex].code}`
-        : "Increase throttle to begin your takeoff roll");
+  enterFlight(aircraftId, glider ? "SOARING" : "FREE FLIGHT", glider
+    ? (airStart ? "No engine · find lift, or glide home" : "Tow launch · release with T at 2,000 ft")
+    : fuelFraction <= 0
+      ? "No usable fuel · engine off"
+      : scenic ? scenic.line
+        : airStart ? `Airborne over ${AIRPORTS[airportIndex].code}`
+          : "Increase throttle to begin your takeoff roll");
 });
 
 // ---------------------------------------------------------------------------
@@ -5356,6 +5555,7 @@ function setMode(next) {
   }
   for (const element of document.querySelectorAll("[data-free-only]")) element.hidden = schoolMode || missionMode;
   for (const element of document.querySelectorAll("[data-school-only]")) element.hidden = !schoolMode;
+  updateFuelPlanner();
   for (const element of document.querySelectorAll("[data-missions-only]")) element.hidden = !missionMode;
   document.querySelector("#setup-title").textContent = schoolMode ? "Learn to fly." : missionMode ? "Go somewhere." : "Wheels up.";
   if (missionMode) {
@@ -6161,6 +6361,20 @@ setInterval(() => {
     const relative = weather.windDegrees + 180 - THREE.MathUtils.radToDeg(state.heading);
     document.querySelector("#windArrow").style.transform = `rotate(${Math.round(relative + 180)}deg)`;
   }
+  const glider = Boolean(AIRCRAFT[world.aircraftId].glider);
+  document.body.classList.toggle("is-glider", glider);
+  document.querySelector("#vario").hidden = !glider;
+  if (glider) {
+    const vario = world.vario;
+    document.querySelector("#varioValue").textContent = `${vario >= 0.05 ? "+" : vario <= -0.05 ? "−" : ""}${Math.abs(vario).toFixed(1)}`;
+    document.querySelector("#vario").classList.toggle("is-climbing", vario > 0.1);
+    document.querySelector("#vario").classList.toggle("is-sinking", vario < -0.1);
+    document.querySelector("#varioNeedle").style.setProperty("--at", `${50 - THREE.MathUtils.clamp(vario, -5, 5) * 10}%`);
+  }
+  const towing = Boolean(world.tow && world.tow.phase !== "released");
+  const releaseButton = document.querySelector("#releaseButton");
+  releaseButton.hidden = !towing;
+  releaseButton.classList.toggle("is-ready", Boolean(world.tow?.ready));
   document.querySelector("#throttleValue").textContent = Math.round(state.throttle * 100).toString().padStart(2, "0");
   const spec = AIRCRAFT[world.aircraftId];
   const fuelPercentage = spec.fuelCapacity > 0 ? state.fuel / spec.fuelCapacity * 100 : 0;
