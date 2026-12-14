@@ -997,6 +997,27 @@ map"). Screenshots are in `docs/atlas/`.
   mission, and the page carries a badge.
 - Stamps live in `horizon.career.v1` (try/catch like the rest).
 
+### Daily Flight
+
+The top of the Missions tab offers **Today's flight**: one featured flight a day,
+with no server (`src/daily.js`). The local date is run through a seeded
+generator, so everyone with the same date gets the same area, aircraft, time of
+day, weather and goal. Screenshots are in `docs/daily/`.
+
+- **Goals**, each one the mission runner already has: visit three landmarks (a
+  tour), land at another airfield inside a time (a delivery), or climb a set
+  height on a thermal in the glider (a soaring flight). It is an ordinary mission
+  object, so it flies and shows its result on the existing result card. A
+  wind-window goal was left out.
+- **Streak.** Completing the day's flight extends a streak of consecutive days,
+  shown with a small flame; miss a day and it restarts at 1 (the best is kept).
+  Replaying the same day gives stars again but no extra points.
+- **Points.** 10 for the first completion each day, plus 2 for each extra day of
+  streak up to 5 days. They count toward the career rank.
+- Stored in `horizon.career.v1` under `daily`; "Reset career" clears it.
+- The Angels Window hidden discovery moved onto the DEM's rim, after QA found it
+  over the river corridor.
+
 ### Imagery, and why not Google Earth
 
 Google Earth and Google Maps imagery cannot be used here. Their terms permit it
