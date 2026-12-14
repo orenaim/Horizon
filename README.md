@@ -92,6 +92,33 @@ lessons 5 to 7 start on final. The landing cue and the wind exist only inside
 lessons: free flight is unchanged and nothing is locked. Lesson definitions and
 goal checks live in `src/school.js`.
 
+**Missions** (the third tab) are flights with a reason to go somewhere: twelve in
+all, across Hawaiʻi, the Grand Canyon, Grand Teton, Tahoe, Rainier and Moab.
+Each card shows the pitch, area, aircraft, light setting and your best stars.
+Choosing one brings its area in, and the mission sets its own aircraft and
+time of day (a dusk delivery, two golden-hour flights, a TBM tour and
+delivery, and an Icon A5 bush strip among them).
+
+- **Sightseeing tours** chain four of the area's landmarks. The instructor strip
+  gives the next stop, its distance and bearing, and the Nav map draws a ring
+  at the stop with a dashed line from you. Pass within 1.5 km, in order. Stars:
+  finish (1), finish within par time (2), never spend more than a moment under
+  500 ft above the ground (3).
+- **Deliveries** start on a runway, say what the job is over the radio, and
+  end with a landing at another airfield (in the same area) on the named
+  runway. Stars: landed safely (1), good landing — first 3,000 ft, near the
+  centreline, under 300 ft/min (2), within par time (3). A landing at the
+  wrong field, or a hard one, is a retry rather than a star. The final-approach
+  cue from lesson 5 appears within 6 km of the destination.
+
+Finishing shows a result card in the flight-school style: stars with what earned
+them, your time and best, and Next mission / Fly again / Free flight from here.
+Crashing or missing offers the instant retry ("Try mission again" first). The
+flight log on the Missions screen lists every mission flown with its stars and
+best time, kept in this browser (`horizon.missions.v1`). Nothing is locked and
+free flight and Flight school are unchanged. Missions are plain data at the top
+of `src/missions.js`: add an object and it appears in the list.
+
 ### Sound
 
 Every sound is generated in the browser with the Web Audio API (`src/sound.js`),

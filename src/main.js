@@ -8,6 +8,7 @@ import { preloadC172, c172Source, buildC172FromModel } from "./c172-glb.js";
 import { LANDMARKS, LandmarkCallouts, landmarkToWorld } from "./landmarks.js";
 import { enableModelInspector } from "./model-inspector.js";
 import { FlightSchool, LESSONS, formatLessonTime } from "./school.js";
+import { MISSIONS, MissionRunner, describeTourStops, starText } from "./missions.js";
 import { buildTbm930Model } from "./tbm930.js";
 import { preloadTbm930, tbm930Source, buildTbm930FromModel } from "./tbm930-glb.js";
 import { buildF35Model } from "./f35.js";
@@ -981,6 +982,7 @@ document.querySelector("#app").innerHTML = `
           <div class="mode-switch" role="group" aria-label="Mode">
             <button type="button" class="mode-option" data-mode="free" aria-pressed="true">Free flight</button>
             <button type="button" class="mode-option" data-mode="school" aria-pressed="false">Flight school</button>
+            <button type="button" class="mode-option" data-mode="missions" aria-pressed="false">Missions</button>
           </div>
           <h1 id="setup-title">Wheels up.</h1>
         </div>
@@ -1003,6 +1005,32 @@ document.querySelector("#app").innerHTML = `
                 </label>
               `).join("")}
             </div>
+          </fieldset>
+
+          <fieldset class="choice-group" data-missions-only hidden>
+            <legend class="section-label">Missions</legend>
+            <div class="lesson-list">
+              ${MISSIONS.map((mission, index) => `
+                <label class="choice">
+                  <input type="radio" name="mission" value="${mission.id}" ${index === 0 ? "checked" : ""} />
+                  <span class="lesson-option mission-option">
+                    <span class="lesson-number" aria-hidden="true">${mission.type === "tour" ? "◎" : "▲"}</span>
+                    <span class="lesson-copy">
+                      <strong class="lesson-title">${mission.title}</strong>
+                      <span class="lesson-summary">${mission.pitch}</span>
+                      <span class="mission-meta">${REGIONS.find(({ id }) => id === mission.area).name} · ${AIRCRAFT[mission.aircraft].name} · ${LIGHT_PRESETS.find(({ id }) => id === mission.light).label}</span>
+                    </span>
+                    <span class="lesson-status mission-stars" data-mission-stars="${mission.id}"></span>
+                  </span>
+                </label>
+              `).join("")}
+            </div>
+          </fieldset>
+
+          <fieldset class="choice-group flight-log" data-missions-only hidden>
+            <legend class="section-label">Flight log</legend>
+            <p class="flight-log-summary" id="flightLogSummary"></p>
+            <ol class="flight-log-list" id="flightLogList"></ol>
           </fieldset>
 
           <fieldset class="choice-group" data-free-only>
@@ -4603,6 +4631,30 @@ class FlightMap {
     context.restore();
   }
 
+  /** The next stop of a mission: a ring, with a line from the aircraft pointing the way. */
+  drawMissionMarker(context, project, expanded) {
+    const marker = missionMarker;
+    if (!marker) return;
+    const target = project(marker.x, marker.z);
+    const { position } = this.world.state;
+    const from = project(position.x, position.z);
+    context.save();
+    context.strokeStyle = "#d86627";
+    context.fillStyle = "rgba(216,102,39,.25)";
+    context.lineWidth = expanded ? 3 : 2;
+    context.setLineDash([6, 6]);
+    context.beginPath();
+    context.moveTo(from.x, from.y);
+    context.lineTo(target.x, target.y);
+    context.stroke();
+    context.setLineDash([]);
+    context.beginPath();
+    context.arc(target.x, target.y, expanded ? 12 : 8, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+    context.restore();
+  }
+
   drawMini() {
     const { context, width, height } = this.sizeCanvas(this.miniCanvas);
     context.fillStyle = this.world.region?.map?.surround ?? "#5ba1b8";
@@ -4626,6 +4678,7 @@ class FlightMap {
       y: (((z - north) / worldDepth) * this.baseCanvas.height - sourceY) / sourceHeight * height,
     });
     this.drawAirports(context, project, false);
+    this.drawMissionMarker(context, project, false);
     const aircraft = project(this.world.state.position.x, this.world.state.position.z);
     this.drawAircraft(context, aircraft.x, aircraft.y, this.world.state.heading, 10);
   }
@@ -4659,6 +4712,7 @@ class FlightMap {
       y: top + ((z - north) / worldDepth) * mapHeight,
     });
     this.drawAirports(context, project, true);
+    this.drawMissionMarker(context, project, true);
     this.drawAircraft(context, left + u * mapWidth, top + v * mapHeight, this.world.state.heading, 15);
   }
 
@@ -4708,6 +4762,7 @@ let mapOpen = false;
 // "free" or "school": which kind of flight the setup screen is preparing.
 let mode = "free";
 let currentLesson = null;
+let currentMission = null;
 let lessonCardOpen = false;
 let hintTimer;
 let toastTimer;
@@ -4864,6 +4919,7 @@ function updateAirport() {
   document.querySelector("#launchLabel").textContent = "Start flight";
   updateStartModeButtons();
   if (mode === "school") updateSchoolLaunch();
+  if (mode === "missions") updateMissionLaunch();
 }
 
 function selectedAircraftId() {
@@ -4932,7 +4988,10 @@ function closeExpandedMap() {
 function rewind() {
   if (lessonCardOpen) return;
   const recovered = world.rewind();
-  if (recovered) school.rewound();
+  if (recovered) {
+    school.rewound();
+    missions.rewound();
+  }
   hideCrashPanel();
   if (recovered) showToast("Rewound five seconds");
   else showToast("Fly a little longer before rewinding");
@@ -4995,6 +5054,7 @@ world.onCrash = (impact) => {
 };
 world.onTouchdown = (impact) => {
   school.arrived(impact);
+  missions.arrived(impact);
   sound.touchdown(impact);
   if (impact.outcome === "hard") showToast("Hard landing");
 };
@@ -5116,6 +5176,10 @@ document.querySelector("#flightForm").addEventListener("submit", (event) => {
     startLesson(selectedLesson());
     return;
   }
+  if (mode === "missions") {
+    startMission(selectedMission());
+    return;
+  }
   const aircraftId = new FormData(event.currentTarget).get("aircraft");
   const fuelFraction = fuelSelections[aircraftId] / 100;
   world.selectAircraft(aircraftId);
@@ -5175,8 +5239,8 @@ function refreshLessonList({ pickNext = false } = {}) {
 /** The chosen time of day, or the area's own light for lessons. */
 function syncLight() {
   const chosen = document.querySelector('input[name="light"]:checked')?.value ?? "default";
-  world.setLight(mode === "school" ? "default" : chosen);
-  const preset = LIGHT_PRESETS.find(({ id }) => id === chosen);
+  world.setLight(mode === "school" ? "default" : mode === "missions" ? selectedMission().light : chosen);
+  const preset = LIGHT_PRESETS.find(({ id }) => id === (mode === "missions" ? selectedMission().light : chosen));
   if (preset && preset.id !== "default" && mode !== "school") {
     document.querySelector("#conditionTime").textContent = preset.label;
   } else {
@@ -5192,12 +5256,19 @@ function setMode(next) {
   mode = next;
   syncLight();
   const schoolMode = mode === "school";
+  const missionMode = mode === "missions";
   for (const button of document.querySelectorAll(".mode-option")) {
     button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
   }
-  for (const element of document.querySelectorAll("[data-free-only]")) element.hidden = schoolMode;
+  for (const element of document.querySelectorAll("[data-free-only]")) element.hidden = schoolMode || missionMode;
   for (const element of document.querySelectorAll("[data-school-only]")) element.hidden = !schoolMode;
-  document.querySelector("#setup-title").textContent = schoolMode ? "Learn to fly." : "Wheels up.";
+  for (const element of document.querySelectorAll("[data-missions-only]")) element.hidden = !missionMode;
+  document.querySelector("#setup-title").textContent = schoolMode ? "Learn to fly." : missionMode ? "Go somewhere." : "Wheels up.";
+  if (missionMode) {
+    refreshMissionList({ pickNext: true });
+    followMissionArea();
+    return;
+  }
   if (schoolMode) {
     refreshLessonList({ pickNext: true });
     // Every lesson flies out of Honolulu.
@@ -5213,10 +5284,11 @@ function setMode(next) {
 
 /** Labels the recovery buttons for what they do in the current mode. */
 function updatePauseLabels() {
-  const lesson = Boolean(currentLesson);
-  document.querySelector("#resetButton").textContent = lesson ? "Restart lesson" : "Reset on runway";
+  const lesson = Boolean(currentLesson || currentMission);
+  const noun = currentMission ? "mission" : "lesson";
+  document.querySelector("#resetButton").textContent = lesson ? `Restart ${noun}` : "Reset on runway";
   document.querySelector("#approachButton").hidden = lesson;
-  document.querySelector("#crashRewindButton").textContent = lesson ? "Try lesson again" : "Rewind and try again";
+  document.querySelector("#crashRewindButton").textContent = lesson ? `Try ${noun} again` : "Rewind and try again";
   document.querySelector("#crashResetButton").textContent = lesson ? "Rewind five seconds" : "Restart on runway";
 }
 
@@ -5314,7 +5386,9 @@ function startLesson(lesson) {
 /** Leaves the lesson but keeps flying: the aircraft is yours now. */
 function continueFreeFlight() {
   school.end();
+  missions.end();
   currentLesson = null;
+  currentMission = null;
   updatePauseLabels();
   closeLessonCard();
   world.paused = false;
@@ -5406,11 +5480,229 @@ function showLessonFailed(lesson, reason) {
   });
 }
 
+
+// ---------------------------------------------------------------------------
+// Missions
+// ---------------------------------------------------------------------------
+
+const missions = new MissionRunner(world, document.querySelector("#lessonStrip"), {
+  onPass: showMissionPassed,
+  onFail: showMissionFailed,
+});
+
+/** What the nav map draws for the mission's next stop; null when there is none. */
+let missionMarker = null;
+world.setMissionMarker = (marker) => {
+  missionMarker = marker;
+};
+
+function selectedMission() {
+  const id = document.querySelector('input[name="mission"]:checked')?.value;
+  return MISSIONS.find((mission) => mission.id === id) ?? MISSIONS[0];
+}
+
+/** The mission's airfield, with the runway it names and where that runway starts. */
+function missionField(spec) {
+  const found = lessonAirport(spec.code);
+  if (!found) return null;
+  const end = found.airport.ends.find(({ ident }) => ident === spec.runway);
+  if (!end) return null;
+  return { ...found, end };
+}
+
+function missionReady(mission) {
+  if (activeRegion().id !== mission.area || !activeRegion().built || !world.terrainMetadata) return false;
+  if (mission.type === "tour") return true;
+  return Boolean(missionField(mission.from) && missionField(mission.to));
+}
+
+function updateMissionLaunch() {
+  const mission = selectedMission();
+  const ready = missionReady(mission);
+  document.querySelector("#launchButton").disabled = !ready;
+  document.querySelector("#launchLabel").textContent = ready
+    ? `Start ${mission.type === "tour" ? "tour" : "delivery"}`
+    : `Loading ${REGIONS.find(({ id }) => id === mission.area).name}…`;
+  const code = document.querySelector("#airportCode");
+  const name = document.querySelector("#airportName");
+  if (mission.type === "delivery") {
+    code.textContent = `${mission.from.code} → ${mission.to.code}`;
+    name.textContent = `Runway ${mission.from.runway} to runway ${mission.to.runway}`;
+  } else {
+    code.textContent = `Air start · ${mission.route[0]}`;
+    name.textContent = `${mission.route.length} stops · ${mission.route.at(-1)}`;
+  }
+}
+
+/** Missions live in several areas, so choosing one brings its area's scenery in. */
+function followMissionArea() {
+  const mission = selectedMission();
+  syncLight();
+  if (regionId !== mission.area) {
+    const area = document.querySelector(`input[name="area"][value="${mission.area}"]`);
+    if (area) area.checked = true;
+    selectRegion(mission.area);
+    return;
+  }
+  updateAirport();
+}
+
+function refreshMissionList({ pickNext = false } = {}) {
+  let flown = 0;
+  let stars = 0;
+  for (const mission of MISSIONS) {
+    const count = missions.stars(mission.id);
+    const status = document.querySelector(`[data-mission-stars="${mission.id}"]`);
+    status.textContent = missions.done(mission.id) ? starText(count) : "";
+    status.setAttribute("aria-label", missions.done(mission.id) ? `${count} of 3 stars` : "");
+    status.classList.toggle("is-passed", missions.done(mission.id));
+    if (missions.done(mission.id)) flown += 1;
+    stars += count;
+  }
+  document.querySelector("#flightLogSummary").textContent = flown
+    ? `${flown} of ${MISSIONS.length} flown · ${stars} of ${MISSIONS.length * 3} stars`
+    : `No flights logged yet · ${MISSIONS.length * 3} stars to earn`;
+  const rows = MISSIONS.filter(({ id }) => missions.done(id)).map((mission) => {
+    const item = document.createElement("li");
+    const best = missions.best(mission.id);
+    item.innerHTML = `<span>${mission.title}</span><span>${starText(missions.stars(mission.id))}</span><span>${formatLessonTime(best)}</span>`;
+    return item;
+  });
+  document.querySelector("#flightLogList").replaceChildren(...rows);
+  if (pickNext) {
+    const next = missions.nextUp();
+    const input = document.querySelector(`input[name="mission"][value="${next.id}"]`);
+    if (input) input.checked = true;
+  }
+}
+
+function startMission(mission) {
+  if (!missionReady(mission)) return;
+  closeLessonCard();
+  hideCrashPanel();
+  pausePanel.classList.remove("is-visible");
+  const aircraftId = mission.aircraft;
+  const aircraftInput = document.querySelector(`input[name="aircraft"][value="${aircraftId}"]`);
+  if (aircraftInput) aircraftInput.checked = true;
+  world.selectAircraft(aircraftId);
+  updateFuelPlanner();
+  world.setLight(mission.light);
+  const cruise = AIRCRAFT[aircraftId].cruise;
+  const targetSpeed = AIRCRAFT[aircraftId].takeoff * 1.3;
+  let setup;
+
+  if (mission.type === "tour") {
+    const stops = describeTourStops(mission, LANDMARKS[mission.area] ?? [], (landmark) => landmarkToWorld(world.terrainMetadata, landmark));
+    const from = landmarkToWorld(world.terrainMetadata, mission.start);
+    let ground = 0;
+    for (let ring = 0; ring <= 2; ring += 1) {
+      for (let i = 0; i < 12; i += 1) {
+        const angle = (i / 12) * Math.PI * 2;
+        ground = Math.max(ground, world.getTerrainHeight(from.x + Math.cos(angle) * ring * 30, from.z + Math.sin(angle) * ring * 30));
+      }
+    }
+    const first = stops[0];
+    world.startTrimmed(0, {
+      x: from.x,
+      z: from.z,
+      y: Math.max(mission.start.altitudeFt / FEET_PER_UNIT, ground + AIR_START_MIN_CLEARANCE_FT / FEET_PER_UNIT),
+      heading: (Math.atan2(first.x - from.x, -(first.z - from.z)) * 180 / Math.PI + 360) % 360,
+      speed: Math.round(cruise * 0.85),
+    }, 1);
+    setup = { waypoints: stops, targetSpeed };
+  } else {
+    const origin = missionField(mission.from);
+    const target = missionField(mission.to);
+    // The pilot's own runway is handed back when the mission ends.
+    if (!lessonRunwayRestore.has(origin.airport)) lessonRunwayRestore.set(origin.airport, origin.airport.selected ?? 0);
+    origin.airport.selected = origin.airport.ends.indexOf(origin.end);
+    world.applyRunway(origin.airport, origin.end);
+    airportIndex = origin.index;
+    world.start(origin.index, false, 1);
+    setup = {
+      toName: target.airport.name,
+      targetSpeed,
+      destination: {
+        x: target.end.position.x,
+        z: target.end.position.z,
+        lines: target.airport.lines,
+        ident: target.end.ident,
+        runway: { x: target.end.position.x, z: target.end.position.z, heading: target.end.heading },
+      },
+    };
+  }
+  document.querySelector("#pauseButton").textContent = "Pause";
+  currentLesson = null;
+  currentMission = mission;
+  missions.begin(mission, setup);
+  updatePauseLabels();
+  enterFlight(aircraftId, mission.type === "tour" ? "TOUR" : "DELIVERY");
+  syncLight();
+}
+
+function missionStars(stars, labels) {
+  return stars.map((earned, index) => `${earned ? "★" : "☆"} ${labels[index]}`).join("  ·  ");
+}
+
+function showMissionPassed(mission, { time, best, newBest, stars, count, detail }) {
+  const next = MISSIONS[MISSIONS.indexOf(mission) + 1];
+  const labels = mission.type === "tour"
+    ? ["Finished the tour", "Within par time", "Kept clear of the terrain"]
+    : ["Landed safely", "Good landing", "Within par time"];
+  const actions = [];
+  if (next) actions.push(["Next mission", () => {
+    missionBack(next);
+  }]);
+  actions.push(["Fly again", () => startMission(mission)]);
+  actions.push(["Free flight from here", continueFreeFlight]);
+  actions.push(["Back to missions", backToLessons]);
+  openLessonCard({
+    kicker: `${mission.type === "tour" ? "Tour" : "Delivery"} complete · ${starText(count)}`,
+    tone: "survived",
+    title: mission.title,
+    cause: `${missionStars(stars, labels)}\n${detail}`,
+    stats: { time: formatLessonTime(time), best: newBest ? "New best" : formatLessonTime(best) },
+    actions,
+  });
+}
+
+function showMissionFailed(mission, reason) {
+  openLessonCard({
+    kicker: `${mission.type === "tour" ? "Tour" : "Delivery"} · Not quite`,
+    tone: "retry",
+    title: mission.title,
+    cause: reason,
+    stats: null,
+    actions: [
+      ["Try again", () => startMission(mission)],
+      ["Free flight from here", continueFreeFlight],
+      ["Back to missions", backToLessons],
+    ],
+  });
+}
+
+/** Starts the next mission, moving to its area first when it lives elsewhere. */
+function missionBack(next) {
+  if (next.area === activeRegion().id) {
+    startMission(next);
+    return;
+  }
+  const input = document.querySelector(`input[name="mission"][value="${next.id}"]`);
+  if (input) input.checked = true;
+  backToLessons();
+}
+
 for (const button of document.querySelectorAll(".mode-option")) {
   button.addEventListener("click", () => setMode(button.dataset.mode));
 }
 for (const input of document.querySelectorAll('input[name="lesson"]')) {
   input.addEventListener("change", updateAirport);
+}
+for (const input of document.querySelectorAll('input[name="mission"]')) {
+  input.addEventListener("change", () => {
+    syncLight();
+    followMissionArea();
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -5669,6 +5961,10 @@ document.querySelector("#resetButton").addEventListener("click", () => {
     startLesson(currentLesson);
     return;
   }
+  if (currentMission) {
+    startMission(currentMission);
+    return;
+  }
   world.reset();
   hideCrashPanel();
   setPaused(false);
@@ -5683,10 +5979,11 @@ document.querySelector("#approachButton").addEventListener("click", () => {
 });
 document.querySelector("#crashRewindButton").addEventListener("click", () => {
   if (currentLesson) startLesson(currentLesson);
+  else if (currentMission) startMission(currentMission);
   else rewind();
 });
 document.querySelector("#crashResetButton").addEventListener("click", () => {
-  if (currentLesson) {
+  if (currentLesson || currentMission) {
     rewind();
     return;
   }
@@ -5700,7 +5997,9 @@ document.querySelector("#crashExitButton").addEventListener("click", () => {
 });
 document.querySelector("#exitButton").addEventListener("click", () => {
   school.end();
+  missions.end();
   currentLesson = null;
+  currentMission = null;
   closeLessonCard();
   updatePauseLabels();
   if (lessonRunwayRestore.size) {
@@ -5713,6 +6012,10 @@ document.querySelector("#exitButton").addEventListener("click", () => {
   }
   if (mode === "school") {
     refreshLessonList({ pickNext: true });
+    updateAirport();
+  }
+  if (mode === "missions") {
+    refreshMissionList({ pickNext: true });
     updateAirport();
   }
   world.clearCrash();
@@ -5735,7 +6038,7 @@ document.querySelector("#exitButton").addEventListener("click", () => {
 });
 
 // Handy for inspecting scenery from the console while iterating on it.
-if (import.meta.env.DEV) window.horizon = { world, flightMap, AIRPORTS, AIRCRAFT, school };
+if (import.meta.env.DEV) window.horizon = { world, flightMap, AIRPORTS, AIRCRAFT, school, missions };
 
 setInterval(() => {
   if (!world.running) return;

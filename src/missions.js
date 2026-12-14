@@ -1,0 +1,608 @@
+import {
+  FEET_PER_METRE,
+  FEET_PER_UNIT,
+  FPM_PER_MPS,
+  GLIDEPATH,
+  METRES_PER_UNIT,
+  RUNWAY_START_OFFSET_M,
+  againstRunway,
+  bearingTo,
+  controlNames,
+  distanceToLines,
+  feet,
+  pad3,
+  turnBetween,
+  wrap360,
+} from "./school.js";
+
+// Missions: flights with a reason to go somewhere.
+//
+// A mission is plain data (the list below) plus one of two goal checkers that
+// read the flight state every frame, the same way a Flight school goal does.
+// A sightseeing tour chains an area's landmarks; a delivery takes off from one
+// airfield, lands at another, and says so over the radio. Stars are earned,
+// never spent, and nothing is locked behind them.
+//
+// Adding a mission is adding an object here:
+//   tour:     { start: {lat, lon, altitudeFt, heading}, route: [landmark names],
+//               radiusM, minAglFt, parSec }
+//   delivery: { from: {code, runway}, to: {code, runway}, parSec, brief, arrival }
+// `aircraft` is an AIRCRAFT id and `light` a Light preset id.
+
+const STORE_KEY = "horizon.missions.v1";
+/** Landing harder than this on a delivery is a retry, not a star. */
+const HARD_LANDING_FPM = 700;
+const ARRIVAL_RADIUS_M = 70;
+
+export const MISSIONS = [
+  {
+    id: "hawaii-tour",
+    area: "hawaii",
+    type: "tour",
+    title: "Diamond Head to Pearl Harbor",
+    pitch: "Hanauma Bay, Diamond Head, Waikīkī and Pearl Harbor along the south shore.",
+    aircraft: "c172",
+    light: "default",
+    start: { lat: 21.25, lon: -157.65, altitudeFt: 2000, heading: 275 },
+    route: ["Hanauma Bay", "Diamond Head", "Waikīkī", "Pearl Harbor"],
+    radiusM: 1500,
+    minAglFt: 400,
+    parSec: 990,
+  },
+  {
+    id: "hawaii-dusk-delivery",
+    area: "hawaii",
+    type: "delivery",
+    title: "Dusk parcel to Port Allen",
+    pitch: "A short hop across Kauaʻi to a 2,400 ft strip, as the light goes.",
+    aircraft: "c172",
+    light: "dusk",
+    from: { code: "PHLI", runway: "03" },
+    to: { code: "PHPA", runway: "09" },
+    parSec: 960,
+    brief: "Līhuʻe, you're cleared. One parcel for Port Allen, a short strip on the south shore. Light's fading, so mind the landing light (L).",
+    arrival: "Port Allen, parcel delivered. They'll be glad of that before dark.",
+  },
+  {
+    id: "gc-rim-to-north",
+    area: "grand-canyon",
+    type: "tour",
+    title: "Village to the North Rim",
+    pitch: "Cross the canyon from Grand Canyon Village to Bright Angel Point.",
+    aircraft: "c172",
+    light: "default",
+    start: { lat: 35.972, lon: -112.12, altitudeFt: 8500, heading: 5 },
+    route: ["Grand Canyon Village", "Mather Point", "Phantom Ranch", "Bright Angel Point"],
+    radiusM: 1500,
+    minAglFt: 500,
+    parSec: 810,
+  },
+  {
+    id: "gc-sunset-rim",
+    area: "grand-canyon",
+    type: "tour",
+    title: "South Rim at sunset",
+    pitch: "Desert View to the Village along the rim, in the TBM, in golden light.",
+    aircraft: "tbm",
+    light: "golden",
+    start: { lat: 36.0, lon: -111.8, altitudeFt: 9000, heading: 270 },
+    route: ["Desert View Watchtower", "Grandview Point", "Mather Point", "Grand Canyon Village"],
+    radiusM: 1500,
+    minAglFt: 500,
+    parSec: 540,
+  },
+  {
+    id: "teton-valley-tour",
+    area: "grand-teton",
+    type: "tour",
+    title: "Jackson Hole valley floor",
+    pitch: "Mormon Row, Jenny Lake, Jackson Lake and Oxbow Bend under the range.",
+    aircraft: "c172",
+    light: "default",
+    start: { lat: 43.58, lon: -110.7, altitudeFt: 9500, heading: 350 },
+    route: ["Mormon Row", "Jenny Lake", "Jackson Lake", "Oxbow Bend"],
+    radiusM: 1500,
+    minAglFt: 500,
+    parSec: 1290,
+  },
+  {
+    id: "teton-pass-delivery",
+    area: "grand-teton",
+    type: "delivery",
+    title: "Over the pass to Driggs",
+    pitch: "Jackson Hole to Teton Valley in the TBM, over Teton Pass.",
+    aircraft: "tbm",
+    light: "default",
+    from: { code: "KJAC", runway: "01" },
+    to: { code: "KDIJ", runway: "04" },
+    parSec: 660,
+    brief: "Jackson, parcel for Driggs on the far side of the Tetons. Climb well above the pass, then come down the valley to runway 04.",
+    arrival: "Driggs, delivered. That's a long way to go for a parcel. Well flown.",
+  },
+  {
+    id: "tahoe-lake-tour",
+    area: "tahoe",
+    type: "tour",
+    title: "Round the lake",
+    pitch: "Emerald Bay, Stateline, mid-lake and Sand Harbor, high over the water.",
+    aircraft: "c172",
+    light: "default",
+    start: { lat: 38.97, lon: -120.05, altitudeFt: 9200, heading: 250 },
+    route: ["Emerald Bay", "Stateline", "Lake Tahoe", "Sand Harbor"],
+    radiusM: 1500,
+    minAglFt: 500,
+    parSec: 1380,
+  },
+  {
+    id: "tahoe-golden-delivery",
+    area: "tahoe",
+    type: "delivery",
+    title: "Golden-hour mail to Truckee",
+    pitch: "Lake Tahoe Airport to Truckee Tahoe over the Sierra crest.",
+    aircraft: "c172",
+    light: "golden",
+    from: { code: "KTVL", runway: "18" },
+    to: { code: "KTRK", runway: "11" },
+    parSec: 1470,
+    brief: "South Tahoe, mail for Truckee. Fly north over the lake, keep well above the ridge, and land runway 11.",
+    arrival: "Truckee, mail delivered. Nice flying.",
+  },
+  {
+    id: "rainier-glacier-tour",
+    area: "rainier",
+    type: "tour",
+    title: "Rainier's glaciers",
+    pitch: "Mowich Lake, Carbon Glacier, Sunrise and Emmons Glacier around the mountain.",
+    aircraft: "c172",
+    light: "default",
+    start: { lat: 46.82, lon: -121.87, altitudeFt: 12000, heading: 5 },
+    route: ["Mowich Lake", "Carbon Glacier", "Sunrise", "Emmons Glacier"],
+    radiusM: 1500,
+    minAglFt: 500,
+    parSec: 1050,
+  },
+  {
+    id: "rainier-strip-delivery",
+    area: "rainier",
+    type: "delivery",
+    title: "Packwood to Morton",
+    pitch: "Two short strips west down the Cowlitz valley.",
+    aircraft: "c172",
+    light: "default",
+    from: { code: "55S", runway: "01" },
+    to: { code: "39P", runway: "07" },
+    parSec: 1380,
+    brief: "Packwood, one box for Morton. Both strips are short, so fly the approach slow and land on the numbers.",
+    arrival: "Morton, box delivered. Short strip, nicely done.",
+  },
+  {
+    id: "moab-canyonlands-tour",
+    area: "moab",
+    type: "tour",
+    title: "Island in the Sky",
+    pitch: "Dead Horse Point, Mesa Arch, Grand View Point and the Confluence.",
+    aircraft: "c172",
+    light: "default",
+    start: { lat: 38.5, lon: -109.7, altitudeFt: 7500, heading: 225 },
+    route: ["Dead Horse Point", "Mesa Arch", "Grand View Point", "The Confluence"],
+    radiusM: 1500,
+    minAglFt: 500,
+    parSec: 1140,
+  },
+  {
+    id: "moab-bush-delivery",
+    area: "moab",
+    type: "delivery",
+    title: "Bush strip at Sky Ranch",
+    pitch: "A parcel to a 3,700 ft gravel strip in the Icon A5, in golden light.",
+    aircraft: "a5",
+    light: "golden",
+    from: { code: "KCNY", runway: "03" },
+    to: { code: "UT53", runway: "12" },
+    parSec: 1350,
+    brief: "Canyonlands, one parcel for Sky Ranch, a bush strip down the valley. Land on runway 12 and keep it gentle.",
+    arrival: "Sky Ranch, parcel delivered. Bush flying at its best.",
+  },
+];
+
+// ---------------------------------------------------------------------------
+// Progress
+// ---------------------------------------------------------------------------
+
+export function loadMissionProgress() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE_KEY) ?? "{}");
+    return saved && typeof saved === "object" && saved.missions ? saved : { missions: {} };
+  } catch {
+    return { missions: {} };
+  }
+}
+
+function saveMissionProgress(progress) {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(progress));
+  } catch {
+    // Private windows and full storage: the flight still counts for this visit.
+  }
+}
+
+export const starText = (count) => "★".repeat(count) + "☆".repeat(3 - count);
+
+// ---------------------------------------------------------------------------
+// Goals
+// ---------------------------------------------------------------------------
+
+const minutes = (seconds) => `${Math.floor(seconds / 60)}:${Math.round(seconds % 60).toString().padStart(2, "0")}`;
+
+/** Chains an area's landmarks in order; stars for finishing, par time and safe altitude. */
+class TourGoal {
+  constructor({ waypoints, parSec, minAglFt }) {
+    this.waypoints = waypoints;
+    this.parSec = parSec;
+    this.minAglFt = minAglFt;
+    this.next = 0;
+    this.lowFor = 0;
+    this.safe = true;
+    this.justPassed = null;
+    this.justAt = 0;
+    this.startMetres = null;
+  }
+
+  update(dt, flight) {
+    const keys = controlNames();
+    const target = this.waypoints[this.next];
+    const metres = Math.hypot(flight.x - target.x, flight.z - target.z) * METRES_PER_UNIT;
+    this.startMetres ??= Math.max(metres, 1);
+
+    // The bonus star: never close to the terrain below.
+    if (flight.airborne && flight.agl < this.minAglFt) this.lowFor += dt;
+    else this.lowFor = Math.max(0, this.lowFor - dt * 2);
+    if (this.lowFor > 1.5) this.safe = false;
+
+    if (metres <= target.radius) {
+      this.justPassed = target.name;
+      this.justAt = flight.elapsed;
+      this.next += 1;
+      if (this.next >= this.waypoints.length) {
+        const par = flight.elapsed <= this.parSec;
+        const stars = [true, par, this.safe];
+        const count = stars.filter(Boolean).length;
+        const verdict = count === 3 ? "A perfect tour: on time and never close to the terrain."
+          : count === 2 ? (par ? "On time, but the terrain got close a few times. Fly a little higher."
+            : "Safely done, a little over par. Cut the corners next time.")
+            : "Tour complete. Fly it again to beat par and keep clear of the terrain.";
+        return { pass: true, stars, detail: verdict };
+      }
+      return this.update(0, flight);
+    }
+
+    const bearing = bearingTo(flight, target);
+    const off = turnBetween(flight.heading, bearing);
+    const stop = `${this.next + 1} of ${this.waypoints.length}`;
+    let line;
+    if (this.lowFor > 0.5) line = `Terrain close below. Climb (${keys.back}) and keep at least ${feet(this.minAglFt)} ft above the ground.`;
+    else if (this.justPassed && flight.elapsed - this.justAt < 5) line = `${this.justPassed}. Nicely done. Now ${target.name}, bearing ${pad3(bearing)}°.`;
+    else if (Math.abs(off) > 25) line = `${target.name} is off to your ${off > 0 ? "right" : "left"}. Turn ${off > 0 ? "right" : "left"} (${off > 0 ? keys.right : keys.left}) toward ${pad3(bearing)}°.`;
+    else line = `Straight ahead: ${target.name}, ${(metres / 1000).toFixed(1)} km. Check the Nav map if you lose it.`;
+
+    return {
+      line,
+      label: `Stop ${stop} · ${target.name} · ${pad3(bearing)}°`,
+      value: `${(metres / 1000).toFixed(1)} km`,
+      progress: (this.next + 1 - Math.min(1, metres / this.startMetres)) / this.waypoints.length,
+      marker: { x: target.x, z: target.z },
+    };
+  }
+}
+
+/** Takeoff, flight and a landing at the destination, with radio lines either end. */
+class DeliveryGoal {
+  constructor({ destination, parSec, brief, arrival, targetSpeed, toName }) {
+    this.destination = destination;
+    this.parSec = parSec;
+    this.brief = brief;
+    this.arrival = arrival;
+    this.targetSpeed = targetSpeed;
+    this.toName = toName;
+    this.flown = 0;
+    this.armedAt = null;
+    this.settled = 0;
+    this.startMetres = null;
+  }
+
+  rewound(flight) {
+    if (!flight.airborne) {
+      this.flown = 0;
+      this.armedAt = null;
+    }
+    this.settled = 0;
+  }
+
+  update(dt, flight) {
+    const keys = controlNames();
+    const dest = this.destination;
+    const metres = Math.hypot(flight.x - dest.x, flight.z - dest.z) * METRES_PER_UNIT;
+    this.startMetres ??= Math.max(metres, 1);
+    if (flight.airborne) this.flown += dt;
+    // A wheel brushing the runway just after liftoff is not a landing.
+    if (this.armedAt == null && flight.agl > 150) this.armedAt = flight.elapsed;
+    const td = this.armedAt != null && flight.touchdown?.t >= this.armedAt ? flight.touchdown : null;
+
+    if (td) {
+      const atDestination = td.onPavement && distanceToLines(dest.lines, td.x, td.z) < ARRIVAL_RADIUS_M;
+      if (!atDestination) {
+        return { fail: `That wasn't ${this.toName}. The parcel is for ${this.toName}: head for the field and line up with its runway.` };
+      }
+      if (td.sinkFpm > HARD_LANDING_FPM) {
+        return { fail: `That landing was too hard for a parcel, ${feet(td.sinkFpm)} ft/min down. Flare a little higher and let it settle.` };
+      }
+      this.settled = flight.airborne ? 0 : this.settled + dt;
+      if (this.settled >= 2) {
+        const runway = againstRunway(dest.runway, td.x, td.z);
+        const past = runway.along + RUNWAY_START_OFFSET_M;
+        const quality = past >= 0 && past <= 900 && Math.abs(runway.across) <= 20 && td.sinkFpm < 300;
+        const par = flight.elapsed <= this.parSec;
+        const stars = [true, quality, par];
+        const count = stars.filter(Boolean).length;
+        const bits = [
+          `Touchdown at ${feet(Math.round(td.sinkFpm / 10) * 10)} ft/min, about ${feet(Math.max(0, Math.round((past * FEET_PER_METRE) / 50) * 50))} ft past the threshold.`,
+          quality ? "Right in the touchdown zone." : "Aim for the first 3,000 ft, on the centreline, with a gentle touchdown, for the landing star.",
+          par ? `On time (${minutes(flight.elapsed)}).` : `Par was ${minutes(this.parSec)}; this took ${minutes(flight.elapsed)}.`,
+        ];
+        return { pass: true, stars, detail: `${this.arrival} ${bits.join(" ")}` };
+      }
+      return {
+        line: "Hold it off, let it settle. Keep the nose gently up and the power at idle.",
+        label: "Rolling out",
+        value: `${Math.round(flight.speed)} kt`,
+        progress: this.settled / 2,
+        coach: { prompt: "Hold it off, let it settle" },
+      };
+    }
+
+    if (this.flown <= 1.5 && flight.agl <= 15) {
+      return {
+        line: flight.elapsed < 14
+          ? this.brief
+          : flight.throttle < 0.95
+            ? `Full throttle (${keys.power}), then ease back (${keys.back}) at 55 kt and climb out.`
+            : `Rolling. Ease back on ${keys.back} at 55 kt and climb out.`,
+        label: `Parcel for ${this.toName}`,
+        value: `${(metres / 1000).toFixed(1)} km`,
+        progress: 0,
+        marker: { x: dest.x, z: dest.z },
+      };
+    }
+
+    const bearing = bearingTo(flight, dest);
+    const off = turnBetween(flight.heading, bearing);
+    const near = metres < 6000 && flight.airborne;
+    let coach = null;
+    let line;
+    if (near) {
+      const along = againstRunway(dest.runway, flight.x, flight.z);
+      const distance = Math.max(0, -along.along);
+      const idealAgl = distance * GLIDEPATH * FEET_PER_METRE;
+      const offPath = flight.agl - idealAgl;
+      const band = Math.max(40, idealAgl * 0.15);
+      const path = flight.agl < 60 ? null : offPath > band ? "high" : offPath < -band ? "low" : "on";
+      const speed = flight.speed > this.targetSpeed + 8 ? "fast" : flight.speed < this.targetSpeed - 6 ? "slow" : "good";
+      const flare = flight.agl < 45;
+      coach = { path, speed, prompt: flare ? "Flare · ease the nose up" : null };
+      line = flare ? `Flare. Ease the nose up (${keys.back}) and bring the power to idle.`
+        : `${this.toName} ahead. Line up with runway ${dest.ident}, power back, gear and flaps down, and land in the first third.`;
+    } else if (Math.abs(off) > 25) {
+      line = `${this.toName} is off to your ${off > 0 ? "right" : "left"}. Turn ${off > 0 ? "right" : "left"} (${off > 0 ? keys.right : keys.left}) toward ${pad3(bearing)}°.`;
+    } else {
+      line = `On course for ${this.toName}, ${(metres / 1000).toFixed(1)} km, bearing ${pad3(bearing)}°.`;
+    }
+    return {
+      line,
+      label: `Parcel for ${this.toName}`,
+      value: `${(metres / 1000).toFixed(1)} km`,
+      progress: 1 - Math.min(1, metres / this.startMetres),
+      marker: { x: dest.x, z: dest.z },
+      coach,
+    };
+  }
+}
+
+const GOALS = { tour: TourGoal, delivery: DeliveryGoal };
+
+// ---------------------------------------------------------------------------
+// Runtime
+// ---------------------------------------------------------------------------
+
+export class MissionRunner {
+  /**
+   * @param {object} world The FlightWorld.
+   * @param {HTMLElement} strip The instructor strip, shared with Flight school.
+   * @param {{onPass: Function, onFail: Function}} handlers
+   */
+  constructor(world, strip, { onPass, onFail }) {
+    this.world = world;
+    this.strip = strip;
+    this.onPass = onPass;
+    this.onFail = onFail;
+    this.mission = null;
+    this.goal = null;
+    this.elapsed = 0;
+    this.finished = false;
+    this.touchdown = null;
+    this.progress = loadMissionProgress();
+    this.kicker = strip.querySelector("[data-lesson-kicker]");
+    this.line = strip.querySelector("[data-lesson-line]");
+    this.label = strip.querySelector("[data-lesson-label]");
+    this.value = strip.querySelector("[data-lesson-value]");
+    this.ring = strip.querySelector("[data-lesson-ring]");
+    this.cue = strip.querySelector("[data-lesson-cue]");
+    this.cuePath = strip.querySelector("[data-cue-path]");
+    this.cueSpeed = strip.querySelector("[data-cue-speed]");
+    this.cueLine = strip.querySelector("[data-cue-prompt]");
+    this.last = performance.now();
+    this.tick = this.tick.bind(this);
+    requestAnimationFrame(this.tick);
+  }
+
+  get active() {
+    return Boolean(this.mission);
+  }
+
+  begin(mission, setup) {
+    this.mission = mission;
+    this.goal = new GOALS[mission.type]({ ...mission, ...setup });
+    this.elapsed = 0;
+    this.finished = false;
+    this.touchdown = null;
+    this.kicker.textContent = `Mission · ${mission.title}`;
+    this.render({ line: "", label: "", value: "", progress: 0 });
+    this.renderCue(null);
+    this.strip.classList.add("is-visible");
+    document.body.classList.add("is-lesson");
+  }
+
+  end() {
+    this.mission = null;
+    this.goal = null;
+    this.world.setMissionMarker?.(null);
+    this.renderCue(null);
+    this.strip.classList.remove("is-visible");
+    document.body.classList.remove("is-lesson");
+  }
+
+  rewound() {
+    if (!this.mission || this.finished) return;
+    this.touchdown = null;
+    this.goal?.rewound?.(this.sample());
+  }
+
+  arrived(impact) {
+    if (!this.mission) return;
+    const { position } = this.world.state;
+    this.touchdown = {
+      outcome: impact.outcome,
+      sinkFpm: impact.normalSpeed * FPM_PER_MPS,
+      onPavement: impact.surface === "pavement",
+      x: position.x,
+      z: position.z,
+      t: this.elapsed,
+    };
+  }
+
+  stars(id) {
+    return this.progress.missions[id]?.stars ?? 0;
+  }
+
+  best(id) {
+    return this.progress.missions[id]?.best ?? null;
+  }
+
+  done(id) {
+    return Boolean(this.progress.missions[id]);
+  }
+
+  /** The first mission not yet flown, or the first one once all are done. */
+  nextUp() {
+    return MISSIONS.find(({ id }) => !this.done(id)) ?? MISSIONS[0];
+  }
+
+  record(mission, seconds, count) {
+    const previous = this.progress.missions[mission.id];
+    const best = previous?.best != null ? Math.min(previous.best, seconds) : seconds;
+    const stars = Math.max(previous?.stars ?? 0, count);
+    this.progress.missions[mission.id] = { stars, best, plays: (previous?.plays ?? 0) + 1 };
+    saveMissionProgress(this.progress);
+    return { best, stars, newBest: previous?.best != null && seconds < previous.best };
+  }
+
+  render({ line, label, value, progress }) {
+    if (this.line.textContent !== line) this.line.textContent = line;
+    if (this.label.textContent !== label) this.label.textContent = label;
+    if (this.value.textContent !== value) this.value.textContent = value;
+    this.ring.style.setProperty("--lesson-progress", Math.max(0, Math.min(1, progress ?? 0)).toFixed(3));
+  }
+
+  renderCue(coach) {
+    if (!this.cue) return;
+    this.cue.hidden = !coach;
+    if (!coach) return;
+    const { path, speed, prompt } = coach;
+    const set = (element, state, text) => {
+      element.dataset.state = state;
+      if (element.textContent !== text) element.textContent = text;
+    };
+    this.cuePath.hidden = !path;
+    this.cueSpeed.hidden = !speed;
+    if (path) set(this.cuePath, path === "on" ? "ok" : "warn", `Path · ${path === "on" ? "on path" : path}`);
+    if (speed) set(this.cueSpeed, speed === "good" ? "ok" : "warn", `Speed · ${speed}`);
+    this.cueLine.hidden = !prompt;
+    if (prompt && this.cueLine.textContent !== prompt) this.cueLine.textContent = prompt;
+  }
+
+  sample() {
+    const { state } = this.world;
+    const degrees = 180 / Math.PI;
+    return {
+      x: state.position.x,
+      z: state.position.z,
+      agl: Math.max(0, (state.position.y - this.world.getTerrainHeight(state.position.x, state.position.z)) * FEET_PER_UNIT),
+      climbFpm: state.verticalSpeed * METRES_PER_UNIT * FPM_PER_MPS,
+      elapsed: this.elapsed,
+      touchdown: this.touchdown,
+      speed: state.velocity,
+      heading: wrap360(state.heading * degrees),
+      bank: state.roll * degrees,
+      throttle: state.throttle,
+      airborne: this.world.airborne,
+    };
+  }
+
+  tick(now) {
+    requestAnimationFrame(this.tick);
+    const dt = Math.min((now - this.last) / 1000, 0.25);
+    this.last = now;
+    const world = this.world;
+    if (!this.mission || this.finished) return;
+    if (!world.running) {
+      this.end();
+      return;
+    }
+    this.strip.classList.toggle("is-visible", !world.crashed);
+    if (world.paused || world.crashed) return;
+    this.elapsed += dt;
+
+    const result = this.goal.update(dt, this.sample());
+    if (result.pass) {
+      this.finished = true;
+      const mission = this.mission;
+      const count = result.stars.filter(Boolean).length;
+      const { best, stars, newBest } = this.record(mission, this.elapsed, count);
+      this.render({ line: "Mission complete.", label: "", value: "", progress: 1 });
+      this.renderCue(null);
+      this.world.setMissionMarker?.(null);
+      this.onPass?.(mission, { time: this.elapsed, best, newBest, stars: result.stars, count, bestStars: stars, detail: result.detail });
+      return;
+    }
+    if (result.fail) {
+      this.finished = true;
+      this.renderCue(null);
+      this.world.setMissionMarker?.(null);
+      this.onFail?.(this.mission, result.fail);
+      return;
+    }
+    this.render(result);
+    this.world.setMissionMarker?.(result.marker ?? null);
+    this.renderCue(result.coach ?? null);
+  }
+}
+
+/** Everything the starts need that only the loaded world knows: stop positions, runways. */
+export function describeTourStops(mission, landmarks, toWorld) {
+  return mission.route.map((name) => {
+    const landmark = landmarks.find((entry) => entry.name === name);
+    if (!landmark) throw new Error(`Mission ${mission.id}: no landmark "${name}"`);
+    return { name, ...toWorld(landmark), radius: mission.radiusM ?? 1500 };
+  });
+}
+
+export { FEET_PER_UNIT };
