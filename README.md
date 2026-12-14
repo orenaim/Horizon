@@ -778,6 +778,31 @@ choice.
 
 Screenshots are in `docs/helicopter/`.
 
+#### Helipads and rescue missions
+
+- **Helipads** (`src/helipads.js`). Each area has a few marked pads at hospitals,
+  lodges and rim viewpoints (Grand Canyon Village, Phantom Ranch, Queen's and
+  Tripler in Honolulu, Jenny Lake, Stateline, Paradise and Sunrise, and more). At
+  load, a pad moves up to a few hundred metres to the flattest dry ground nearby
+  and settles on the drawn terrain. Inside the pad the ground is flat, so
+  skids rest on the pad itself, and it counts as pavement for landing. At night
+  each pad has a ring of white edge lights with green corners and a beacon you
+  can see across a valley; they follow the Light preset.
+- **Helipad start.** In Free flight, a helicopter gets a third start button,
+  **Helipad**; the departure button then cycles through the area's pads.
+- **Rescue missions** (`type: "rescue"` in `src/missions.js`). A rescue is a chain
+  of stages, shown on the instructor strip with a marker on the Nav map:
+  - a **hover** stage: get within 30 m of the marker, 6 to 60 m above the ground
+    there and slower than 10 kt, and hold it for the winch timer (6 to 8 s); the
+    timer drains if you drift off;
+  - a **land** stage: set down on a named pad (within 9 m of its centre), with an
+    optional wait while the patient is loaded.
+  Stars: finishing, par time, and a smooth landing on the pad (under 300 ft/min).
+  There are five, from Private to Ace: *Emerald Bay shore lift* (Tahoe, golden
+  hour), *Hiker on the ledge* (Grand Canyon inner gorge), *Night hospital
+  transfer* (Honolulu, night), *Teton summit rescue* (windy) and *Glacier rescue at
+  Emmons* (Rainier, storm). The first one flown is a *First rescue* milestone.
+
 ### Impacts
 
 Arrivals are judged in `src/crash.js` from **closing speed along the surface
@@ -991,7 +1016,7 @@ recommends. Screenshots are in `docs/career/`.
   "Recommended rank: Commercial" note on missions above your rank. Each mission's
   tier is its `rank` in `src/missions.js`.
 - **Milestones.** First night landing, first landing in a storm, first 1,000 ft
-  soaring climb, first hover, and a first flight in each aircraft and each area. Each is worth
+  soaring climb, first hover, first rescue, and a first flight in each aircraft and each area. Each is worth
   5 points and announces itself once with a toast.
 - **Rank-up.** A rank-up appears once, as a quiet row on the lesson or mission
   result card (badge and a line), or as a toast when a milestone earns it.

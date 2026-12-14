@@ -49,6 +49,7 @@ const FIXED_MILESTONES = [
   { id: "storm-landing", title: "First landing in a storm" },
   { id: "soaring-climb", title: "First 1,000 ft soaring climb" },
   { id: "first-hover", title: "First hover" },
+  { id: "first-rescue", title: "First rescue" },
 ];
 
 const today = () => {

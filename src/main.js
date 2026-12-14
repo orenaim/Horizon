@@ -10,6 +10,7 @@ import { enableModelInspector } from "./model-inspector.js";
 import { FlightSchool, LESSONS, formatLessonTime, loadProgress } from "./school.js";
 import { buildGliderModel, TowTug } from "./glider.js";
 import { buildHelicopterModel, spinRotors } from "./helicopter.js";
+import { Helipads } from "./helipads.js";
 import { LiftField, SoaringVisuals } from "./soaring.js";
 import { Weather, WEATHER, weatherById } from "./weather.js";
 import { Career, RANKS } from "./career.js";
@@ -1155,7 +1156,7 @@ document.querySelector("#app").innerHTML = `
                 <label class="choice">
                   <input type="radio" name="mission" value="${mission.id}" ${MISSIONS.indexOf(mission) === 0 ? "checked" : ""} />
                   <span class="lesson-option mission-option">
-                    <span class="lesson-number" aria-hidden="true">${{ tour: "◎", delivery: "▲", soar: "↗" }[mission.type]}</span>
+                    <span class="lesson-number" aria-hidden="true">${{ tour: "◎", delivery: "▲", soar: "↗", rescue: "✚" }[mission.type]}</span>
                     <span class="lesson-copy">
                       <strong class="lesson-title">${mission.title}<span class="mission-chip" data-mission-chip="${mission.id}" hidden>Recommended next</span></strong>
                       <span class="lesson-summary">${mission.pitch}</span>
@@ -1206,6 +1207,9 @@ document.querySelector("#app").innerHTML = `
               </button>
               <button class="toggle" id="airStartButton" type="button" aria-pressed="false">
                 <span aria-hidden="true">↗</span> Air start
+              </button>
+              <button class="toggle heli-start" id="padStartButton" type="button" aria-pressed="false" hidden>
+                <span aria-hidden="true">Ⓗ</span> Helipad
               </button>
             </div>
           </fieldset>
@@ -1910,6 +1914,7 @@ class FlightWorld {
       },
     };
     this.nightLights = new NightLights(this);
+    this.helipads = new Helipads(this);
     this.landingLight = new LandingLight(this);
     this.weather = new Weather(this);
     // Aerotow: set while a glider is being pulled up, null otherwise.
@@ -2133,6 +2138,9 @@ class FlightWorld {
         this.nightLights.build(region, this.terrainMetadata, airportData.airports);
         this.setRunwayLightBoost(this.nightLevel ?? 0);
       }
+      this.helipads.build(region, this.terrainMetadata);
+      this.helipads.setLevel(this.nightLevel ?? 0);
+      updateAirport();
       // The navigation map is drawn from the elevation grids, so it has to be
       // redrawn for the new frame.
       flightMap.ready = false;
@@ -2167,6 +2175,7 @@ class FlightWorld {
       this.airports = null;
     }
     this.nightLights?.clear();
+    this.helipads?.clear();
     this.airfieldGround = null;
     this.seam = null;
     this.terrains = [];
@@ -2724,7 +2733,9 @@ class FlightWorld {
   getTerrainHeight(x, z) {
     const ground = this.sampleTerrain(x, z, (metres, metadata) =>
       Math.max(drawnSurface(metres, metadata.verticalScale), WATER_SURFACE));
-    return this.airfieldGround?.rollingHeightAt(x, z, ground) ?? ground;
+    const rolling = this.airfieldGround?.rollingHeightAt(x, z, ground) ?? ground;
+    // A helipad's flat surface stands in for the slope beneath it.
+    return this.helipads?.heightAt(x, z, rolling) ?? rolling;
   }
 
   /**
@@ -3931,6 +3942,7 @@ class FlightWorld {
   start(airportIndex, airStart, fuelFraction = this.startFuelFraction ?? 1) {
     this.clearCrash();
     this.upgradeAirframe();
+    this.startPad = null;
     this.tow = null;
     this.tug.show(false);
     this.vario = 0;
@@ -3979,7 +3991,24 @@ class FlightWorld {
     this.placeChaseCamera();
   }
 
+  /**
+   * Starts on the skids on a helipad, rotor idling, facing the way it opens.
+   * Reset on runway brings the helicopter back to the same pad.
+   */
+  startOnPad(pad, fuelFraction = this.startFuelFraction) {
+    this.start(this.airportIndex, false, fuelFraction);
+    const stance = -Math.min(...(this.plane.userData.contactPoints ?? []).map((point) => point.y), 0);
+    this.state.position.set(pad.x, this.getTerrainHeight(pad.x, pad.z) + stance + 0.004, pad.z);
+    this.state.heading = THREE.MathUtils.degToRad(pad.heading ?? 0);
+    this.startPad = pad;
+    this.placeChaseCamera();
+  }
+
   reset() {
+    if (AIRCRAFT[this.aircraftId].helicopter && this.startPad && this.startPad.area === this.region?.id) {
+      this.startOnPad(this.startPad);
+      return;
+    }
     // A glider on the runway is always at the start of a tow.
     if (AIRCRAFT[this.aircraftId].glider) {
       this.startTow(this.airportIndex);
@@ -4727,6 +4756,7 @@ class FlightWorld {
   surfaceAt(x, z) {
     if (this.sampleElevation(x, z) <= WATERLINE_METRES) return "water";
     if (this.airfieldGround && this.airfieldGround.coverageAt(x, z) > 0.6) return "pavement";
+    if (this.helipads?.onPad(x, z)) return "pavement";
     return "rough";
   }
 
@@ -5396,6 +5426,9 @@ landmarkCallouts.onShow = (place) => {
 let regionId = REGIONS[0].id;
 let airportIndex = 0;
 let airStart = false;
+// A helicopter can also start on one of the area's helipads.
+let padStart = false;
+let padIndex = 0;
 let mapOpen = false;
 // "free" or "school": which kind of flight the setup screen is preparing.
 let mode = "free";
@@ -5529,8 +5562,13 @@ function updateStartModeButtons() {
     : heli ? '<span aria-hidden="true">⇥</span> On the ground' : '<span aria-hidden="true">⇥</span> Runway';
   airButton.innerHTML = glider ? '<span aria-hidden="true">↗</span> Soaring start'
     : heli ? '<span aria-hidden="true">↗</span> Hover start' : '<span aria-hidden="true">↗</span> Air start';
-  document.querySelector("#runwayButton").setAttribute("aria-pressed", String(!airStart));
+  const padButton = document.querySelector("#padStartButton");
+  const hasPads = heli && (world.helipads?.pads.length ?? 0) > 0;
+  padButton.hidden = !hasPads;
+  if (!hasPads) padStart = false;
+  document.querySelector("#runwayButton").setAttribute("aria-pressed", String(!airStart && !padStart));
   document.querySelector("#airStartButton").setAttribute("aria-pressed", String(airStart));
+  padButton.setAttribute("aria-pressed", String(padStart));
 }
 
 function showToast(message) {
@@ -5543,6 +5581,8 @@ function showToast(message) {
 /** Moves the whole setup screen — copy, preview and departure — to an area. */
 function selectRegion(id) {
   regionId = id;
+  padStart = false;
+  padIndex = 0;
   const region = activeRegion();
   if (region.orbit) world.previewCircuit = region.orbit;
   // Areas are separate worlds, so this swaps the scenery rather than adding to
@@ -5591,7 +5631,11 @@ function updateAirport() {
   // With Air start chosen, the departure line says where you will be flying
   // rather than which runway you won't be using.
   const scenic = airStart ? scenicAirStart() : null;
-  if (scenic) {
+  const pad = padStart ? world.helipads?.pads[padIndex % world.helipads.pads.length] : null;
+  if (pad) {
+    code.textContent = `Helipad · ${pad.name}`;
+    name.textContent = `${{ hospital: "Hospital", lodge: "Lodge", viewpoint: "Viewpoint" }[pad.kind]} · lit at night`;
+  } else if (scenic) {
     code.textContent = `Air start · ${scenic.place}`;
     name.textContent = `${scenic.line} · ${scenic.altitudeFt.toLocaleString("en-US")} ft`;
   } else if (airStart) {
@@ -5960,6 +6004,11 @@ for (const input of document.querySelectorAll('input[name="area"]')) {
 }
 
 document.querySelector("#airportButton").addEventListener("click", () => {
+  if (padStart && world.helipads?.pads.length) {
+    padIndex = (padIndex + 1) % world.helipads.pads.length;
+    updateAirport();
+    return;
+  }
   if (!AIRPORTS.length) return;
   airportIndex = (airportIndex + 1) % AIRPORTS.length;
   updateAirport();
@@ -5967,8 +6016,9 @@ document.querySelector("#airportButton").addEventListener("click", () => {
 
 document.querySelector("#runwayButton").addEventListener("click", () => {
   const airport = AIRPORTS[airportIndex];
-  const wasAirStart = airStart;
+  const wasAirStart = airStart || padStart;
   airStart = false;
+  padStart = false;
   updateStartModeButtons();
   if (wasAirStart) {
     updateAirport();
@@ -5982,6 +6032,13 @@ document.querySelector("#runwayButton").addEventListener("click", () => {
 
 document.querySelector("#airStartButton").addEventListener("click", () => {
   airStart = true;
+  padStart = false;
+  updateAirport();
+});
+
+document.querySelector("#padStartButton").addEventListener("click", () => {
+  padStart = true;
+  airStart = false;
   updateAirport();
 });
 
@@ -6024,7 +6081,9 @@ document.querySelector("#flightForm").addEventListener("submit", (event) => {
   const glider = Boolean(AIRCRAFT[aircraftId].glider);
   const pose = airStart ? airStartPose(aircraftId) : null;
   const soaringWhy = pose?.why ?? null;
-  if (airStart) world.startTrimmed(airportIndex, pose, fuelFraction);
+  const pad = padStart && AIRCRAFT[aircraftId].helicopter ? world.helipads.pads[padIndex % world.helipads.pads.length] : null;
+  if (pad) world.startOnPad(pad, fuelFraction);
+  else if (airStart) world.startTrimmed(airportIndex, pose, fuelFraction);
   else if (glider) world.startTow(airportIndex);
   else world.start(airportIndex, false, fuelFraction);
   enterFlight(aircraftId, glider ? "SOARING" : "FREE FLIGHT", glider
@@ -6035,7 +6094,8 @@ document.querySelector("#flightForm").addEventListener("submit", (event) => {
       ? "No usable fuel · engine off"
       : scenic ? scenic.line
         : airStart ? `Airborne over ${AIRPORTS[airportIndex].code}`
-          : "Increase throttle to begin your takeoff roll");
+          : AIRCRAFT[aircraftId].helicopter ? "Hold ↑ to raise the collective and lift off"
+            : "Increase throttle to begin your takeoff roll");
 });
 
 // ---------------------------------------------------------------------------
@@ -6664,11 +6724,16 @@ function missionField(spec) {
   return { ...found, end };
 }
 
-const missionNoun = (mission) => ({ tour: "tour", delivery: "delivery", soar: "soaring flight" })[mission.type];
+const missionNoun = (mission) => ({ tour: "tour", delivery: "delivery", soar: "soaring flight", rescue: "rescue" })[mission.type];
 
 function missionReady(mission) {
   if (activeRegion().id !== mission.area || !activeRegion().built || !world.terrainMetadata) return false;
   if (mission.type === "tour" || mission.type === "soar") return true;
+  if (mission.type === "rescue") {
+    const pads = world.helipads;
+    const needed = [mission.start.pad, ...mission.stages.map((stage) => stage.pad)].filter(Boolean);
+    return Boolean(pads?.pads.length) && needed.every((name) => pads.find(name));
+  }
   return Boolean(missionField(mission.from) && missionField(mission.to));
 }
 
@@ -6684,6 +6749,9 @@ function updateMissionLaunch() {
   if (mission.type === "delivery") {
     code.textContent = `${mission.from.code} → ${mission.to.code}`;
     name.textContent = `Runway ${mission.from.runway} to runway ${mission.to.runway}`;
+  } else if (mission.type === "rescue") {
+    code.textContent = mission.start.pad ? `Helipad · ${mission.start.pad}` : "Hover start · Honolulu";
+    name.textContent = `${mission.stages.length} stages · ${mission.stages.at(-1).name}`;
   } else if (mission.type === "soar") {
     code.textContent = `Soaring start · ${AIRCRAFT[mission.aircraft].name}`;
     name.textContent = mission.aloftSec ? "Stay aloft, no engine" : mission.targetAltFt || mission.climbFt ? "Climb on thermals" : `Glide to ${mission.target}`;
@@ -6787,6 +6855,29 @@ function startMission(mission) {
     if (destination && mission.start.mode === "fixed") pose.heading = (Math.atan2(destination.x - pose.x, -(destination.z - pose.z)) * 180 / Math.PI + 360) % 360;
     world.startTrimmed(0, pose, 1);
     setup = { destination, targetName: mission.target, targetSpeed };
+  } else if (mission.type === "rescue") {
+    const pads = world.helipads;
+    const stages = mission.stages.map((stage) => {
+      if (stage.kind === "land") {
+        const pad = pads.find(stage.pad);
+        return { ...stage, x: pad.x, z: pad.z, groundM: pad.y * 10 };
+      }
+      const spot = landmarkToWorld(world.terrainMetadata, stage);
+      return { ...stage, x: spot.x, z: spot.z, groundM: world.getTerrainHeight(spot.x, spot.z) * 10 };
+    });
+    if (mission.start.pad) {
+      world.startOnPad(pads.find(mission.start.pad), 1);
+    } else {
+      const from = landmarkToWorld(world.terrainMetadata, mission.start);
+      world.startTrimmed(0, {
+        x: from.x,
+        z: from.z,
+        y: world.getTerrainHeight(from.x, from.z) + mission.start.agl / FEET_PER_UNIT,
+        heading: mission.start.heading ?? 0,
+        speed: 0,
+      }, 1);
+    }
+    setup = { stages, targetSpeed };
   } else if (mission.type === "tour") {
     const stops = describeTourStops(mission, LANDMARKS[mission.area] ?? [], (landmark) => landmarkToWorld(world.terrainMetadata, landmark));
     const from = landmarkToWorld(world.terrainMetadata, mission.start);
@@ -6833,7 +6924,7 @@ function startMission(mission) {
   missions.begin(mission, setup);
   if (mission.daily) missions.kicker.textContent = `Today's flight · ${mission.title}`;
   updatePauseLabels();
-  enterFlight(aircraftId, { tour: "TOUR", delivery: "DELIVERY", soar: "SOARING" }[mission.type], mission.brief && mission.type === "soar" ? mission.brief : undefined);
+  enterFlight(aircraftId, { tour: "TOUR", delivery: "DELIVERY", soar: "SOARING", rescue: "RESCUE" }[mission.type], mission.brief && (mission.type === "soar" || mission.type === "rescue") ? mission.brief : undefined);
   syncLight();
 }
 
@@ -6843,12 +6934,15 @@ function missionStars(stars, labels) {
 
 function showMissionPassed(mission, { time, best, newBest, stars, count, detail }) {
   const rankUp = career.missionFlown(mission, { time, count });
+  if (mission.type === "rescue") announceCareer([career.milestone("first-rescue")].filter(Boolean), 3500);
   const daily = mission.daily ? career.dailyDone(mission, count) : null;
   const dailyRank = daily?.first ? career.checkRankUp() : null;
   refreshCareer();
   const next = mission.daily ? null : MISSIONS[MISSIONS.indexOf(mission) + 1];
   const labels = mission.type === "tour"
     ? ["Finished the tour", "Within par time", "Kept clear of the terrain"]
+    : mission.type === "rescue"
+      ? ["Rescue complete", "Within par time", "Smooth landing on the pad"]
     : mission.type === "soar"
       ? ["Finished the flight", mission.gainFt != null ? `Climbed ${mission.gainFt.toLocaleString("en-US")} ft` : "Within par time", "Kept clear of the ground"]
       : ["Landed safely", "Good landing", "Within par time"];
@@ -6860,7 +6954,7 @@ function showMissionPassed(mission, { time, best, newBest, stars, count, detail 
   actions.push(["Free flight from here", continueFreeFlight]);
   actions.push(["Back to missions", backToLessons]);
   openLessonCard({
-    kicker: `${mission.daily ? "Today's flight" : { tour: "Tour", delivery: "Delivery", soar: "Flight" }[mission.type]} complete · ${starText(count)}`,
+    kicker: `${mission.daily ? "Today's flight" : { tour: "Tour", delivery: "Delivery", soar: "Flight", rescue: "Rescue" }[mission.type]} complete · ${starText(count)}`,
     tone: "survived",
     title: mission.title,
     cause: `${missionStars(stars, labels)}\n${detail}${daily ? `\n${daily.first ? `Today's flight done: +${daily.award} points, ${daily.streak}-day streak.` : "Today's flight was already done. No new points, but the stars are yours."}` : ""}`,
@@ -6872,7 +6966,7 @@ function showMissionPassed(mission, { time, best, newBest, stars, count, detail 
 
 function showMissionFailed(mission, reason) {
   openLessonCard({
-    kicker: `${{ tour: "Tour", delivery: "Delivery", soar: "Flight" }[mission.type]} · Not quite`,
+    kicker: `${{ tour: "Tour", delivery: "Delivery", soar: "Flight", rescue: "Rescue" }[mission.type]} · Not quite`,
     tone: "retry",
     title: mission.title,
     cause: reason,

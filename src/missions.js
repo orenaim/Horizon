@@ -30,6 +30,9 @@ import {
 //   soar:     { start: {lat, lon, mode: "ridge" | "thermal" | "fixed", ...}, minAglFt, and one
 //               of aloftSec (stay up) / targetAltFt (reach a height) / target (a landmark to reach),
 //               with gainFt or parSec for the second star }
+//   rescue:   { start: {pad} | {lat, lon, agl, heading}, stages: [{kind: "hover", name, lat, lon,
+//               holdSec, radiusM} | {kind: "land", name, pad, loadSec}], parSec, brief, arrival }
+//               A helicopter mission: hover over a spot for the winch, or land on a named helipad.
 // `rank` is the ladder tier (1 Private, 2 Commercial, 3 Captain, 4 Ace): a recommendation, never a lock.
 // `aircraft` is an AIRCRAFT id and `light` a Light preset id. `weather` is
 // optional (a Weather preset id, clear when absent) and `windFrom` turns its
@@ -260,6 +263,102 @@ export const MISSIONS = [
     parSec: 480,
     minAglFt: 400,
     brief: "Warm air rises off the dark rock and is topped by a cumulus. Bank into the lift and circle to stay in it.",
+  },
+  {
+    id: "tahoe-shore-lift",
+    rank: 1,
+    area: "tahoe",
+    type: "rescue",
+    title: "Emerald Bay shore lift",
+    pitch: "Winch a stranded paddler off the rocks at Emerald Bay and fly them back to Stateline.",
+    aircraft: "heli",
+    light: "golden",
+    weather: "clear",
+    start: { pad: "Stateline" },
+    stages: [
+      { kind: "hover", name: "the paddler on the shore", lat: 38.9535, lon: -120.1002, holdSec: 6, radiusM: 35, line: "A paddler is waiting on the rocks at Emerald Bay." },
+      { kind: "land", name: "the Stateline pad", pad: "Stateline" },
+    ],
+    parSec: 420,
+    brief: "Emerald Bay, kayaker stuck on the rocks below the road. Hover over them and hold steady for the winch.",
+    arrival: "Stateline, paddler safe and warm. A clean lift.",
+  },
+  {
+    id: "gc-ledge-lift",
+    rank: 2,
+    area: "grand-canyon",
+    type: "rescue",
+    title: "Hiker on the ledge",
+    pitch: "Lift an injured hiker from a ledge in the inner gorge and bring them up to the rim pad.",
+    aircraft: "heli",
+    light: "midday",
+    weather: "clear",
+    start: { pad: "Grand Canyon Village" },
+    stages: [
+      { kind: "hover", name: "the hiker on the ledge", lat: 36.0771, lon: -112.1282, holdSec: 8, radiusM: 30, line: "The hiker is on a ledge in the gorge below the rim." },
+      { kind: "land", name: "the rim pad", pad: "Grand Canyon Village" },
+    ],
+    parSec: 540,
+    brief: "Grand Canyon Village, injured hiker on a ledge in the inner gorge. Go down over the marker, hold a hover and lift them.",
+    arrival: "Rim pad, hiker handed to the paramedics. Well done.",
+  },
+  {
+    id: "hawaii-night-transfer",
+    rank: 2,
+    area: "hawaii",
+    type: "rescue",
+    title: "Night hospital transfer",
+    pitch: "Pick up a patient at Queen's and fly them across Oʻahu to Tripler, after dark.",
+    aircraft: "heli",
+    light: "night",
+    weather: "clear",
+    start: { lat: 21.2793, lon: -157.8292, agl: 1200, heading: 345 },
+    stages: [
+      { kind: "land", name: "the Queen's pad", pad: "Queen's Medical Center", loadSec: 6, line: "Land on the pad and wait while the patient is loaded." },
+      { kind: "land", name: "the Tripler pad", pad: "Tripler Medical Center" },
+    ],
+    parSec: 480,
+    brief: "Honolulu, patient waiting at Queen's, destination Tripler. The pads are lit; the landing light is on L.",
+    arrival: "Tripler, patient handed over. A calm night flight.",
+  },
+  {
+    id: "teton-summit-rescue",
+    rank: 3,
+    area: "grand-teton",
+    type: "rescue",
+    title: "Teton summit rescue",
+    pitch: "A climber is stuck on the shoulder of the Grand in rising wind. Winch them off and fly them to Jenny Lake.",
+    aircraft: "heli",
+    light: "default",
+    weather: "windy",
+    windFrom: 250,
+    start: { pad: "Jenny Lake" },
+    stages: [
+      { kind: "hover", name: "the climber near the summit", lat: 43.7385, lon: -110.7985, holdSec: 8, radiusM: 30, line: "The climber is on a shoulder below the summit." },
+      { kind: "land", name: "the Jenny Lake pad", pad: "Jenny Lake" },
+    ],
+    parSec: 600,
+    brief: "Jenny Lake, climber injured high on the Grand. Wind is up on the ridge, so come in gently and hold the hover.",
+    arrival: "Jenny Lake, climber on the ground and talking. That was hard flying.",
+  },
+  {
+    id: "rainier-glacier-rescue",
+    rank: 4,
+    area: "rainier",
+    type: "rescue",
+    title: "Glacier rescue at Emmons",
+    pitch: "A climbing party has a casualty on the Emmons Glacier, in a storm. Fly them down to Sunrise.",
+    aircraft: "heli",
+    light: "default",
+    weather: "storm",
+    start: { pad: "Paradise" },
+    stages: [
+      { kind: "hover", name: "the casualty on the glacier", lat: 46.8655, lon: -121.728, holdSec: 8, radiusM: 35, line: "The party is on the Emmons Glacier, in the storm." },
+      { kind: "land", name: "the Sunrise pad", pad: "Sunrise" },
+    ],
+    parSec: 720,
+    brief: "Paradise, a casualty on the Emmons Glacier in poor weather. Stay above the ice, hold a hover and bring them down to Sunrise.",
+    arrival: "Sunrise, casualty with the medics. A steady hand in poor weather.",
   },
   {
     id: "moab-cross-country",
@@ -581,7 +680,125 @@ class DeliveryGoal {
   }
 }
 
-const GOALS = { tour: TourGoal, delivery: DeliveryGoal, soar: SoarGoal };
+/**
+ * Helicopter rescue: a chain of stages. A hover stage wants the helicopter low
+ * over a spot, nearly still, for a few seconds (the winch); a land stage wants
+ * it down on a named pad, with an optional wait while the patient is loaded.
+ * Stars: finish, par time, and a gentle landing on the pad.
+ */
+const WINCH_MIN_AGL_M = 6;
+const WINCH_MAX_AGL_M = 60;
+const WINCH_MAX_KT = 10;
+const PAD_LANDING_M = 9;
+const SMOOTH_FPM = 300;
+
+class RescueGoal {
+  constructor({ stages, parSec, brief, arrival }) {
+    this.stages = stages;
+    this.parSec = parSec;
+    this.brief = brief;
+    this.arrival = arrival;
+    this.index = 0;
+    this.hold = 0;
+    this.stageStart = 0;
+    this.noteUntil = 0;
+    this.note = "";
+    this.landing = null;
+    this.startMetres = null;
+  }
+
+  rewound() {
+    this.hold = 0;
+  }
+
+  advance(flight, note) {
+    this.index += 1;
+    this.hold = 0;
+    this.stageStart = flight.elapsed;
+    this.note = note;
+    this.noteUntil = flight.elapsed + 6;
+    this.startMetres = null;
+  }
+
+  update(dt, flight) {
+    const stage = this.stages[this.index];
+    const metres = Math.hypot(flight.x - stage.x, flight.z - stage.z) * METRES_PER_UNIT;
+    this.startMetres ??= Math.max(metres, 1);
+    const bearing = bearingTo(flight, stage);
+    const where = `${(metres / 1000).toFixed(1)} km`;
+    const count = this.stages.length;
+    const overall = (fraction) => (this.index + Math.min(1, Math.max(0, fraction))) / count;
+    let line;
+    let progress;
+
+    if (stage.kind === "hover") {
+      const agl = flight.altFt / FEET_PER_METRE - stage.groundM;
+      const near = metres <= stage.radiusM;
+      const high = agl > WINCH_MAX_AGL_M;
+      const low = agl < WINCH_MIN_AGL_M;
+      const still = flight.speed <= WINCH_MAX_KT;
+      const ok = near && !high && !low && still && flight.airborne;
+      this.hold = ok ? this.hold + dt : Math.max(0, this.hold - dt * 1.5);
+      if (this.hold >= stage.holdSec) {
+        this.advance(flight, `Winch up. ${stage.name.replace(/^the /, "").replace(/^./, (c) => c.toUpperCase())} is aboard.`);
+        return this.update(0, flight);
+      }
+      if (ok) line = `Hold it there. Winching, ${Math.max(0, Math.ceil(stage.holdSec - this.hold))} s.`;
+      else if (this.note && flight.elapsed < this.noteUntil) line = this.note;
+      else if (!near) line = metres > 400
+        ? `${stage.line ?? "Casualty ahead."} ${(metres / 1000).toFixed(1)} km, bearing ${pad3(bearing)}°. Follow the marker.`
+        : `Over the marker, then hold. ${Math.round(metres)} m to go, bearing ${pad3(bearing)}°.`;
+      else if (high) line = `Too high for the winch. Descend (↓) to within ${feet(Math.round(WINCH_MAX_AGL_M * FEET_PER_METRE))} ft of the ledge.`;
+      else if (low) line = "Too close to the rock. Climb a little.";
+      else line = "Too fast for the winch. Slow down and hold a hover.";
+      progress = overall(near ? stage.holdSec ? this.hold / stage.holdSec : 1 : 1 - Math.min(1, metres / this.startMetres) * 0.5);
+      return {
+        line,
+        label: `${stage.name.replace(/^./, (c) => c.toUpperCase())} · ${near ? `${Math.ceil(stage.holdSec - this.hold)} s` : `${pad3(bearing)}°`}`,
+        value: near ? `${Math.round(Math.max(0, agl) * FEET_PER_METRE)} ft up` : where,
+        progress,
+        marker: { x: stage.x, z: stage.z },
+      };
+    }
+
+    // Land on a pad.
+    const onPad = !flight.airborne && metres <= PAD_LANDING_M;
+    const td = flight.touchdown && flight.touchdown.t >= this.stageStart ? flight.touchdown : null;
+    this.hold = onPad ? this.hold + dt : 0;
+    const wait = stage.loadSec ?? 2;
+    if (this.hold >= wait) {
+      if (this.index === count - 1) {
+        const touch = td && Math.hypot(td.x - stage.x, td.z - stage.z) * METRES_PER_UNIT <= PAD_LANDING_M ? td : null;
+        const smooth = !touch || touch.sinkFpm < SMOOTH_FPM;
+        const par = flight.elapsed <= this.parSec;
+        const stars = [true, par, smooth];
+        const bits = [
+          touch ? `Touchdown at ${feet(Math.round(touch.sinkFpm / 10) * 10)} ft/min.` : "",
+          smooth ? "A smooth landing." : "Aim for a gentler touchdown, under 300 ft/min, for the landing star.",
+          par ? `On time (${minutes(flight.elapsed)}).` : `Par was ${minutes(this.parSec)}; this took ${minutes(flight.elapsed)}.`,
+        ].filter(Boolean);
+        return { pass: true, stars, detail: `${this.arrival} ${bits.join(" ")}` };
+      }
+      this.advance(flight, "Patient aboard. Lift off when you are ready.");
+      return this.update(0, flight);
+    }
+    if (onPad && stage.loadSec) line = `Hold on the pad: loading, ${Math.max(0, Math.ceil(wait - this.hold))} s.`;
+    else if (this.note && flight.elapsed < this.noteUntil) line = this.note;
+    else if (onPad) line = "Down on the pad. Hold still for a moment.";
+    else if (metres > 300) line = `${stage.line ?? `Fly to ${stage.name}.`} ${where}, bearing ${pad3(bearing)}°. Follow the marker.`;
+    else line = `Over ${stage.name} soon. Slow to a hover over the H and ease down onto it.`;
+    progress = overall(onPad ? this.hold / wait : (1 - Math.min(1, metres / this.startMetres)) * 0.9);
+    return {
+      line,
+      label: onPad && stage.loadSec ? "Loading the patient" : `To ${stage.name} · ${pad3(bearing)}°`,
+      value: where,
+      progress,
+      marker: { x: stage.x, z: stage.z },
+    };
+  }
+}
+
+const GOALS = { tour: TourGoal, delivery: DeliveryGoal, soar: SoarGoal, rescue: RescueGoal };
 
 // ---------------------------------------------------------------------------
 // Runtime
