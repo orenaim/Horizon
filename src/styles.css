@@ -1940,6 +1940,75 @@ h1 {
   color: oklch(82% 0.12 154);
 }
 
+
+/* Time of day: one row of chips, each with a swatch of its own sky. */
+.light-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+  gap: var(--space-sm);
+}
+
+.light-option {
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-sm);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: border-color 150ms var(--ease-out), background 150ms var(--ease-out), transform 150ms var(--ease-out);
+}
+
+.light-option:hover {
+  border-color: var(--navy);
+  transform: translateY(-0.125rem);
+}
+
+.choice input:focus-visible + .light-option {
+  outline: 0.1875rem solid var(--orange);
+  outline-offset: 0.1875rem;
+}
+
+.choice input:checked + .light-option {
+  color: var(--paper-raised);
+  border-color: var(--navy-dark);
+  background: var(--navy-dark);
+}
+
+.light-name {
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.light-swatch {
+  height: 0.875rem;
+  border-radius: 0.25rem;
+  background: linear-gradient(to top, oklch(86% 0.06 230), oklch(72% 0.1 235));
+}
+
+.light-option[data-light="morning"] .light-swatch {
+  background: linear-gradient(to top, oklch(88% 0.07 70), oklch(70% 0.1 235));
+}
+
+.light-option[data-light="midday"] .light-swatch {
+  background: linear-gradient(to top, oklch(88% 0.04 220), oklch(58% 0.14 245));
+}
+
+.light-option[data-light="golden"] .light-swatch {
+  background: linear-gradient(to top, oklch(82% 0.14 70), oklch(58% 0.09 245));
+}
+
+.light-option[data-light="dusk"] .light-swatch {
+  background: linear-gradient(to top, oklch(70% 0.16 50), oklch(32% 0.1 270));
+}
+
+.light-option[data-light="night"] .light-swatch {
+  background: linear-gradient(to top, oklch(30% 0.07 260), oklch(13% 0.04 265));
+}
+
 /* The instructor: one line and one number, under the top bar, never over the
    horizon ahead. */
 .lesson-strip {

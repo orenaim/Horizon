@@ -23,6 +23,7 @@ Open `http://127.0.0.1:5173`.
 - `G`: landing gear (it stays down while the wheels are on the ground)
 - `B`: speedbrake in the air, wheel brakes on the ground
 - `C`: cockpit/chase camera
+- `L`: landing light on or off (dusk and night only)
 - Drag: look around (chase orbits the aircraft, cockpit turns your head)
 - `P` or `Esc`: pause
 - `R`: rewind five seconds
@@ -773,6 +774,32 @@ flat base, and are tinted per puff by height within the cloud and by how each
 faces the sun — which is what separates a cumulus from a cluster of white
 spheres. The whole field is one instanced draw call and drifts downwind, wrapping
 per cloud rather than per puff.
+
+### Time of day
+
+The setup screen's **Light** row (free flight) picks the hour: Morning, Midday,
+Golden hour, Dusk or Night. "Default" is the area's own hand-tuned light and is
+the exact look the game always had, so nothing changes unless you choose
+something else. Each preset (`src/daylight.js`) sets the sun's elevation and
+azimuth, sun and hemisphere colour and strength, the sky gradient (run up from
+the horizon itself, with a warm bloom and sun disc around the sun's bearing),
+haze colour and density (blended with the area's own so a dusty canyon stays
+dusty), ocean and lake colour and glitter, cloud tint and exposure. At night the
+glitter is moonlight, the sky gets procedural stars and a moon (all in the sky
+shader, no textures), and the terrain is lit by a faint moon and a dark
+hemisphere. The setup preview follows the choice. Flight school always uses the
+default light.
+
+Dusk and night add lights, none of them dynamic: the runway edge, centreline,
+threshold (green) and approach lights already in the airfield scenery grow
+brighter; every airfield gets a white-and-green rotating beacon; and the larger
+towns of each area (hand-placed in `TOWNS`, for Honolulu, Kauaʻi, Grand Canyon
+Village and Tusayan, the Tahoe shore, Moab, Jackson and a few more) are clusters
+of warm sprites, all in one additive point cloud. The landing light is a single
+additive pool laid where the beam meets the ground ahead of the aircraft (`L`
+toggles it), so a night approach lights the runway you are aiming at. In the
+cockpit view a little ambient light keeps the instruments readable. On
+touch devices the town lights are halved and the beam is marched more coarsely.
 
 ### Imagery, and why not Google Earth
 
