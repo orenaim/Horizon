@@ -974,8 +974,8 @@ recommends. Screenshots are in `docs/career/`.
 Exploring now earns rank too (`src/career.js`, `src/landmarks.js`). The **Atlas**
 button on the setup screen (next to Logbook) opens one page per area listing
 every place as a stamp: found ones show their name, fact and date, the rest show
-"???" and a vague hint ("A lake, about 15 km south-east of the middle of the
-map"). Screenshots are in `docs/atlas/`.
+"???" and a clue ("A round glacial lake at the foot of the main peaks,
+north-west of Jackson Hole Airport"). Screenshots are in `docs/atlas/`.
 
 - **What counts.** Every landmark callout you meet, every airfield you land on
   (a touchdown on its pavement), and 3 new hidden discoveries per area (a
@@ -1015,6 +1015,8 @@ day, weather and goal. Screenshots are in `docs/daily/`.
 - **Points.** 10 for the first completion each day, plus 2 for each extra day of
   streak up to 5 days. They count toward the career rank.
 - Stored in `horizon.career.v1` under `daily`; "Reset career" clears it.
+- Every landmark now has a hand-written Atlas hint: a direction from an airport or
+  a known feature, and what it looks like.
 - The Angels Window hidden discovery moved onto the DEM's rim, after QA found it
   over the river corridor.
 
