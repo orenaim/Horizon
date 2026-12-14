@@ -9,6 +9,7 @@ import { LANDMARKS, LandmarkCallouts, landmarkToWorld } from "./landmarks.js";
 import { enableModelInspector } from "./model-inspector.js";
 import { FlightSchool, LESSONS, formatLessonTime, loadProgress } from "./school.js";
 import { buildGliderModel, TowTug } from "./glider.js";
+import { buildHelicopterModel, spinRotors } from "./helicopter.js";
 import { LiftField, SoaringVisuals } from "./soaring.js";
 import { Weather, WEATHER, weatherById } from "./weather.js";
 import { Career, RANKS } from "./career.js";
@@ -259,6 +260,47 @@ const AIRCRAFT = {
     maxFuelBurn: 0,
     fuelBurnCurve: 1,
   },
+  heli: {
+    name: "Utility Helicopter",
+    code: "HELI",
+    type: "Light helicopter",
+    helicopter: true,
+    // `cruise` is the fastest the cyclic asks for; `takeoff` is only used as
+    // the speed below which the sound and HUD call it a hover.
+    cruise: 100,
+    takeoff: 20,
+    maxSpeed: 120,
+    power: 10,
+    lift: 0.005,
+    color: 0xe9eef0,
+    accent: 0xd9482b,
+    scale: 1,
+    modelScale: 0.1,
+    chaseDistance: 1.8,
+    chaseHeight: 0.55,
+    cockpitOffset: 0.2,
+    steerRadius: 1.2,
+    flapTravel: 6,
+    // Skids do not retract.
+    fixedGear: true,
+    gearDrag: 0,
+    flapDrag: 0,
+    airbrakeDrag: 0,
+    brakingG: 0.4,
+    loadLimit: 2.5,
+    controlRate: 0.6,
+    maxBank: 0.4,
+    maxPitch: 0.3,
+    fuelCapacity: 400,
+    fuelUnit: "L",
+    fuelKind: "Jet A-1",
+    fuelCapacityLabel: "usable",
+    fuelPrecision: 0,
+    cruiseFuelBurn: 150,
+    idleFuelBurn: 60,
+    maxFuelBurn: 230,
+    fuelBurnCurve: 1,
+  },
 };
 
 // --- Flight model constants -------------------------------------------------
@@ -269,6 +311,8 @@ const AXIS_Y = new THREE.Vector3(0, 1, 0);
 
 const KNOTS_TO_WORLD = 0.0514444;
 const GRAVITY_WORLD = 0.981;
+// The collective setting at which the rotor just carries the machine's weight.
+const HELI_HOVER_COLLECTIVE = 0.58;
 const CL_MAX = 1.6;
 const CL_PER_RADIAN = 4.5;
 const INDUCED_DRAG = 2;
@@ -996,6 +1040,16 @@ const aircraftSilhouettes = {
     <path d="M10 25 L26 25" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
     <circle cx="32" cy="26" r="2.1"/>
   `,
+  heli: `
+    <path d="M26 18 Q36 11 52 12 L64 14 L68 22 Q66 29 50 30 L34 30 Q24 28 26 18 Z"/>
+    <path d="M66 17 L112 17 L112 20 L68 24 Z"/>
+    <path d="M108 8 L112 8 L114 22 L110 22 Z"/>
+    <path d="M12 8 L98 6 L98 8 L12 10 Z"/>
+    <path d="M52 8 L56 8 L56 13 L52 13 Z"/>
+    <path d="M30 18 Q34 14 42 14 L44 21 L30 21 Z" fill="var(--silhouette-cutout)"/>
+    <path d="M24 35 L66 35" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    <path d="M34 30 L33 35 M56 30 L57 35" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  `,
   f35: `
     <path d="M4 20 L18 16 L40 14 L66 14 L92 16 L108 18 L114 21 L108 24 L90 26 L64 27 L34 26 L14 24 Z"/>
     <path d="M27 14 Q33 6 46 6 Q58 6 62 14 Z"/>
@@ -1349,7 +1403,7 @@ document.querySelector("#app").innerHTML = `
         <span class="metric"><span class="metric-value" id="altitudeValue">0000</span><span class="metric-label">Feet</span></span>
         <span class="metric"><span class="metric-value" id="headingValue">082</span><span class="metric-label">Heading</span></span>
         <span class="metric metric--wind" id="windMetric" hidden><span class="metric-value"><span class="wind-arrow" id="windArrow" aria-hidden="true">↓</span> <span id="windValue">00</span></span><span class="metric-label" id="windLabel">Wind</span></span>
-        <span class="metric metric--powered"><span class="metric-value" id="throttleValue">00</span><span class="metric-label">Throttle %</span></span>
+        <span class="metric metric--powered"><span class="metric-value" id="throttleValue">00</span><span class="metric-label"><span class="hint-plane">Throttle %</span><span class="hint-heli">Power %</span></span></span>
         <span class="metric metric--fuel metric--powered" id="fuelMetric"><span class="metric-value" id="fuelValue">100</span><span class="metric-label">Fuel %</span></span>
         <span class="metric"><span class="metric-value" id="flapsValue">0</span><span class="metric-label">Flaps °</span></span>
         <span class="metric"><span class="metric-value" id="gearValue">Down</span><span class="metric-label">Gear</span></span>
@@ -1387,12 +1441,12 @@ document.querySelector("#app").innerHTML = `
     </section>
 
     <aside id="controlHint" class="control-hint" aria-label="Flight controls">
-      <span class="hint-item"><span class="key">W S</span> Pitch</span>
-      <span class="hint-item"><span class="key">A D</span> Roll</span>
-      <span class="hint-item"><span class="key">Q E</span> Rudder</span>
-      <span class="hint-item hint-powered"><span class="key">↑ ↓</span> Throttle</span>
-      <span class="hint-item"><span class="key">F V</span> Flaps</span>
-      <span class="hint-item"><span class="key">B</span> <span class="hint-powered">Brakes</span><span class="hint-glider">Airbrakes</span></span>
+      <span class="hint-item"><span class="key">W S</span> <span class="hint-plane">Pitch</span><span class="hint-heli">Forward / back</span></span>
+      <span class="hint-item"><span class="key">A D</span> <span class="hint-plane">Roll</span><span class="hint-heli">Slide left / right</span></span>
+      <span class="hint-item"><span class="key">Q E</span> <span class="hint-plane">Rudder</span><span class="hint-heli">Turn</span></span>
+      <span class="hint-item hint-powered"><span class="key">↑ ↓</span> <span class="hint-plane">Throttle</span><span class="hint-heli">Climb / descend</span></span>
+      <span class="hint-item hint-fixed"><span class="key">F V</span> Flaps</span>
+      <span class="hint-item hint-fixed"><span class="key">B</span> <span class="hint-powered">Brakes</span><span class="hint-glider">Airbrakes</span></span>
       <span class="hint-item hint-glider"><span class="key">T</span> Release tow</span>
       <span class="hint-item"><span class="key">C</span> Camera · drag to orbit</span>
     </aside>
@@ -1439,6 +1493,7 @@ document.querySelector("#app").innerHTML = `
         <button id="soundButton" type="button" aria-pressed="true">Sound · On</button>
         <button id="turbulenceButton" type="button" aria-pressed="false">Calm turbulence · Off</button>
         <button id="cloudsButton" type="button">Clouds · High</button>
+        <button id="heliModeButton" class="heli-only" type="button" aria-pressed="false">Handling · Stabilised</button>
         <button id="assistButton" class="glider-only" type="button" aria-pressed="false">Soaring assist · Off</button>
         <button id="exitButton" type="button">Return to flight setup</button>
       </div>
@@ -1576,6 +1631,10 @@ class FlightWorld {
     // frame rather than replacing them, so a Bluetooth keyboard on an iPad
     // keeps working alongside the touch controls.
     this.stick = { pitch: 0, roll: 0, throttle: 0 };
+    // Helicopter handling: false is Stabilised (auto-level, holds a hover), true is Manual.
+    this.heliManual = false;
+    this.hoverTime = 0;
+    this.hoverDone = false;
     // Clock, wind and sky for every lake shaded into the ground; the ocean has
     // its own copies, since a ShaderMaterial clones what it is given.
     this.waterUniforms = {
@@ -1672,6 +1731,13 @@ class FlightWorld {
       // "Reset on approach" trims it to the approach attitude so a hands-off
       // final stays on the glidepath, and it is cleared at touchdown.
       pitchTrim: 0,
+      // Helicopter only: ground velocity, collective lever (0..1), yaw rate
+      // and rotor speed (1 is flight speed).
+      vx: 0,
+      vz: 0,
+      collective: 0.58,
+      yawRate: 0,
+      rotorRpm: 0.5,
     };
   }
 
@@ -3427,6 +3493,7 @@ class FlightWorld {
 
   buildAirframe(spec) {
     if (spec.code === "GLIDER") return buildGliderModel(spec.modelScale);
+    if (spec.code === "HELI") return buildHelicopterModel(spec.modelScale);
     if (spec.code === "C172") {
       const source = c172Source();
       return source
@@ -3844,6 +3911,14 @@ class FlightWorld {
     plane.userData.bellyGearDown = belly;
     plane.userData.bellyGearUp = clean.isEmpty() ? belly : -clean.min.y;
 
+    // A model that knows where it touches the ground says so (a helicopter's
+    // rotor would otherwise make it ten metres wide).
+    if (plane.userData.fixedContactPoints) {
+      const scale = plane.scale.x;
+      plane.userData.contactPoints = plane.userData.fixedContactPoints.map((point) => point.clone().multiplyScalar(scale));
+      plane.userData.contactPoints[0].y = -belly;
+      return;
+    }
     plane.userData.contactPoints = [
       new THREE.Vector3(0, -belly, 0),
       new THREE.Vector3(-halfSpan, 0, 0),
@@ -3890,8 +3965,16 @@ class FlightWorld {
     // Start with the undercarriage already where the switch says, rather than
     // watching it cycle for five seconds after every air start.
     this.state.gearPosition = this.state.gear ? 1 : 0;
-    this.state.flaps = airStart || spec.glider ? 0 : 10;
+    this.state.flaps = airStart || spec.glider || spec.helicopter ? 0 : 10;
     this.state.flapPosition = this.state.flaps;
+    if (spec.helicopter) {
+      // On the pad, rotor turning at idle; in the air, already at flight speed.
+      this.state.velocity = 0;
+      this.state.throttle = 0.3;
+      this.state.rotorRpm = airStart ? 1 : 0.5;
+      this.hoverTime = 0;
+      this.hoverDone = false;
+    }
     this.history = [];
     this.placeChaseCamera();
   }
@@ -4012,6 +4095,15 @@ class FlightWorld {
    * speed with the power that holds it there.
    */
   resetOnApproach(seconds = APPROACH_SECONDS) {
+    if (AIRCRAFT[this.aircraftId].helicopter) {
+      // A helicopter has no final to fly: hover a little above the pad.
+      const airport = AIRPORTS[this.airportIndex];
+      this.startTrimmed(this.airportIndex, {
+        x: airport.x, z: airport.z, heading: airport.heading, speed: 0,
+        y: this.getTerrainHeight(airport.x, airport.z) + 4,
+      });
+      return;
+    }
     this.start(this.airportIndex, true, this.startFuelFraction);
     const spec = AIRCRAFT[this.aircraftId];
     const aero = aeroModel(spec);
@@ -4079,6 +4171,15 @@ class FlightWorld {
   startTrimmed(airportIndex, { x, z, y, heading, speed }, fuelFraction = this.startFuelFraction) {
     this.start(airportIndex, true, fuelFraction);
     const spec = AIRCRAFT[this.aircraftId];
+    if (spec.helicopter) {
+      // A hover: no speed, level, the collective at the setting that holds it.
+      this.state.position.set(x, y, z);
+      this.state.heading = THREE.MathUtils.degToRad(heading);
+      this.state.collective = HELI_HOVER_COLLECTIVE;
+      this.state.throttle = 0.45;
+      this.placeChaseCamera();
+      return;
+    }
     const aero = aeroModel(spec);
     const state = this.state;
     const airspeed = speed * KNOTS_TO_WORLD;
@@ -4129,6 +4230,11 @@ class FlightWorld {
       fuel: this.state.fuel,
       engineRunning: this.state.engineRunning,
       pitchTrim: this.state.pitchTrim,
+      vx: this.state.vx,
+      vz: this.state.vz,
+      collective: this.state.collective,
+      yawRate: this.state.yawRate,
+      rotorRpm: this.state.rotorRpm,
       tow: this.tow ? { ...this.tow } : null,
     };
   }
@@ -4151,6 +4257,10 @@ class FlightWorld {
   updateFlight(dt) {
     if (!this.running || this.paused || this.crashed) return;
     const spec = AIRCRAFT[this.aircraftId];
+    if (spec.helicopter) {
+      this.updateHelicopter(dt, spec);
+      return;
+    }
     const controlRate = spec.controlRate ?? 0.62;
     const aero = aeroModel(spec);
     const clampAxis = (value) => THREE.MathUtils.clamp(value, -1, 1);
@@ -4428,6 +4538,181 @@ class FlightWorld {
     this.history.push(this.snapshot());
   }
 
+  /**
+   * The helicopter's own flight model, used instead of the fixed-wing one.
+   *
+   * Stabilised (the default) is a velocity-command system: the cyclic asks for a
+   * ground velocity, the collective for a climb rate, the pedals for a turn,
+   * and letting go of everything holds the hover. Manual is the real thing in
+   * outline: the collective sets rotor thrust, the cyclic tilts it, and
+   * nothing is held for you.
+   */
+  updateHelicopter(dt, spec) {
+    const state = this.state;
+    const { clamp, lerp, smoothstep } = THREE.MathUtils;
+    const key = (name) => (this.keys.has(name) ? 1 : 0);
+    // Forward and right are positive, whatever the airplane keys mean.
+    const forwardIn = clamp(key("w") - key("s") + this.stick.pitch, -1, 1);
+    const rightIn = -clamp(key("a") - key("d") + this.stick.roll, -1, 1);
+    const pedal = key("e") - key("q");
+    const collectiveIn = clamp(key("arrowup") - key("arrowdown") + this.stick.throttle, -1, 1);
+    const manual = this.heliManual;
+    const running = state.engineRunning;
+    const position = state.position;
+    const skidY = this.plane.userData.contactPoints?.[0]?.y ?? -0.14;
+    const aglM = Math.max(0, (position.y + skidY - this.getTerrainHeight(position.x, position.z)) * 10);
+
+    // Engine, fuel and rotor speed. The rotor idles slowly on the pad until the
+    // pilot asks for something, then comes up to flight speed in a couple of seconds.
+    const speedWorld = Math.hypot(state.vx, state.vz);
+    const load = running ? clamp(0.2 + state.collective * 0.6 + 0.2 * Math.min(1, speedWorld / (60 * KNOTS_TO_WORLD)), 0, 1) : 0;
+    state.throttle = load;
+    if (running) {
+      state.fuel = Math.max(0, state.fuel - (lerp(spec.idleFuelBurn, spec.maxFuelBurn, load) * dt) / 3600);
+      if (state.fuel <= 0) {
+        state.engineRunning = false;
+        state.throttle = 0;
+        this.onFuelExhausted?.();
+      }
+    }
+    const wantsLift = this.airborne || Math.abs(collectiveIn) > 0.02 || state.rotorRpm > 0.9;
+    const rpmTarget = state.engineRunning ? (wantsLift ? 1 : 0.5) : 0;
+    state.rotorRpm += (rpmTarget - state.rotorRpm) * Math.min(1, dt * (state.engineRunning ? 0.9 : 0.12));
+    // With the engine out the spinning rotor still carries the autorotation.
+    const spool = state.engineRunning ? smoothstep(state.rotorRpm, 0.7, 0.97) : 1;
+
+    // Wind: the weather's, or a lesson's.
+    let windX = 0;
+    let windZ = 0;
+    if (this.lessonWind) {
+      windX = this.lessonWind.x;
+      windZ = this.lessonWind.z;
+    } else if (this.weather.active) {
+      windX = this.weather.windVelocity.x;
+      windZ = this.weather.windVelocity.y;
+    }
+
+    const sin = Math.sin(state.heading);
+    const cos = Math.cos(state.heading);
+    const fwdX = sin;
+    const fwdZ = -cos;
+    const rightX = cos;
+    const rightZ = sin;
+    const airborne = this.airborne;
+
+    // --- Vertical -----------------------------------------------------------
+    let vs = state.verticalSpeed;
+    let thrust = 0;
+    if (!manual) {
+      let target;
+      if (!state.engineRunning) target = -0.32;
+      else target = collectiveIn >= 0 ? collectiveIn * 0.55 : collectiveIn * 0.4;
+      if (target > 0) target *= spool;
+      // Gentle ground effect: the closer to the ground, the slower the descent
+      // it will allow, so a "let go and sink" landing is always a soft one.
+      target = Math.max(target, -(0.08 + 0.04 * aglM));
+      if (!airborne && (target < 0.03 || spool < 1)) target = Math.min(target, 0);
+      vs += (target - vs) * Math.min(1, dt * 2.2);
+      state.collective = HELI_HOVER_COLLECTIVE + clamp(vs / 0.55, -1, 1) * 0.3;
+    } else {
+      state.collective = clamp(state.collective + collectiveIn * dt * 0.22, 0, 1);
+      thrust = state.engineRunning
+        ? (0.3 + state.collective * 1.2) * spool * (1 + 0.1 * Math.exp(-aglM / 5))
+        : 0.55 + 0.25 * state.collective;
+      const tilt = Math.max(Math.cos(state.pitch) * Math.cos(state.roll), 0.5);
+      vs += (GRAVITY_WORLD * (thrust * tilt - 1) - vs * 0.6) * dt;
+      // On the skids the ground carries the weight.
+      if (!airborne && vs < 0) vs = 0;
+    }
+
+    // --- Horizontal and attitude -------------------------------------------
+    const pitchRate = Math.min(1, dt * (manual ? 1.6 : 3));
+    if (!airborne) {
+      // Skids grip: the machine stays put, level, and turns on the spot.
+      const grip = Math.exp(-dt * 5);
+      state.vx *= grip;
+      state.vz *= grip;
+      state.pitch += (0 - state.pitch) * Math.min(1, dt * 4);
+      state.roll += (0 - state.roll) * Math.min(1, dt * 4);
+    } else if (!manual) {
+      const toWorld = KNOTS_TO_WORLD;
+      const forwardSpeed = forwardIn >= 0 ? forwardIn * spec.cruise : forwardIn * 30;
+      const sideSpeed = rightIn * 40;
+      const hold = 0.88;
+      const targetX = (fwdX * forwardSpeed + rightX * sideSpeed) * toWorld + windX * (1 - hold);
+      const targetZ = (fwdZ * forwardSpeed + rightZ * sideSpeed) * toWorld + windZ * (1 - hold);
+      const rate = Math.min(1, dt * (forwardIn || rightIn ? 0.7 : 1.4));
+      state.vx += (targetX - state.vx) * rate;
+      state.vz += (targetZ - state.vz) * rate;
+      const along = state.vx * fwdX + state.vz * fwdZ;
+      const across = state.vx * rightX + state.vz * rightZ;
+      const leanForward = clamp(along / (60 * toWorld), -1, 1) * 0.3;
+      const leanRight = clamp(across / (35 * toWorld), -1, 1) * 0.28;
+      state.pitch += (-leanForward - state.pitch) * pitchRate;
+      state.roll += (-leanRight - state.roll) * pitchRate;
+    } else {
+      const maxTilt = 0.45;
+      state.pitch += (-forwardIn * maxTilt - state.pitch) * pitchRate;
+      state.roll += (-rightIn * maxTilt - state.roll) * pitchRate;
+      const aForward = -GRAVITY_WORLD * thrust * Math.sin(state.pitch) * Math.cos(state.roll);
+      const aRight = -GRAVITY_WORLD * thrust * Math.sin(state.roll);
+      const drag = 0.09;
+      state.vx += ((fwdX * aForward + rightX * aRight) - (state.vx - windX) * drag) * dt;
+      state.vz += ((fwdZ * aForward + rightZ * aRight) - (state.vz - windZ) * drag) * dt;
+    }
+
+    // --- Yaw ------------------------------------------------------------------
+    // Manual feels the rotor's torque: more collective swings the nose, and
+    // the pedals have to answer it. Stabilised does that for you.
+    const torque = manual && state.engineRunning ? -(state.collective - HELI_HOVER_COLLECTIVE) * 0.5 : 0;
+    const yawTarget = pedal * (manual ? 1 : 0.9) + (airborne ? torque : 0);
+    state.yawRate += (yawTarget - state.yawRate) * Math.min(1, dt * (manual ? 1.5 : 3.5));
+    state.heading += state.yawRate * dt * (airborne ? 1 : 0.5);
+
+    // --- Move -----------------------------------------------------------------
+    position.x += state.vx * dt;
+    position.z += state.vz * dt;
+    position.y += vs * dt;
+    if (airborne && this.weather.active && !this.lessonWind) {
+      position.y += this.weather.vertical * dt * (manual ? 1 : 0.5);
+      state.roll += this.weather.rollKick * dt;
+    }
+    const overGround = Math.hypot(state.vx, state.vz);
+    state.verticalSpeed = vs;
+    state.velocity = overGround / KNOTS_TO_WORLD;
+    state.gamma = clamp(Math.atan2(vs, Math.max(overGround, 0.02)), -1.3, 1.3);
+    state.aileron = state.roll;
+
+    this.updateGear(dt);
+    if (this.resolveImpact(overGround, dt)) return;
+    // Resting on the skids is not sinking.
+    vs = state.verticalSpeed;
+
+    // Hovering: off the ground, almost still, for a few seconds.
+    const hovering = this.airborne && aglM > 3 && state.velocity < 8 && Math.abs(vs) < 0.1;
+    this.hoverTime = hovering ? this.hoverTime + dt : 0;
+    if (this.hoverTime >= 4 && !this.hoverDone) {
+      this.hoverDone = true;
+      this.onHover?.();
+    }
+
+    this.plane.position.copy(position);
+    this.plane.rotation.set(state.pitch + this.weather.pitchKick, -state.heading, state.roll);
+    const controls = this.plane.userData.controls;
+    if (controls) {
+      spinRotors(controls, dt, state.rotorRpm);
+      // From the cockpit the blurred rotor would be a dark smear across the sky.
+      controls.disc.visible = this.cameraMode !== "cockpit";
+      if (controls.cyclic) {
+        controls.cyclic.rotation.x = -forwardIn * 0.3;
+        controls.cyclic.rotation.z = -rightIn * 0.3;
+      }
+    }
+    this.vario += (vs * 10 - this.vario) * Math.min(1, dt / 0.8);
+    if (this.history.length > 900) this.history.shift();
+    this.history.push(this.snapshot());
+  }
+
   /** Upward normal of the terrain, from four height samples around a point. */
   terrainNormal(x, z) {
     const step = 1.5;
@@ -4513,11 +4798,15 @@ class FlightWorld {
     const settling = !this.airborne && this.state.verticalSpeed <= 0;
     const lift = settling ? deepest : Math.max(0, deepest);
 
-    const velocity = new THREE.Vector3(
-      Math.sin(this.state.heading) * speedWorld,
-      this.state.verticalSpeed,
-      -Math.cos(this.state.heading) * speedWorld,
-    );
+    const helicopter = AIRCRAFT[this.aircraftId].helicopter;
+    // A helicopter moves where its velocity says, not where its nose points.
+    const velocity = helicopter
+      ? new THREE.Vector3(this.state.vx, this.state.verticalSpeed, this.state.vz)
+      : new THREE.Vector3(
+        Math.sin(this.state.heading) * speedWorld,
+        this.state.verticalSpeed,
+        -Math.cos(this.state.heading) * speedWorld,
+      );
     // A wall is taken head-on; open ground is taken along its slope.
     const normal = hitObstacle
       ? new THREE.Vector3(-velocity.x, 0, -velocity.z).normalize()
@@ -4529,7 +4818,9 @@ class FlightWorld {
       normalSpeed: closing * 10,
       groundSpeedKt: this.state.velocity,
       bankDeg: Math.abs(THREE.MathUtils.radToDeg(this.state.roll)),
-      pitchDeg: THREE.MathUtils.radToDeg(this.state.pitch),
+      // Skids take a nose-low flare in their stride: forward flight leans the
+      // whole machine over, and that is not a nose-first arrival.
+      pitchDeg: Math.max(THREE.MathUtils.radToDeg(this.state.pitch), helicopter ? -12 : -90),
       gearDown: this.state.gear,
       surface: hitObstacle ? "obstacle" : this.surfaceAt(contact.x, contact.z),
       // World units per second to feet per minute.
@@ -5124,6 +5415,9 @@ const AIR_START_SPEED_FACTOR = 1.6;
 // Over an airport, the aircraft starts this high above the field (800 m).
 const AIRPORT_AIR_START_AGL = 80;
 const AIR_START_MIN_CLEARANCE_FT = 1000;
+// A helicopter's hover start: 60 m over an airport, 300 ft over a scenic spot.
+const HELI_START_AGL = 6;
+const HELI_SCENIC_AGL = 300;
 const FEET_PER_UNIT = 32.8084;
 
 /**
@@ -5185,7 +5479,8 @@ function soaringPose(speed) {
 
 /** Where an air start puts the aircraft: world position, heading and speed. */
 function airStartPose(aircraftId) {
-  const speed = AIRCRAFT[aircraftId].takeoff * AIR_START_SPEED_FACTOR;
+  const helicopter = Boolean(AIRCRAFT[aircraftId].helicopter);
+  const speed = helicopter ? 0 : AIRCRAFT[aircraftId].takeoff * AIR_START_SPEED_FACTOR;
   const soaring = AIRCRAFT[aircraftId].glider && airportIndex === 0 && world.terrainMetadata ? soaringPose(speed) : null;
   if (soaring) return soaring;
   const scenic = scenicAirStart();
@@ -5194,7 +5489,7 @@ function airStartPose(aircraftId) {
     return {
       x: airport.x,
       z: airport.z,
-      y: world.getTerrainHeight(airport.x, airport.z) + AIRPORT_AIR_START_AGL,
+      y: world.getTerrainHeight(airport.x, airport.z) + (helicopter ? HELI_START_AGL : AIRPORT_AIR_START_AGL),
       heading: airport.heading,
       speed,
     };
@@ -5211,6 +5506,10 @@ function airStartPose(aircraftId) {
         x + Math.cos(angle) * ring * 30, z + Math.sin(angle) * ring * 30));
     }
   }
+  // A helicopter hovers low over the spot, close enough to see the detail.
+  if (helicopter) {
+    return { x, z, y: ground + HELI_SCENIC_AGL / FEET_PER_UNIT, heading: scenic.heading, speed };
+  }
   const y = Math.max(scenic.altitudeFt, AIR_START_MIN_CLEARANCE_FT) / FEET_PER_UNIT;
   return {
     x,
@@ -5223,10 +5522,13 @@ function airStartPose(aircraftId) {
 
 function updateStartModeButtons() {
   const glider = Boolean(AIRCRAFT[selectedAircraftId()].glider);
+  const heli = Boolean(AIRCRAFT[selectedAircraftId()].helicopter);
   const runwayButton = document.querySelector("#runwayButton");
   const airButton = document.querySelector("#airStartButton");
-  runwayButton.innerHTML = glider ? '<span aria-hidden="true">⇥</span> Tow launch' : '<span aria-hidden="true">⇥</span> Runway';
-  airButton.innerHTML = glider ? '<span aria-hidden="true">↗</span> Soaring start' : '<span aria-hidden="true">↗</span> Air start';
+  runwayButton.innerHTML = glider ? '<span aria-hidden="true">⇥</span> Tow launch'
+    : heli ? '<span aria-hidden="true">⇥</span> On the ground' : '<span aria-hidden="true">⇥</span> Runway';
+  airButton.innerHTML = glider ? '<span aria-hidden="true">↗</span> Soaring start'
+    : heli ? '<span aria-hidden="true">↗</span> Hover start' : '<span aria-hidden="true">↗</span> Air start';
   document.querySelector("#runwayButton").setAttribute("aria-pressed", String(!airStart));
   document.querySelector("#airStartButton").setAttribute("aria-pressed", String(airStart));
 }
@@ -5540,6 +5842,26 @@ assistButton.addEventListener("click", () => {
   saveSoaringPrefs();
   updateAssistButton();
 });
+const HELI_PREFS = "horizon.helicopter.v1";
+const heliModeButton = document.querySelector("#heliModeButton");
+function updateHeliModeButton() {
+  heliModeButton.textContent = `Handling · ${world.heliManual ? "Manual" : "Stabilised"}`;
+  heliModeButton.setAttribute("aria-pressed", String(world.heliManual));
+}
+try {
+  world.heliManual = JSON.parse(localStorage.getItem(HELI_PREFS) ?? "{}")?.manual === true;
+} catch {
+  world.heliManual = false;
+}
+updateHeliModeButton();
+heliModeButton.addEventListener("click", () => {
+  world.heliManual = !world.heliManual;
+  try {
+    localStorage.setItem(HELI_PREFS, JSON.stringify({ manual: world.heliManual }));
+  } catch { /* the choice lasts for this visit */ }
+  updateHeliModeButton();
+});
+world.onHover = () => announceCareer([career.milestone("first-hover")].filter(Boolean));
 world.onLift = (mode) => {
   if (soaringPrefs.hinted) return;
   soaringPrefs.hinted = true;
@@ -5590,6 +5912,9 @@ world.onFrame = (dt) => {
     flapPosition: state.flapPosition,
     vario: world.vario,
     glider: Boolean(AIRCRAFT[world.aircraftId].glider),
+    helicopter: Boolean(AIRCRAFT[world.aircraftId].helicopter),
+    rotorRpm: state.rotorRpm,
+    climb: state.verticalSpeed * 10,
     towing: Boolean(world.tow && world.tow.phase !== "released"),
     windKt: world.weather.active ? world.weather.windKt : 0,
     rain: world.weather.rain,
@@ -5664,6 +5989,7 @@ document.querySelector("#airStartButton").addEventListener("click", () => {
 function enterFlight(aircraftId, modeLabel, message) {
   sound.start();
   document.body.classList.toggle("is-glider", Boolean(AIRCRAFT[aircraftId].glider));
+  document.body.classList.toggle("is-heli", Boolean(AIRCRAFT[aircraftId].helicopter));
   setup.classList.add("is-hidden");
   setup.setAttribute("aria-hidden", "true");
   hud.classList.add("is-visible");
@@ -6941,6 +7267,7 @@ setInterval(() => {
   }
   const glider = Boolean(AIRCRAFT[world.aircraftId].glider);
   document.body.classList.toggle("is-glider", glider);
+  document.body.classList.toggle("is-heli", Boolean(AIRCRAFT[world.aircraftId].helicopter));
   document.querySelector("#vario").hidden = !glider;
   if (glider) {
     const vario = world.vario;

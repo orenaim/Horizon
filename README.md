@@ -23,6 +23,7 @@ Open `http://127.0.0.1:5173`.
 - `G`: landing gear (it stays down while the wheels are on the ground)
 - `B`: speedbrake in the air, wheel brakes on the ground (airbrakes on the glider)
 - `T`: release the tow (glider)
+- Helicopter: `W` / `S` forward and back, `A` / `D` slide left and right, `Q` / `E` turn, `↑` / `↓` collective (climb and descend); no flaps or brakes
 - `C`: cockpit/chase camera
 - `L`: landing light on or off (dusk and night only)
 - Drag: look around (chase orbits the aircraft, cockpit turns your head)
@@ -743,6 +744,40 @@ then never close to the ground. Landing short ends the flight.
 On a 390 px phone the telemetry row now wraps to two rows above the Nav map, so
 the wind readout is no longer hidden behind it.
 
+### Helicopter
+
+The seventh aircraft is a light utility helicopter (`src/helicopter.js`): a bubble
+cabin, a four-blade main rotor, a tail rotor and skids, with an exterior and a
+cockpit view. It is a Free flight aircraft; the pause menu carries its handling
+choice.
+
+- **Controls.** `↑` / `↓` is the collective (climb and descend), `W` / `S` leans
+  it forward and back, `A` / `D` slides it left and right and `Q` / `E` turns the
+  nose. Touch sticks map the same way.
+- **Stabilised** (the default) is a velocity-command system: the cyclic asks for
+  a speed (up to 100 kt forward), the collective for a climb rate, and letting go
+  of everything holds the hover, with a little drift in strong wind. There is a
+  gentle ground effect (the lower you are, the slower a descent it allows), so a
+  let-go landing is always soft, and the pedals never spin you.
+- **Manual** (pause menu, **Handling · Manual**, remembered in
+  `horizon.helicopter.v1`) is a real helicopter in outline: the collective is a
+  lever that sets rotor thrust (about 58 % hovers), the cyclic tilts it and the
+  machine accelerates that way, more collective swings the nose and nothing holds
+  a hover for you.
+- **Starts.** *On the ground* sits on the skids with the rotor idling; *Hover
+  start* hands over in a hover 300 ft over the area's scenic spot (60 m over any
+  other airport). Reset on approach hovers a few metres over the pad.
+- **Landing.** Skids rest on any ground, runway or open, and a landing is judged
+  by the same sink-rate and bank rules as other aircraft; a nose-low flare is
+  not counted as a nose-first arrival. With the engine out the spinning rotor
+  gives a slow autorotation descent.
+- **Sound.** Blade slap that quickens with collective and forward speed, a
+  turbine whine and the wind; silent with Sound off.
+- **Career.** *First hover* (four seconds still, three metres up) is a milestone
+  worth 5 points.
+
+Screenshots are in `docs/helicopter/`.
+
 ### Impacts
 
 Arrivals are judged in `src/crash.js` from **closing speed along the surface
@@ -956,7 +991,7 @@ recommends. Screenshots are in `docs/career/`.
   "Recommended rank: Commercial" note on missions above your rank. Each mission's
   tier is its `rank` in `src/missions.js`.
 - **Milestones.** First night landing, first landing in a storm, first 1,000 ft
-  soaring climb, and a first flight in each aircraft and each area. Each is worth
+  soaring climb, first hover, and a first flight in each aircraft and each area. Each is worth
   5 points and announces itself once with a toast.
 - **Rank-up.** A rank-up appears once, as a quiet row on the lesson or mission
   result card (badge and a line), or as a toast when a milestone earns it.

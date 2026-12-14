@@ -2503,6 +2503,25 @@ h1 {
   display: none;
 }
 
+/* A helicopter has its own words for the same four controls, and no flaps or brakes. */
+.hint-heli,
+.heli-only {
+  display: none;
+}
+
+.is-heli .hint-heli {
+  display: inline;
+}
+
+.is-heli .hint-plane,
+.is-heli .hint-item.hint-fixed {
+  display: none;
+}
+
+.is-heli .heli-only {
+  display: block;
+}
+
 /* The soaring assist only means something in a glider. */
 .glider-only {
   display: none;
