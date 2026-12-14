@@ -1040,7 +1040,10 @@ document.querySelector("#app").innerHTML = `
             <div class="career-meter" id="rankMeter" role="progressbar" aria-labelledby="rankName" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="rankFill"></span></div>
             <p class="career-goal" id="careerGoal"></p>
           </div>
-          <button type="button" class="career-link" id="logbookButton">Logbook</button>
+          <div class="career-actions">
+            <button type="button" class="career-link" id="atlasButton">Atlas</button>
+            <button type="button" class="career-link" id="logbookButton">Logbook</button>
+          </div>
         </section>
 
         <div class="setup-heading">
@@ -1445,6 +1448,7 @@ document.querySelector("#app").innerHTML = `
     </aside>
     <div id="crashVignette" class="crash-vignette" aria-hidden="true"></div>
     <div id="landmarkCallout" class="landmark-callout" role="status" aria-live="polite">
+      <span class="landmark-kicker" data-landmark-kicker hidden></span>
       <span class="landmark-name" data-landmark-name></span>
       <span class="landmark-fact" data-landmark-fact></span>
     </div>
@@ -1484,6 +1488,20 @@ document.querySelector("#app").innerHTML = `
         <button id="lessonListButton" type="button">Back to lessons</button>
       </div>
     </aside>
+    <dialog id="atlas" class="logbook atlas" aria-labelledby="atlas-title">
+      <header class="logbook-head">
+        <div>
+          <span class="eyebrow">Explorer's Atlas</span>
+          <h2 id="atlas-title">Places you've found</h2>
+        </div>
+        <button type="button" id="atlasClose">Close</button>
+      </header>
+      <div class="logbook-body">
+        <div class="atlas-tabs" id="atlasTabs" role="tablist" aria-label="Areas"></div>
+        <div class="atlas-page" id="atlasPage" role="tabpanel"></div>
+      </div>
+      <footer class="logbook-foot atlas-foot"><span id="atlasSummary"></span></footer>
+    </dialog>
     <dialog id="logbook" class="logbook" aria-labelledby="logbook-title">
       <header class="logbook-head">
         <div>
@@ -5059,7 +5077,16 @@ const closeMapButton = document.querySelector("#closeMapButton");
 const toast = document.querySelector("#toast");
 const flightMap = new FlightMap(world, document.querySelector("#miniMapCanvas"), document.querySelector("#fullMapCanvas"));
 const landmarkCallouts = new LandmarkCallouts(world, document.querySelector("#landmarkCallout"), () => AIRPORTS);
-landmarkCallouts.onShow = (place) => school.landmarkSeen(place.name);
+landmarkCallouts.onShow = (place) => {
+  school.landmarkSeen(place.name);
+  const area = activeRegion().id;
+  const { fresh, area: page } = career.stamp(`landmark:${area}:${place.name}`, area);
+  if (!fresh) return null;
+  refreshCareer();
+  announceCareer([], 4500);
+  if (page) areaCompleted(page);
+  return place.hidden ? "Hidden discovery · added to your Atlas" : "New in your Atlas";
+};
 let regionId = REGIONS[0].id;
 let airportIndex = 0;
 let airStart = false;
@@ -5419,6 +5446,7 @@ world.onTouchdown = (impact) => {
   missions.arrived(impact);
   sound.touchdown(impact);
   if (impact.outcome === "hard") showToast("Hard landing");
+  stampAirport(impact);
   announceCareer(career.landed({
     sinkFpm: impact.normalSpeed * FPM_PER_MPS,
     night: world.lightId === "night",
@@ -5993,7 +6021,7 @@ const career = new Career({
   school,
   missions,
   aircraft: Object.entries(AIRCRAFT).map(([id, spec]) => ({ id, name: spec.name })),
-  areas: REGIONS.filter(({ built }) => built).map(({ id, name }) => ({ id, name })),
+  areas: REGIONS.filter(({ built }) => built).map(({ id, name, airfields }) => ({ id, name, airfields })),
 });
 
 /** An epaulette: one bar per rank above Student, a plain ring for a Student. */
@@ -6085,6 +6113,89 @@ setInterval(() => {
 }, 500);
 window.addEventListener("pagehide", () => career.flush());
 refreshCareer();
+
+// Explorer's Atlas -------------------------------------------------------
+
+/** A touchdown on an airfield's pavement stamps that airfield. */
+function stampAirport(impact) {
+  if (impact.surface !== "pavement") return;
+  const { x, z } = world.state.position;
+  let nearest = null;
+  let distance = Infinity;
+  for (const airport of AIRPORTS) {
+    if (!airport.ends?.length) continue;
+    const d = Math.hypot(x - airport.x, z - airport.z) * 10;
+    if (d < distance) {
+      nearest = airport;
+      distance = d;
+    }
+  }
+  if (!nearest || distance > 4500) return;
+  const area = activeRegion().id;
+  const { fresh, area: page } = career.stamp(`airport:${nearest.code}`, area);
+  if (!fresh) return;
+  careerToasts.push(`New in your Atlas · ${nearest.name}`);
+  refreshCareer();
+  if (page) areaCompleted(page);
+}
+
+// A finished page is told in a toast at once and as a card once the aircraft is
+// standing still, outside any lesson or mission, so it never interrupts a flight.
+const pendingAreas = [];
+function areaCompleted(page) {
+  careerToasts.push(`Area complete · ${page.name}`);
+  pendingAreas.push(page);
+}
+
+setInterval(() => {
+  if (!pendingAreas.length || !world.running || world.crashed || world.paused || world.airborne) return;
+  if (world.state.velocity > 3 || currentLesson || currentMission || lessonCardOpen) return;
+  const page = pendingAreas.shift();
+  openLessonCard({
+    kicker: "Area complete",
+    tone: "survived",
+    title: page.name,
+    cause: `Every place on this page of your Atlas is found: ${page.total} in all. That page is yours now.`,
+    stats: null,
+    actions: [["Keep flying", () => {
+      closeLessonCard();
+      world.paused = false;
+    }]],
+  });
+}, 1000);
+
+const atlas = document.querySelector("#atlas");
+let atlasArea = null;
+
+function renderAtlas() {
+  const pages = career.areas.map(({ id }) => career.page(id));
+  atlasArea = pages.some(({ id }) => id === atlasArea) ? atlasArea : activeRegion().id;
+  document.querySelector("#atlasTabs").innerHTML = pages.map((page) => `<button type="button" role="tab" class="atlas-tab" data-area="${page.id}" aria-selected="${page.id === atlasArea}">${page.name}<span>${page.done}/${page.total}${page.completed ? " ★" : ""}</span></button>`).join("");
+  const page = pages.find(({ id }) => id === atlasArea);
+  const label = { landmark: "Landmark", hidden: "Hidden discovery", airport: "Airport" };
+  document.querySelector("#atlasPage").innerHTML = `
+    <div class="atlas-heading"><h3>${page.name}</h3><span>${page.done} of ${page.total} found</span>${page.completed ? '<span class="atlas-badge">★ Area complete</span>' : ""}</div>
+    <ul class="atlas-list">${page.slots.map((slot) => slot.stamp
+      ? `<li class="is-found"><span class="atlas-kind">${label[slot.kind]}</span><strong>${slot.name}</strong><span>${slot.fact}</span><span class="atlas-date">${slot.stamp.date ? formatLogDate(slot.stamp.date) : "Earlier"}</span></li>`
+      : `<li><span class="atlas-kind">${slot.kind === "airport" ? label.airport : label.landmark}</span><strong>???</strong><span>${slot.hint}</span><span class="atlas-date"></span></li>`).join("")}</ul>`;
+  const total = pages.reduce((sum, entry) => sum + entry.total, 0);
+  const found = pages.reduce((sum, entry) => sum + entry.done, 0);
+  document.querySelector("#atlasSummary").textContent = `${found} of ${total} places found · ${pages.filter(({ completed }) => completed).length} of ${pages.length} areas complete`;
+}
+
+document.querySelector("#atlasButton").addEventListener("click", () => {
+  atlasArea = activeRegion().id;
+  renderAtlas();
+  atlas.showModal();
+});
+document.querySelector("#atlasClose").addEventListener("click", () => atlas.close());
+document.querySelector("#atlasTabs").addEventListener("click", (event) => {
+  const tab = event.target.closest("[data-area]");
+  if (!tab) return;
+  atlasArea = tab.dataset.area;
+  renderAtlas();
+  document.querySelector(`#atlasTabs [data-area="${atlasArea}"]`)?.focus();
+});
 
 // Logbook ---------------------------------------------------------------
 
@@ -6761,7 +6872,7 @@ document.querySelector("#exitButton").addEventListener("click", () => {
 });
 
 // Handy for inspecting scenery from the console while iterating on it.
-if (import.meta.env.DEV) window.horizon = { career, ui: { showMissionPassed, showLessonPassed }, world, flightMap, AIRPORTS, AIRCRAFT, school, missions, weather: world.weather };
+if (import.meta.env.DEV) window.horizon = { career, ui: { showMissionPassed, showLessonPassed, areaCompleted }, world, flightMap, AIRPORTS, AIRCRAFT, school, missions, weather: world.weather };
 
 setInterval(() => {
   if (!world.running) return;

@@ -969,6 +969,34 @@ recommends. Screenshots are in `docs/career/`.
 - The Teton ridge run now also requires finishing no more than 200 ft below your
   start height, so drifting down the slope hands-off no longer counts.
 
+### Explorer's Atlas
+
+Exploring now earns rank too (`src/career.js`, `src/landmarks.js`). The **Atlas**
+button on the setup screen (next to Logbook) opens one page per area listing
+every place as a stamp: found ones show their name, fact and date, the rest show
+"???" and a vague hint ("A lake, about 15 km south-east of the middle of the
+map"). Screenshots are in `docs/atlas/`.
+
+- **What counts.** Every landmark callout you meet, every airfield you land on
+  (a touchdown on its pavement), and 3 new hidden discoveries per area (a
+  waterfall, an arch, a crater, a lighthouse, a hot spring, with their own
+  callouts). It counts in any mode (Free flight, Flight school, Missions), once,
+  and the callout shows "New in your Atlas" or "Hidden discovery". Callouts are
+  still silent while you are low near a runway.
+- **Points.** 2 per landmark, 4 per hidden discovery, 3 per airfield and 8 for a
+  completed area page, on top of the existing lesson, star and milestone points.
+  Thresholds are unchanged, so no saved rank drops. Twelve stamps count in place
+  of the Student Pilot wings for reaching Private, so a free-flight pilot can
+  rank up by exploring.
+- **Retroactive.** Landmarks and airfields on the tours and deliveries you have
+  already finished are stamped as "Earlier". Places seen in free flight before
+  the Atlas existed were never recorded and cannot be recovered.
+- **Area complete.** When every slot on a page is found (landmarks, hidden
+  discoveries and the area's airfields) a toast says so at once, a quiet "Area
+  complete" card appears once the aircraft is standing still outside a lesson or
+  mission, and the page carries a badge.
+- Stamps live in `horizon.career.v1` (try/catch like the rest).
+
 ### Imagery, and why not Google Earth
 
 Google Earth and Google Maps imagery cannot be used here. Their terms permit it

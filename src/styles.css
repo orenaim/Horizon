@@ -2921,3 +2921,159 @@ h1 {
     grid-column: 1 / -1;
   }
 }
+
+/* Explorer's Atlas. */
+.career-actions {
+  display: flex;
+  gap: var(--space-sm);
+}
+
+.landmark-kicker {
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.landmark-kicker[hidden] {
+  display: none;
+}
+
+.atlas-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.atlas-tab {
+  display: grid;
+  gap: 0.125rem;
+  min-height: 2.75rem;
+  padding: var(--space-xs) var(--space-md);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+.atlas-tab span {
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.atlas-tab[aria-selected="true"] {
+  border-color: var(--navy);
+  color: var(--paper-raised);
+  background: var(--navy);
+}
+
+.atlas-tab[aria-selected="true"] span {
+  color: oklch(88% 0.03 235);
+}
+
+.atlas-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-md);
+}
+
+.atlas-heading h3 {
+  margin: 0;
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+  font-size: 1.5rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.atlas-heading > span {
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+}
+
+.atlas-heading .atlas-badge {
+  padding: 0.125rem 0.5rem;
+  border: 0.0625rem solid var(--orange);
+  border-radius: 0.25rem;
+  color: var(--ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.atlas-list {
+  display: grid;
+  margin: var(--space-md) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.atlas-list li {
+  display: grid;
+  grid-template-columns: 7.5rem 1fr auto;
+  grid-template-areas: "kind name date" "kind fact fact";
+  align-items: baseline;
+  column-gap: var(--space-md);
+  row-gap: 0.125rem;
+  padding: var(--space-sm) 0;
+  border-bottom: 0.0625rem solid var(--line);
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+}
+
+.atlas-list li.is-found {
+  color: var(--ink);
+}
+
+.atlas-list strong {
+  grid-area: name;
+  font-size: 1rem;
+}
+
+.atlas-list li:not(.is-found) strong {
+  color: var(--ink-muted);
+  letter-spacing: 0.2em;
+}
+
+.atlas-list li > span:nth-of-type(2) {
+  grid-area: fact;
+}
+
+.atlas-kind {
+  grid-area: kind;
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+  font-size: 0.8125rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.atlas-date {
+  grid-area: date;
+  font-size: 0.8125rem;
+}
+
+.atlas-foot {
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+}
+
+@media (max-width: 42rem) {
+  .career-actions {
+    grid-column: 1 / -1;
+  }
+
+  .career-actions .career-link {
+    flex: 1;
+  }
+
+  .atlas-list li {
+    grid-template-columns: 1fr auto;
+    grid-template-areas: "kind kind" "name date" "fact fact";
+  }
+}
