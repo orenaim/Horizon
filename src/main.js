@@ -1651,12 +1651,30 @@ class FlightWorld {
         lakeShallow: this.lakeShallow.value.clone(),
       },
     };
-    // Instruments have to stay readable after dark. Ambient light costs nothing
-    // per fragment, and only comes on in the cockpit view.
-    this.cockpitGlow = new THREE.AmbientLight(0xffd9b0, 0);
-    this.scene.add(this.cockpitGlow);
     this.nightLights = new NightLights(this);
     this.landingLight = new LandingLight(this);
+  }
+
+  /**
+   * Keeps the cockpit readable after dark by lifting the aircraft's own
+   * materials, and nothing else. A scene-wide ambient light did this once and
+   * lit the terrain imagery outside the windows like midday.
+   */
+  updateCockpitGlow() {
+    const level = this.cameraMode === "cockpit" && this.plane ? (this.nightLevel ?? 0) * 0.16 : 0;
+    if (level === this.cockpitGlowLevel && this.plane === this.cockpitGlowPlane) return;
+    // Back out of an aircraft that has been swapped for another, then apply.
+    this.cockpitGlowLevel = level;
+    this.cockpitGlowPlane = this.plane;
+    this.plane?.traverse((object) => {
+      const list = object.material ? [].concat(object.material) : [];
+      for (const material of list) {
+        if (!material.emissive || material.userData.isLight) continue;
+        material.userData.baseEmissive ??= material.emissive.clone();
+        material.emissive.copy(material.userData.baseEmissive);
+        if (level > 0 && !material.emissiveMap) material.emissive.add(material.color.clone().multiplyScalar(level));
+      }
+    });
   }
 
   /** Sets the time of day: one of the Light row's presets, or "default". */
@@ -4400,7 +4418,7 @@ class FlightWorld {
     this.updateClouds(dt);
     this.nightLights.update(dt);
     this.landingLight.update();
-    this.cockpitGlow.intensity = this.cameraMode === "cockpit" ? (this.nightLevel ?? 0) * 1.1 : 0;
+    this.updateCockpitGlow();
     this.updateOcean(dt);
     this.renderer.render(this.scene, this.camera);
   }
