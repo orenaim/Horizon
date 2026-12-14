@@ -249,6 +249,12 @@ const ROLLING_RESISTANCE_G = 0.018;
 const GROUND_STEER_LIMIT = 0.42;
 // How close a contact point has to be to the surface to count as touching it.
 const CONTACT_BAND = 0.012;
+// Furthest an aircraft already rolling will follow the ground down in a single
+// frame — the step at a pavement edge, not a cliff. 2 m.
+const ROLL_FOLLOW_DROP = 0.2;
+// Extra deceleration on rough ground, as a fraction of g, fading out below
+// 15 kt so an aircraft can still be taxied back onto the pavement.
+const ROUGH_DRAG_G = 0.3;
 
 const aeroCache = new Map();
 
@@ -3832,7 +3838,7 @@ class FlightWorld {
 
     this.updateGear(dt);
 
-    if (this.resolveImpact(overGround)) return;
+    if (this.resolveImpact(overGround, dt)) return;
 
     this.plane.position.copy(this.state.position);
     // Aircraft meshes face local -Z; negate world heading so the nose follows the flight vector.
@@ -3901,7 +3907,7 @@ class FlightWorld {
    * of descent, so a level run into rising ground is scored as the impact it is
    * instead of as a gentle arrival.
    */
-  resolveImpact(speedWorld) {
+  resolveImpact(speedWorld, dt = 0) {
     const { position } = this.state;
     // Small, because contact is measured at the airframe's extremities: the
     // belly point already sits at the bottom of the tyres.
@@ -3942,8 +3948,13 @@ class FlightWorld {
       }
     }
 
-    if (!contact || deepest < -CONTACT_BAND) {
+    // A rolling aircraft does not leave the ground just because the surface
+    // fell away beneath it: it follows the step down at the pavement edge.
+    const rolling = !this.airborne && this.state.verticalSpeed <= 0;
+    if (!contact || deepest < -(rolling ? ROLL_FOLLOW_DROP : CONTACT_BAND)) {
       this.airborne = true;
+      this.offRunway = false;
+      this.lastSurface = null;
       return false;
     }
     // An aircraft already rolling follows the surface down as well as up —
@@ -3975,7 +3986,22 @@ class FlightWorld {
       pitchDeg: THREE.MathUtils.radToDeg(this.state.pitch),
       gearDown: this.state.gear,
       surface: hitObstacle ? "obstacle" : this.surfaceAt(contact.x, contact.z),
+      // World units per second to feet per minute.
+      sinkFpm: Math.max(0, -this.state.verticalSpeed) * 10 * 196.85,
     });
+
+    if (impact.surface === "pavement") this.offRunway = false;
+    if (impact.rolloff) {
+      // Dirt and grass drag hard on the wheels. The braking fades with speed so
+      // a slow aircraft can still be taxied back.
+      const drag = ROUGH_DRAG_G * GRAVITY_WORLD * Math.min(1, this.state.velocity / 15);
+      this.state.velocity = Math.max(0, this.state.velocity - (drag * dt) / KNOTS_TO_WORLD);
+      if (!this.offRunway && this.lastSurface === "pavement") {
+        this.offRunway = true;
+        this.onRunOff?.(impact);
+      }
+    }
+    this.lastSurface = impact.surface;
 
     if (impact.outcome === OUTCOME.WRECK || impact.outcome === OUTCOME.DESTROYED) {
       position.y += lift;
@@ -4717,6 +4743,8 @@ world.onTouchdown = (impact) => {
   sound.touchdown(impact);
   if (impact.outcome === "hard") showToast("Hard landing");
 };
+
+world.onRunOff = () => showToast("Ran off the runway");
 
 const sound = new FlightSound();
 const soundButton = document.querySelector("#soundButton");
