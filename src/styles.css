@@ -2511,3 +2511,413 @@ h1 {
 .is-glider .glider-only {
   display: block;
 }
+
+/* Pilot career: a rank, a quiet progress bar and one line saying what to do next. */
+.career {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-md) 0;
+  border-bottom: 0.0625rem solid var(--line);
+}
+
+.rank-badge {
+  display: inline-grid;
+  width: 2.75rem;
+  color: var(--navy);
+}
+
+.rank-badge svg {
+  width: 100%;
+  height: auto;
+}
+
+.rank-badge.is-large {
+  width: 4rem;
+}
+
+.career-copy {
+  display: grid;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.career-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+}
+
+.career-title strong {
+  color: var(--navy);
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+  font-size: 1.125rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.career-title span {
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+}
+
+.career-meter {
+  height: 0.25rem;
+  overflow: hidden;
+  border-radius: 0.125rem;
+  background: var(--line);
+}
+
+.career-meter span {
+  display: block;
+  height: 100%;
+  background: var(--navy);
+  transition: width 400ms var(--ease-out);
+}
+
+.career-goal {
+  margin: 0;
+  color: var(--ink);
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+
+.career-link {
+  min-height: 2.25rem;
+  padding: 0 var(--space-md);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.career-link:hover {
+  border-color: var(--navy);
+}
+
+/* Mission ladder: tiers, a recommended row, soft notes. */
+.tier-label {
+  margin: var(--space-md) 0 var(--space-xs);
+  color: var(--ink-muted);
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.tier-label:first-child {
+  margin-top: 0;
+}
+
+.recommended-row {
+  margin: 0 0 var(--space-sm);
+  color: var(--ink);
+  font-size: 0.875rem;
+}
+
+.recommended-row:empty {
+  display: none;
+}
+
+.mission-chip {
+  margin-left: var(--space-sm);
+  padding: 0.125rem 0.4rem;
+  border: 0.0625rem solid var(--orange);
+  border-radius: 0.25rem;
+  color: var(--ink);
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  vertical-align: 0.1em;
+}
+
+.mission-chip[hidden],
+.mission-note[hidden] {
+  display: none;
+}
+
+.mission-note {
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+  font-style: italic;
+}
+
+.choice input:checked + .mission-option .mission-note,
+.choice input:checked + .mission-option .mission-chip {
+  color: oklch(88% 0.03 235);
+}
+
+/* The rank-up row inside the result card. */
+.rank-up {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  color: var(--navy);
+}
+
+.rank-up[hidden] {
+  display: none;
+}
+
+.rank-up p {
+  display: grid;
+  margin: 0;
+  gap: 0.125rem;
+}
+
+.rank-up strong {
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+  font-size: 1.125rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.rank-up span {
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+}
+
+/* Logbook. */
+.logbook {
+  width: min(40rem, calc(100% - 2rem));
+  max-height: min(42rem, calc(100% - 2rem));
+  padding: 0;
+  overflow: hidden;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  background: var(--paper-raised);
+  box-shadow: 0 1.5rem 4rem oklch(20% 0.05 235 / 0.28);
+}
+
+.logbook[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.logbook::backdrop {
+  background: oklch(24% 0.04 235 / 0.45);
+}
+
+.logbook-head,
+.logbook-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-lg);
+  padding: var(--space-lg) var(--space-xl);
+}
+
+.logbook-head {
+  border-bottom: 0.0625rem solid var(--line);
+}
+
+.logbook-head h2 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.logbook-foot {
+  flex-wrap: wrap;
+  border-top: 0.0625rem solid var(--line);
+}
+
+.logbook-head button,
+.logbook-foot button {
+  min-height: 2.5rem;
+  padding: 0 var(--space-lg);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper-raised);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.logbook-foot .quiet {
+  color: var(--ink-muted);
+  border-color: transparent;
+}
+
+.reset-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.reset-confirm[hidden] {
+  display: none;
+}
+
+.reset-confirm p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--ink);
+  font-size: 0.875rem;
+}
+
+#resetConfirmYes {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.logbook-body {
+  display: grid;
+  align-content: start;
+  gap: var(--space-lg);
+  padding: var(--space-lg) var(--space-xl);
+  overflow-y: auto;
+}
+
+.logbook-body h3 {
+  margin: var(--space-sm) 0 0;
+}
+
+.logbook-rank {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.logbook-rank p {
+  display: grid;
+  margin: 0;
+  gap: 0.125rem;
+}
+
+.logbook-rank strong {
+  color: var(--navy);
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+  font-size: 1.25rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.logbook-rank span {
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+}
+
+.logbook-totals {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 0;
+  gap: var(--space-md);
+}
+
+.logbook-totals div {
+  display: grid;
+  gap: 0.125rem;
+}
+
+.logbook-totals dt {
+  color: var(--ink-muted);
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+  font-size: 0.8125rem;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.logbook-totals dd {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.logbook-milestones,
+.logbook-rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.logbook-milestones li,
+.logbook-rows li {
+  display: grid;
+  align-items: baseline;
+  gap: var(--space-md);
+  padding: var(--space-sm) 0;
+  border-bottom: 0.0625rem solid var(--line);
+  font-size: 0.9375rem;
+}
+
+.logbook-milestones {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--space-xl);
+}
+
+.logbook-milestones li {
+  grid-template-columns: 1fr auto;
+  padding: 0.25rem 0;
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+}
+
+.logbook-milestones li.is-earned {
+  color: var(--ink);
+}
+
+.logbook-rows li {
+  grid-template-columns: 5.5rem 1fr auto;
+}
+
+.log-date {
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+}
+
+.log-what {
+  display: grid;
+  gap: 0.125rem;
+}
+
+.log-what span {
+  color: var(--ink-muted);
+  font-size: 0.8125rem;
+}
+
+.log-result {
+  color: var(--orange);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.log-empty {
+  display: block !important;
+  color: var(--ink-muted);
+}
+
+@media (max-width: 42rem) {
+  .career {
+    grid-template-columns: auto 1fr;
+  }
+
+  .career-link {
+    grid-column: 1 / -1;
+  }
+
+  .logbook-totals {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .logbook-milestones {
+    grid-template-columns: 1fr;
+  }
+
+  .logbook-rows li {
+    grid-template-columns: 1fr auto;
+  }
+
+  .log-date {
+    grid-column: 1 / -1;
+  }
+}
