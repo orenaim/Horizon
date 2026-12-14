@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { AirfieldGround, AirportScenery, loadAirports } from "./airports.js";
 import { asset } from "./asset.js";
+import { LIGHT_PRESETS, LandingLight, NightLights, applyLightPreset, skyUniforms } from "./daylight.js";
 import { classifyImpact, CrashEffects, CrashSequence, OUTCOME } from "./crash.js";
 import { buildC172Model } from "./c172.js";
 import { preloadC172, c172Source, buildC172FromModel } from "./c172-glb.js";
@@ -1058,7 +1059,22 @@ document.querySelector("#app").innerHTML = `
           </fieldset>
 
           <fieldset class="choice-group" data-free-only>
-            <legend class="section-label">04 · Fuel</legend>
+            <legend class="section-label">04 · Light</legend>
+            <div class="light-strip" role="radiogroup" aria-label="Time of day">
+              ${LIGHT_PRESETS.map((preset, index) => `
+                <label class="choice">
+                  <input type="radio" name="light" value="${preset.id}" ${index === 0 ? "checked" : ""} />
+                  <span class="light-option" data-light="${preset.id}">
+                    <span class="light-swatch" aria-hidden="true"></span>
+                    <span class="light-name">${preset.label}</span>
+                  </span>
+                </label>
+              `).join("")}
+            </div>
+          </fieldset>
+
+          <fieldset class="choice-group" data-free-only>
+            <legend class="section-label">05 · Fuel</legend>
             <div class="fuel-planner">
               <div class="fuel-summary">
                 <span>
@@ -1376,7 +1392,17 @@ class FlightWorld {
       waterState: { value: 1 },
       waterSkyTop: { value: new THREE.Color() },
       waterSkyBottom: { value: new THREE.Color() },
+      // Strength of the sun (or moon) glint on lakes; the ocean has its own.
+      waterGlint: { value: 10 },
     };
+    // Lake sun direction and colours, shared by every lake material so a light
+    // preset can regrade them without tracking the materials.
+    this.lakeSun = { value: new THREE.Vector3(-45, 75, -30).normalize() };
+    this.lakeDeep = { value: new THREE.Color(0x14405e) };
+    this.lakeShallow = { value: new THREE.Color(0x2f8fa8) };
+    // Where the sun stands relative to the aircraft; see `updateSun`.
+    this.sunOffset = new THREE.Vector3(-45, 95, -30);
+    this.lightId = "default";
     this.running = false;
     this.paused = false;
     this.cameraMode = "chase";
@@ -1460,6 +1486,7 @@ class FlightWorld {
   buildEnvironment() {
     const hemi = new THREE.HemisphereLight(0xdaf4ff, 0x6d7258, 2.2);
     this.scene.add(hemi);
+    this.hemi = hemi;
 
     const sun = new THREE.DirectionalLight(0xfff1cf, 4.2);
     sun.position.set(-45, 75, -30);
@@ -1532,6 +1559,7 @@ class FlightWorld {
           // Matches the fog the ocean fades into, so the two meet without a
           // visible line at the horizon.
           bottomColor: { value: new THREE.Color(0xa9d3df) },
+          ...skyUniforms(),
         },
         vertexShader: `
           #include <common>
@@ -1547,16 +1575,119 @@ class FlightWorld {
           #include <logdepthbuf_pars_fragment>
           uniform vec3 topColor;
           uniform vec3 bottomColor;
+          uniform vec3 sunDir;
+          uniform vec3 glowColor;
+          uniform float glowStrength;
+          uniform float sunDisc;
+          uniform float starAmount;
+          uniform vec3 moonDir;
+          uniform float moonStrength;
+          uniform float horizonFirst;
           varying vec3 vPos;
+          float hash13(vec3 p) {
+            p = fract(p * 0.1031);
+            p += dot(p, p.zyx + 31.32);
+            return fract((p.x + p.y) * p.z);
+          }
           void main() {
             #include <logdepthbuf_fragment>
-            float h = normalize(vPos).y * .5 + .5;
-            gl_FragColor = vec4(mix(bottomColor, topColor, smoothstep(.15, .82, h)), 1.0);
+            vec3 d = normalize(vPos);
+            float h = d.y * .5 + .5;
+            float t = smoothstep(.15, .82, h);
+            // Presets run the gradient up from the horizon itself, so a sunset
+            // is orange where the sky meets the sea and not half-way up.
+            if (horizonFirst > 0.) t = pow(smoothstep(.5, 1., h), horizonFirst);
+            vec3 color = mix(bottomColor, topColor, t);
+            // Light presets only: a warm bloom low on the sun's side of the
+            // sky, the sun itself, then stars and the moon. All of it is zero
+            // in the area's default light, which leaves the gradient above.
+            if (glowStrength > 0.0 || sunDisc > 0.0 || starAmount > 0.0 || moonStrength > 0.0) {
+              float toSun = max(dot(d, sunDir), 0.0);
+              float low = 1.0 - smoothstep(0.0, 0.55, d.y);
+              color += glowColor * glowStrength * (pow(toSun, 5.0) * 0.9 * low + pow(toSun, 40.0) * 0.5 * (1.0 - smoothstep(0.0, 0.7, d.y)));
+              color += vec3(1.0, 0.93, 0.8) * sunDisc * smoothstep(0.99985, 0.99996, toSun) * 4.0;
+              if (starAmount > 0.0 && d.y > 0.0) {
+                vec3 p = d * 170.0;
+                vec3 cell = floor(p);
+                float pick = hash13(cell);
+                vec3 centre = vec3(hash13(cell + 7.1), hash13(cell + 13.7), hash13(cell + 29.3)) * 0.5 + 0.25;
+                float dist = length(fract(p) - centre);
+                float star = step(0.992, pick) * smoothstep(0.34, 0.0, dist) * (0.35 + 0.65 * hash13(cell + 3.3));
+                float aboveHorizon = smoothstep(0.03, 0.3, d.y);
+                color += vec3(0.85, 0.9, 1.0) * star * starAmount * aboveHorizon * 1.4;
+              }
+              if (moonStrength > 0.0) {
+                float m = dot(d, moonDir);
+                color += vec3(0.86, 0.9, 1.0) * moonStrength * (smoothstep(0.99985, 0.99992, m) * 1.6 + pow(max(m, 0.0), 900.0) * 0.35 + pow(max(m, 0.0), 60.0) * 0.05);
+              }
+            }
+            gl_FragColor = vec4(color, 1.0);
           }`,
       }),
     );
     this.sky = sky;
     this.scene.add(sky);
+
+    // What the area's own light looks like, kept so the "Default" preset can
+    // put it back exactly. Sky and haze colours are refreshed per area by
+    // `applyAtmosphere`.
+    const ocean = this.ocean.material.uniforms;
+    this.lightBase = {
+      hemi: { sky: hemi.color.clone(), ground: hemi.groundColor.clone(), intensity: hemi.intensity },
+      sun: { color: sun.color.clone(), intensity: sun.intensity },
+      sunOffset: this.sunOffset.clone(),
+      oceanSun: ocean.sunDirection.value.clone(),
+      lakeSun: ocean.sunDirection.value.clone(),
+      oceanGlint: ocean.sunIntensity.value,
+      exposure: this.renderer.toneMappingExposure,
+      sky: { top: new THREE.Color(), bottom: new THREE.Color() },
+      fog: { color: new THREE.Color(), density: 0 },
+      water: {
+        shallow: ocean.shallowColor.value.clone(),
+        shelf: ocean.shelfColor.value.clone(),
+        deep: ocean.deepColor.value.clone(),
+        foam: ocean.foamColor.value.clone(),
+        lakeDeep: this.lakeDeep.value.clone(),
+        lakeShallow: this.lakeShallow.value.clone(),
+      },
+    };
+    this.nightLights = new NightLights(this);
+    this.landingLight = new LandingLight(this);
+  }
+
+  /**
+   * Keeps the cockpit readable after dark by lifting the aircraft's own
+   * materials, and nothing else. A scene-wide ambient light did this once and
+   * lit the terrain imagery outside the windows like midday.
+   */
+  updateCockpitGlow() {
+    const level = this.cameraMode === "cockpit" && this.plane ? (this.nightLevel ?? 0) * 0.16 : 0;
+    if (level === this.cockpitGlowLevel && this.plane === this.cockpitGlowPlane) return;
+    // Back out of an aircraft that has been swapped for another, then apply.
+    this.cockpitGlowLevel = level;
+    this.cockpitGlowPlane = this.plane;
+    this.plane?.traverse((object) => {
+      const list = object.material ? [].concat(object.material) : [];
+      for (const material of list) {
+        if (!material.emissive || material.userData.isLight) continue;
+        material.userData.baseEmissive ??= material.emissive.clone();
+        material.emissive.copy(material.userData.baseEmissive);
+        if (level > 0 && !material.emissiveMap) material.emissive.add(material.color.clone().multiplyScalar(level));
+      }
+    });
+  }
+
+  /** Sets the time of day: one of the Light row's presets, or "default". */
+  setLight(id) {
+    applyLightPreset(this, id);
+  }
+
+  /** Runway lights are drawn bigger and brighter the darker it gets. */
+  setRunwayLightBoost(level) {
+    this.runwayLightLevel = level;
+    this.airports?.group.traverse((object) => {
+      if (object.name === "lights" && object.material) object.material.size = 0.4 * (1 + level * 1.8);
+    });
   }
 
   addHonolulu() {
@@ -1729,6 +1860,8 @@ class FlightWorld {
         this.airports = new AirportScenery(airportData);
         this.scene.add(this.airports.group);
         this.publishRunways(airportData);
+        this.nightLights.build(region, this.terrainMetadata, airportData.airports);
+        this.setRunwayLightBoost(this.nightLevel ?? 0);
       }
       // The navigation map is drawn from the elevation grids, so it has to be
       // redrawn for the new frame.
@@ -1763,6 +1896,7 @@ class FlightWorld {
       this.airports.dispose?.();
       this.airports = null;
     }
+    this.nightLights?.clear();
     this.airfieldGround = null;
     this.seam = null;
     this.terrains = [];
@@ -1788,6 +1922,10 @@ class FlightWorld {
     this.scene.fog.density = density;
     this.sky.material.uniforms.topColor.value.setHex(top);
     this.sky.material.uniforms.bottomColor.value.setHex(bottom);
+    this.lightBase.sky.top.setHex(top);
+    this.lightBase.sky.bottom.setHex(bottom);
+    this.lightBase.fog.color.setHex(fog);
+    this.lightBase.fog.density = density;
     const wind = surfaceWind(region);
     const water = this.waterUniforms;
     water.waterSkyTop.value.setHex(top);
@@ -1801,6 +1939,8 @@ class FlightWorld {
     ocean.seaState.value = wind.scale;
     this.ocean.visible = Boolean(region.sea);
     this.clouds.position.y = region.cloudBase ?? 0;
+    // The chosen time of day is graded against this area's colours.
+    this.setLight(this.lightId);
   }
 
   /** Applies the baked USGS orthoimagery to the terrain and each airfield. */
@@ -2038,9 +2178,15 @@ class FlightWorld {
       }
       if (lake) {
         shader.uniforms.lakeLevel = { value: lake };
-        shader.uniforms.lakeDeep = { value: new THREE.Color(0x14405e) };
-        shader.uniforms.lakeShallow = { value: new THREE.Color(0x2f8fa8) };
-        shader.uniforms.lakeSun = { value: this.sun.position.clone().normalize() };
+        shader.uniforms.lakeDeep = this.lakeDeep;
+        shader.uniforms.lakeShallow = this.lakeShallow;
+        // Lakes in the area's own light keep the glint direction they have
+        // always had; presets set their own through `applyLightPreset`.
+        if (this.lightId === "default") {
+          this.lightBase.lakeSun.copy(this.sun.position).normalize();
+          this.lakeSun.value.copy(this.lightBase.lakeSun);
+        }
+        shader.uniforms.lakeSun = this.lakeSun;
         // Shared with the ocean, so every lake follows the same clock, wind
         // and sky without the ground materials having to be tracked.
         Object.assign(shader.uniforms, this.waterUniforms);
@@ -2068,6 +2214,7 @@ class FlightWorld {
           uniform vec3 lakeDeep;
           uniform vec3 lakeShallow;
           uniform vec3 lakeSun;
+          uniform float waterGlint;
           uniform float waterTime;
           uniform vec2 waterWind;
           uniform float waterState;
@@ -2117,7 +2264,7 @@ class FlightWorld {
               vec3 body = mix(lakeDeep, lakeShallow, shelf)
                 * (0.9 + 0.2 * waveNoise(p * 0.004 + waterTime * 0.004));
               vec3 surface = waterLight(body, N, V, roughness,
-                waterSkyTop, waterSkyBottom, lakeSun, 10.0);
+                waterSkyTop, waterSkyBottom, lakeSun, waterGlint);
               outgoingLight = mix(outgoingLight, surface, water);
             }
           }
@@ -2720,7 +2867,7 @@ class FlightWorld {
     const material = new THREE.ShaderMaterial({
       uniforms: THREE.UniformsUtils.merge([
         THREE.UniformsLib.fog,
-        { map: { value: null }, opacity: { value: 0.96 }, drift: { value: new THREE.Vector2() }, span: { value: span } },
+        { map: { value: null }, cloudTint: { value: new THREE.Vector3(1, 1, 1) }, opacity: { value: 0.96 }, drift: { value: new THREE.Vector2() }, span: { value: span } },
       ]),
       vertexShader: `
         #include <common>
@@ -2756,6 +2903,7 @@ class FlightWorld {
         #include <logdepthbuf_pars_fragment>
         #include <fog_pars_fragment>
         uniform sampler2D map;
+        uniform vec3 cloudTint;
         uniform float opacity;
         varying vec2 vUv;
         varying vec3 vTint;
@@ -2764,7 +2912,7 @@ class FlightWorld {
           vec4 texel = texture2D(map, vUv);
           float alpha = texel.a * opacity;
           if (alpha < 0.004) discard;
-          gl_FragColor = vec4(vTint * texel.r, alpha);
+          gl_FragColor = vec4(vTint * cloudTint * texel.r, alpha);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
           #include <fog_fragment>
@@ -3217,6 +3365,9 @@ class FlightWorld {
       if (event.key === "Escape" && mapOpen) closeExpandedMap();
       else if (event.key.toLowerCase() === "p" || event.key === "Escape") togglePause();
       if (event.key.toLowerCase() === "g") this.toggleGear();
+      if (event.key.toLowerCase() === "l" && this.running && this.nightLevel > 0.3) {
+        showToast(this.landingLight.toggle() ? "Landing light on" : "Landing light off");
+      }
       if (event.key.toLowerCase() === "f") this.adjustFlaps(10);
       if (event.key.toLowerCase() === "v") this.adjustFlaps(-10);
       if (event.key.toLowerCase() === "b") this.toggleBrakes();
@@ -4243,7 +4394,7 @@ class FlightWorld {
 
   updateSun() {
     const focus = this.running ? this.state.position : this.camera.position;
-    this.sun.position.set(focus.x - 45, focus.y + 95, focus.z - 30);
+    this.sun.position.set(focus.x + this.sunOffset.x, focus.y + this.sunOffset.y, focus.z + this.sunOffset.z);
     this.sun.target.position.set(focus.x, focus.y, focus.z);
     this.sun.target.updateMatrixWorld();
     if (this.sky) this.sky.position.copy(this.camera.position);
@@ -4265,6 +4416,9 @@ class FlightWorld {
     this.updateCamera(dt);
     this.updateSun();
     this.updateClouds(dt);
+    this.nightLights.update(dt);
+    this.landingLight.update();
+    this.updateCockpitGlow();
     this.updateOcean(dt);
     this.renderer.render(this.scene, this.camera);
   }
@@ -4652,6 +4806,7 @@ function selectRegion(id) {
   // The preview is still circling whichever area was built last, so an area
   // without scenery is veiled rather than passed off as its own.
   setup.classList.toggle("is-unbuilt", !region.built);
+  syncLight();
   updateAirport();
 }
 
@@ -5017,8 +5172,25 @@ function refreshLessonList({ pickNext = false } = {}) {
   }
 }
 
+/** The chosen time of day, or the area's own light for lessons. */
+function syncLight() {
+  const chosen = document.querySelector('input[name="light"]:checked')?.value ?? "default";
+  world.setLight(mode === "school" ? "default" : chosen);
+  const preset = LIGHT_PRESETS.find(({ id }) => id === chosen);
+  if (preset && preset.id !== "default" && mode !== "school") {
+    document.querySelector("#conditionTime").textContent = preset.label;
+  } else {
+    document.querySelector("#conditionTime").textContent = activeRegion().time;
+  }
+}
+
+for (const input of document.querySelectorAll('input[name="light"]')) {
+  input.addEventListener("change", syncLight);
+}
+
 function setMode(next) {
   mode = next;
+  syncLight();
   const schoolMode = mode === "school";
   for (const button of document.querySelectorAll(".mode-option")) {
     button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
