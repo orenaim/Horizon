@@ -30,6 +30,7 @@ import {
 //   soar:     { start: {lat, lon, mode: "ridge" | "thermal" | "fixed", ...}, minAglFt, and one
 //               of aloftSec (stay up) / targetAltFt (reach a height) / target (a landmark to reach),
 //               with gainFt or parSec for the second star }
+// `rank` is the ladder tier (1 Private, 2 Commercial, 3 Captain, 4 Ace): a recommendation, never a lock.
 // `aircraft` is an AIRCRAFT id and `light` a Light preset id. `weather` is
 // optional (a Weather preset id, clear when absent) and `windFrom` turns its
 // wind to blow from that heading.
@@ -42,6 +43,7 @@ const ARRIVAL_RADIUS_M = 70;
 export const MISSIONS = [
   {
     id: "hawaii-tour",
+    rank: 1,
     weather: "overcast",
     area: "hawaii",
     type: "tour",
@@ -57,6 +59,7 @@ export const MISSIONS = [
   },
   {
     id: "hawaii-dusk-delivery",
+    rank: 2,
     area: "hawaii",
     type: "delivery",
     title: "Dusk parcel to Port Allen",
@@ -71,6 +74,7 @@ export const MISSIONS = [
   },
   {
     id: "gc-rim-to-north",
+    rank: 1,
     weather: "scattered",
     area: "grand-canyon",
     type: "tour",
@@ -86,6 +90,7 @@ export const MISSIONS = [
   },
   {
     id: "gc-sunset-rim",
+    rank: 2,
     area: "grand-canyon",
     type: "tour",
     title: "South Rim at sunset",
@@ -100,6 +105,7 @@ export const MISSIONS = [
   },
   {
     id: "teton-valley-tour",
+    rank: 1,
     area: "grand-teton",
     type: "tour",
     title: "Jackson Hole valley floor",
@@ -114,6 +120,7 @@ export const MISSIONS = [
   },
   {
     id: "teton-pass-delivery",
+    rank: 2,
     weather: "windy",
     // Out of the east, across runway 04 at Driggs.
     windFrom: 100,
@@ -131,6 +138,7 @@ export const MISSIONS = [
   },
   {
     id: "tahoe-lake-tour",
+    rank: 1,
     area: "tahoe",
     type: "tour",
     title: "Round the lake",
@@ -145,6 +153,7 @@ export const MISSIONS = [
   },
   {
     id: "tahoe-golden-delivery",
+    rank: 2,
     area: "tahoe",
     type: "delivery",
     title: "Golden-hour mail to Truckee",
@@ -159,6 +168,7 @@ export const MISSIONS = [
   },
   {
     id: "rainier-glacier-tour",
+    rank: 2,
     weather: "storm",
     area: "rainier",
     type: "tour",
@@ -174,6 +184,7 @@ export const MISSIONS = [
   },
   {
     id: "rainier-strip-delivery",
+    rank: 3,
     area: "rainier",
     type: "delivery",
     title: "Packwood to Morton",
@@ -188,6 +199,7 @@ export const MISSIONS = [
   },
   {
     id: "moab-canyonlands-tour",
+    rank: 1,
     area: "moab",
     type: "tour",
     title: "Island in the Sky",
@@ -202,6 +214,7 @@ export const MISSIONS = [
   },
   {
     id: "moab-bush-delivery",
+    rank: 3,
     area: "moab",
     type: "delivery",
     title: "Bush strip at Sky Ranch",
@@ -216,22 +229,25 @@ export const MISSIONS = [
   },
   {
     id: "teton-ridge-run",
+    rank: 3,
     area: "grand-teton",
     type: "soar",
     title: "Teton ridge run",
-    pitch: "No engine. Hold the west wind on the face of the range for six minutes.",
+    pitch: "No engine. Work the west wind on the face of the range for six minutes and finish no lower than you began.",
     aircraft: "glider",
     light: "midday",
     weather: "windy",
     windFrom: 265,
     start: { lat: 43.741, lon: -110.8024, mode: "ridge", radiusM: 6000 },
     aloftSec: 360,
+    holdFt: 200,
     gainFt: 1000,
     minAglFt: 250,
     brief: "Wind into the slope is rising air. Fly along the face, a little out from the rock, and let it carry you.",
   },
   {
     id: "canyon-rim-thermals",
+    rank: 3,
     area: "grand-canyon",
     type: "soar",
     title: "Canyon rim thermals",
@@ -247,6 +263,7 @@ export const MISSIONS = [
   },
   {
     id: "moab-cross-country",
+    rank: 4,
     area: "moab",
     type: "soar",
     title: "Island in the Sky cross-country",
@@ -359,8 +376,9 @@ class TourGoal {
  * (`gainFt`) or the par time, then never close to the ground.
  */
 class SoarGoal {
-  constructor({ aloftSec, targetAltFt, gainFt, parSec, minAglFt, destination, radiusM, targetName }) {
+  constructor({ aloftSec, holdFt, targetAltFt, gainFt, parSec, minAglFt, destination, radiusM, targetName }) {
     this.aloftSec = aloftSec;
+    this.holdFt = holdFt;
     this.targetAltFt = targetAltFt;
     this.gainFt = gainFt;
     this.parSec = parSec;
@@ -401,10 +419,13 @@ class SoarGoal {
     let progress;
     let marker;
     if (this.aloftSec != null) {
-      done = flight.elapsed >= this.aloftSec;
-      label = `Aloft ${minutes(flight.elapsed)} of ${minutes(this.aloftSec)}`;
+      // Time alone is not enough: a glider that just drifts down the slope has not
+      // soared. When `holdFt` is set it must also still be that near its start height.
+      done = flight.elapsed >= this.aloftSec && (this.holdFt == null || flight.altFt >= this.startAlt - this.holdFt);
+      const holding = flight.elapsed >= this.aloftSec && !done;
+      label = holding ? `Aloft ${minutes(this.aloftSec)} · climb back to your start height` : `Aloft ${minutes(flight.elapsed)} of ${minutes(this.aloftSec)}`;
       value = `${feet(Math.max(0, this.maxAlt - this.startAlt))} ft gained`;
-      progress = flight.elapsed / this.aloftSec;
+      progress = Math.min(flight.elapsed / this.aloftSec, 0.99);
     } else if (this.targetAltFt != null) {
       done = flight.altFt >= this.targetAltFt;
       label = `Climb to ${feet(this.targetAltFt)} ft`;

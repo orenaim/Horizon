@@ -934,6 +934,41 @@ deck altitude and coverage, storm cells, rain, light grade).
   quality. Calm turbulence and quality are kept in this browser
   (`horizon.weather.v1`).
 
+### Pilot career
+
+Flight school, Missions and the aircraft are tied together by a rank, a mission
+ladder and a logbook (`src/career.js`). Nothing is locked: every aircraft, area,
+lesson and mission is open from the first launch, and the career only
+recommends. Screenshots are in `docs/career/`.
+
+- **Ranks.** Student, Private, Commercial, Captain, Ace, from a points total:
+  10 for each flight-school lesson, 4 for each mission star and 5 for each
+  milestone. Private starts at 80 points, Commercial 140, Captain 220 and Ace 300,
+  and Private and above also need the Student Pilot wings. The setup screen shows
+  the rank as an epaulette badge with a progress bar and one line saying what to
+  do next ("16 points to Commercial. Try Round the lake.").
+- **Retroactive.** Points are worked out from the lesson ticks and mission stars
+  already saved (`horizon.school.v1`, `horizon.missions.v1`), so an existing save
+  lands on the rank it has earned without a rank-up card for it. First flights in
+  an aircraft or area are inferred from the missions already flown.
+- **Mission ladder.** The Missions tab groups missions by tier (Private,
+  Commercial, Captain, Ace), marks one **Recommended next**, and shows a soft
+  "Recommended rank: Commercial" note on missions above your rank. Each mission's
+  tier is its `rank` in `src/missions.js`.
+- **Milestones.** First night landing, first landing in a storm, first 1,000 ft
+  soaring climb, and a first flight in each aircraft and each area. Each is worth
+  5 points and announces itself once with a toast.
+- **Rank-up.** A rank-up appears once, as a quiet row on the lesson or mission
+  result card (badge and a line), or as a toast when a milestone earns it.
+- **Logbook.** The **Logbook** button on the setup screen lists completed lessons
+  and missions (date, aircraft, area, stars and time; flights from before the
+  logbook show as "Earlier"), milestones, and totals: flight time, distance,
+  landings and best landing. It is stored in `horizon.career.v1`. **Reset
+  career…** asks first, then clears the rank, logbook, lesson ticks and mission
+  stars.
+- The Teton ridge run now also requires finishing no more than 200 ft below your
+  start height, so drifting down the slope hands-off no longer counts.
+
 ### Imagery, and why not Google Earth
 
 Google Earth and Google Maps imagery cannot be used here. Their terms permit it

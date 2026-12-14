@@ -7,11 +7,12 @@ import { buildC172Model } from "./c172.js";
 import { preloadC172, c172Source, buildC172FromModel } from "./c172-glb.js";
 import { LANDMARKS, LandmarkCallouts, landmarkToWorld } from "./landmarks.js";
 import { enableModelInspector } from "./model-inspector.js";
-import { FlightSchool, LESSONS, formatLessonTime } from "./school.js";
+import { FlightSchool, LESSONS, formatLessonTime, loadProgress } from "./school.js";
 import { buildGliderModel, TowTug } from "./glider.js";
 import { LiftField, SoaringVisuals } from "./soaring.js";
 import { Weather, WEATHER, weatherById } from "./weather.js";
-import { MISSIONS, MissionRunner, describeTourStops, starText } from "./missions.js";
+import { Career, RANKS } from "./career.js";
+import { MISSIONS, MissionRunner, describeTourStops, loadMissionProgress, starText } from "./missions.js";
 import { buildTbm930Model } from "./tbm930.js";
 import { preloadTbm930, tbm930Source, buildTbm930FromModel } from "./tbm930-glb.js";
 import { buildF35Model } from "./f35.js";
@@ -1032,6 +1033,16 @@ document.querySelector("#app").innerHTML = `
           <span class="wings-badge" id="setupWings" hidden>${WINGS_SVG}<span>Student Pilot</span></span>
         </header>
 
+        <section class="career" id="careerPanel" aria-label="Pilot career">
+          <span class="rank-badge" id="rankBadge" aria-hidden="true"></span>
+          <div class="career-copy">
+            <div class="career-title"><strong id="rankName">Student</strong><span id="rankPoints"></span></div>
+            <div class="career-meter" id="rankMeter" role="progressbar" aria-labelledby="rankName" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="rankFill"></span></div>
+            <p class="career-goal" id="careerGoal"></p>
+          </div>
+          <button type="button" class="career-link" id="logbookButton">Logbook</button>
+        </section>
+
         <div class="setup-heading">
           <div class="mode-switch" role="group" aria-label="Mode">
             <button type="button" class="mode-option" data-mode="free" aria-pressed="true">Free flight</button>
@@ -1063,21 +1074,26 @@ document.querySelector("#app").innerHTML = `
 
           <fieldset class="choice-group" data-missions-only hidden>
             <legend class="section-label">Missions</legend>
+            <p class="recommended-row" id="recommendedRow"></p>
             <div class="lesson-list">
-              ${MISSIONS.map((mission, index) => `
+              ${RANKS.slice(1).map((rank, tier) => {
+                const group = MISSIONS.filter((mission) => mission.rank === tier + 1);
+                if (!group.length) return "";
+                return `<p class="tier-label"><span>${rank.name} tier</span></p>${group.map((mission) => `
                 <label class="choice">
-                  <input type="radio" name="mission" value="${mission.id}" ${index === 0 ? "checked" : ""} />
+                  <input type="radio" name="mission" value="${mission.id}" ${MISSIONS.indexOf(mission) === 0 ? "checked" : ""} />
                   <span class="lesson-option mission-option">
                     <span class="lesson-number" aria-hidden="true">${{ tour: "◎", delivery: "▲", soar: "↗" }[mission.type]}</span>
                     <span class="lesson-copy">
-                      <strong class="lesson-title">${mission.title}</strong>
+                      <strong class="lesson-title">${mission.title}<span class="mission-chip" data-mission-chip="${mission.id}" hidden>Recommended next</span></strong>
                       <span class="lesson-summary">${mission.pitch}</span>
                       <span class="mission-meta">${REGIONS.find(({ id }) => id === mission.area).name} · ${AIRCRAFT[mission.aircraft].name} · ${LIGHT_PRESETS.find(({ id }) => id === mission.light).label}${mission.weather ? ` · ${weatherById(mission.weather).label}` : ""}</span>
+                      <span class="mission-note" data-mission-note="${mission.id}" hidden></span>
                     </span>
                     <span class="lesson-status mission-stars" data-mission-stars="${mission.id}"></span>
                   </span>
-                </label>
-              `).join("")}
+                </label>`).join("")}`;
+              }).join("")}
             </div>
           </fieldset>
 
@@ -1453,6 +1469,10 @@ document.querySelector("#app").innerHTML = `
         <p class="crash-cause" id="lessonCardCause"></p>
       </div>
       <div class="wings-badge is-large" id="lessonCardWings" hidden>${WINGS_SVG}<span>Student Pilot</span></div>
+      <div class="rank-up" id="lessonCardRank" hidden>
+        <span class="rank-badge is-large" id="lessonCardRankBadge" aria-hidden="true"></span>
+        <p><strong id="lessonCardRankName"></strong><span id="lessonCardRankLine"></span></p>
+      </div>
       <dl class="crash-stats" id="lessonCardStats">
         <div><dt>Time</dt><dd id="lessonCardTime">—</dd></div>
         <div><dt>Best</dt><dd id="lessonCardBest">—</dd></div>
@@ -1464,6 +1484,31 @@ document.querySelector("#app").innerHTML = `
         <button id="lessonListButton" type="button">Back to lessons</button>
       </div>
     </aside>
+    <dialog id="logbook" class="logbook" aria-labelledby="logbook-title">
+      <header class="logbook-head">
+        <div>
+          <span class="eyebrow">Logbook</span>
+          <h2 id="logbook-title">Your flying</h2>
+        </div>
+        <button type="button" id="logbookClose">Close</button>
+      </header>
+      <div class="logbook-body">
+        <div class="logbook-rank" id="logbookRank"></div>
+        <dl class="logbook-totals" id="logbookTotals"></dl>
+        <h3 class="section-label">Milestones</h3>
+        <ul class="logbook-milestones" id="logbookMilestones"></ul>
+        <h3 class="section-label">Flights</h3>
+        <ol class="logbook-rows" id="logbookRows"></ol>
+      </div>
+      <footer class="logbook-foot">
+        <button type="button" class="quiet" id="resetCareerButton">Reset career…</button>
+        <div class="reset-confirm" id="resetConfirm" hidden>
+          <p>This clears your rank, logbook, Flight school lessons and mission stars. It can't be undone.</p>
+          <button type="button" id="resetConfirmYes">Reset everything</button>
+          <button type="button" id="resetConfirmNo">Keep my career</button>
+        </div>
+      </footer>
+    </dialog>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </div>
 `;
@@ -5374,6 +5419,13 @@ world.onTouchdown = (impact) => {
   missions.arrived(impact);
   sound.touchdown(impact);
   if (impact.outcome === "hard") showToast("Hard landing");
+  announceCareer(career.landed({
+    sinkFpm: impact.normalSpeed * FPM_PER_MPS,
+    night: world.lightId === "night",
+    storm: world.weather.id === "storm",
+    aircraft: world.aircraftId,
+    area: activeRegion().id,
+  }), 1800);
 };
 
 world.onRunOff = () => showToast("Ran off the runway");
@@ -5580,6 +5632,8 @@ function enterFlight(aircraftId, modeLabel, message) {
   clearTimeout(hintTimer);
   hintTimer = setTimeout(() => controlHint.classList.remove("is-visible"), 7500);
   if (message) showToast(message);
+  // First flight in this aircraft or area is a milestone; say so once the flight's own message has been read.
+  announceCareer(career.flew(aircraftId, activeRegion().id), 3000);
 }
 
 document.querySelector("#flightForm").addEventListener("submit", (event) => {
@@ -5827,7 +5881,8 @@ function continueFreeFlight() {
   showToast("Free flight · the sky is yours");
 }
 
-function openLessonCard({ kicker, tone, title, cause, stats, actions }) {
+function openLessonCard({ kicker, tone, title, cause, stats, actions, rankUp = null }) {
+  showRankUpInCard(rankUp);
   lessonCard.dataset.tone = tone;
   document.querySelector("#lessonCardKicker").textContent = kicker;
   document.querySelector("#lesson-card-title").textContent = title;
@@ -5873,6 +5928,8 @@ function updateWings() {
 }
 
 function showLessonPassed(lesson, { time, best, newBest, detail }) {
+  const rankUp = career.lessonPassed(lesson, { time });
+  refreshCareer();
   const next = LESSONS[LESSONS.indexOf(lesson) + 1];
   const actions = [];
   if (next) actions.push(["Next lesson", () => startLesson(next)]);
@@ -5892,6 +5949,7 @@ function showLessonPassed(lesson, { time, best, newBest, detail }) {
     cause: detail ? `${detail} ${wrapUp}` : wrapUp,
     stats: { time: formatLessonTime(time), best: newBest ? "New best" : formatLessonTime(best) },
     actions,
+    rankUp,
   });
 }
 
@@ -5919,6 +5977,189 @@ function showLessonFailed(lesson, reason) {
 const missions = new MissionRunner(world, document.querySelector("#lessonStrip"), {
   onPass: showMissionPassed,
   onFail: showMissionFailed,
+});
+
+
+// ---------------------------------------------------------------------------
+// Pilot career
+//
+// Ranks, the mission ladder and the logbook. All of it is read from the progress
+// Flight school and Missions already keep, plus the milestones and totals the
+// Career records. Nothing is locked; the career only recommends.
+// ---------------------------------------------------------------------------
+
+const FPM_PER_MPS = 196.85;
+const career = new Career({
+  school,
+  missions,
+  aircraft: Object.entries(AIRCRAFT).map(([id, spec]) => ({ id, name: spec.name })),
+  areas: REGIONS.filter(({ built }) => built).map(({ id, name }) => ({ id, name })),
+});
+
+/** An epaulette: one bar per rank above Student, a plain ring for a Student. */
+function rankBadgeSvg(index) {
+  const bar = 4.5;
+  const gap = 3;
+  const total = index * bar + Math.max(0, index - 1) * gap;
+  const bars = Array.from({ length: index }, (_, i) =>
+    `<rect x="9" y="${(28 - total) / 2 + i * (bar + gap)}" width="22" height="${bar}" rx="1.2" fill="currentColor"/>`).join("");
+  const ring = index === 0 ? '<circle cx="20" cy="14" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/>' : "";
+  return `<svg viewBox="0 0 40 28" focusable="false"><rect x="1" y="1" width="38" height="26" rx="5" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.55"/>${bars}${ring}</svg>`;
+}
+
+function refreshCareer() {
+  updateWings();
+  const progress = career.progress();
+  const index = RANKS.indexOf(progress.rank);
+  document.querySelector("#rankBadge").innerHTML = rankBadgeSvg(index);
+  document.querySelector("#rankName").textContent = progress.rank.name;
+  document.querySelector("#rankPoints").textContent = progress.next
+    ? `${progress.points} of ${progress.to} points`
+    : `${progress.points} points`;
+  const percent = Math.round(progress.fraction * 100);
+  document.querySelector("#rankFill").style.width = `${percent}%`;
+  document.querySelector("#rankMeter").setAttribute("aria-valuenow", String(percent));
+  document.querySelector("#careerGoal").textContent = career.nextGoal();
+}
+
+const aircraftName = (id) => AIRCRAFT[id]?.name ?? id;
+const areaName = (id) => REGIONS.find((region) => region.id === id)?.name ?? id;
+
+function showRankUpInCard(rank) {
+  const element = document.querySelector("#lessonCardRank");
+  element.hidden = !rank;
+  if (!rank) return;
+  document.querySelector("#lessonCardRankBadge").innerHTML = rankBadgeSvg(RANKS.indexOf(rank));
+  document.querySelector("#lessonCardRankName").textContent = `Rank up · ${rank.name}`;
+  document.querySelector("#lessonCardRankLine").textContent = rank.line;
+}
+
+// Toasts that follow a result card or a flight's own message, one at a time.
+let careerToastTimer = 0;
+const careerToasts = [];
+function announceCareer(titles = [], delay = 0) {
+  const rank = career.checkRankUp();
+  careerToasts.push(...titles.map((title) => `Milestone · ${title}`));
+  if (rank) careerToasts.push(`Rank up · ${rank.name}. ${rank.line}`);
+  if (!careerToasts.length || careerToastTimer) return;
+  const next = () => {
+    const message = careerToasts.shift();
+    if (!message) {
+      careerToastTimer = 0;
+      return;
+    }
+    showToast(message);
+    careerToastTimer = setTimeout(next, 3200);
+  };
+  careerToastTimer = setTimeout(next, delay);
+}
+
+// Time and distance flown, and the first 1,000 ft of soaring climb.
+let careerClock = performance.now();
+let careerSinceSave = 0;
+let soarLow = Infinity;
+let soarDone = false;
+setInterval(() => {
+  const now = performance.now();
+  const dt = Math.min(1, (now - careerClock) / 1000);
+  careerClock = now;
+  if (!world.running || world.paused || world.crashed) return;
+  if (world.airborne) {
+    career.flying(dt, world.state.velocity * 0.514444 * dt);
+    careerSinceSave += dt;
+    if (careerSinceSave > 15) {
+      careerSinceSave = 0;
+      career.flush();
+    }
+  }
+  const gliding = AIRCRAFT[world.aircraftId].glider && world.airborne && (!world.tow || world.tow.phase === "released");
+  if (!gliding) {
+    soarLow = Infinity;
+    return;
+  }
+  soarLow = Math.min(soarLow, world.state.position.y);
+  if (!soarDone && world.state.position.y - soarLow >= 1000 / FEET_PER_UNIT) {
+    soarDone = true;
+    announceCareer([career.milestone("soaring-climb")].filter(Boolean));
+  }
+}, 500);
+window.addEventListener("pagehide", () => career.flush());
+refreshCareer();
+
+// Logbook ---------------------------------------------------------------
+
+const logbook = document.querySelector("#logbook");
+
+function formatLogDate(iso) {
+  if (!iso) return "Earlier";
+  const [year, month, day] = iso.split("-").map(Number);
+  return new Date(year, month - 1, day).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+
+function formatFlightTime(seconds) {
+  const minutes = Math.round(seconds / 60);
+  return minutes >= 60 ? `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")} min` : `${minutes} min`;
+}
+
+function renderLogbook() {
+  const progress = career.progress();
+  document.querySelector("#logbookRank").innerHTML = `<span class="rank-badge">${rankBadgeSvg(RANKS.indexOf(progress.rank))}</span><p><strong>${progress.rank.name}</strong><span>${career.nextGoal()}</span></p>`;
+  const totals = career.totals();
+  const best = totals.bestLanding;
+  document.querySelector("#logbookTotals").innerHTML = [
+    ["Flight time", formatFlightTime(totals.flightSec)],
+    ["Distance", `${Math.round(totals.distanceM / 1852).toLocaleString("en-US")} nm`],
+    ["Landings", String(totals.landings)],
+    ["Best landing", best ? `${best.fpm} fpm` : "—"],
+  ].map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join("");
+
+  const earned = career.earned();
+  document.querySelector("#logbookMilestones").innerHTML = career.milestoneList().map(({ id, title }) => {
+    const got = earned.get(id);
+    return `<li class="${got ? "is-earned" : ""}"><span>${title}</span><span>${got ? formatLogDate(got.date) : "—"}</span></li>`;
+  }).join("");
+
+  const { logged, earlier } = career.rows();
+  const row = (entry) => {
+    const result = [entry.stars != null ? starText(entry.stars) : "", entry.time != null ? formatLessonTime(entry.time) : ""].filter(Boolean).join(" · ");
+    return `<li><span class="log-date">${formatLogDate(entry.date)}</span><span class="log-what"><strong>${entry.title}</strong><span>${aircraftName(entry.aircraft)} · ${areaName(entry.area)}</span></span><span class="log-result">${result}</span></li>`;
+  };
+  const rows = [...logged, ...earlier].map(row).join("");
+  document.querySelector("#logbookRows").innerHTML = rows || '<li class="log-empty">Nothing logged yet. Your lessons and missions will appear here.</li>';
+}
+
+function openLogbook() {
+  renderLogbook();
+  document.querySelector("#resetConfirm").hidden = true;
+  document.querySelector("#resetCareerButton").hidden = false;
+  logbook.showModal();
+}
+
+document.querySelector("#logbookButton").addEventListener("click", openLogbook);
+document.querySelector("#logbookClose").addEventListener("click", () => logbook.close());
+document.querySelector("#resetCareerButton").addEventListener("click", () => {
+  document.querySelector("#resetCareerButton").hidden = true;
+  document.querySelector("#resetConfirm").hidden = false;
+  document.querySelector("#resetConfirmNo").focus();
+});
+document.querySelector("#resetConfirmNo").addEventListener("click", () => {
+  document.querySelector("#resetConfirm").hidden = true;
+  document.querySelector("#resetCareerButton").hidden = false;
+  document.querySelector("#resetCareerButton").focus();
+});
+document.querySelector("#resetConfirmYes").addEventListener("click", () => {
+  career.reset();
+  school.progress = loadProgress();
+  missions.progress = loadMissionProgress();
+  soarDone = false;
+  refreshLessonList({ pickNext: true });
+  refreshMissionList({ pickNext: true });
+  updateWings();
+  refreshCareer();
+  renderLogbook();
+  document.querySelector("#resetConfirm").hidden = true;
+  document.querySelector("#resetCareerButton").hidden = false;
+  showToast("Career reset");
 });
 
 /** What the nav map draws for the mission's next stop; null when there is none. */
@@ -6005,8 +6246,20 @@ function refreshMissionList({ pickNext = false } = {}) {
     return item;
   });
   document.querySelector("#flightLogList").replaceChildren(...rows);
+  // The ladder: a recommended row and soft rank notes. Nothing here locks a mission.
+  const recommended = career.recommended();
+  const rankIndex = career.rankIndex();
+  for (const mission of MISSIONS) {
+    document.querySelector(`[data-mission-chip="${mission.id}"]`).hidden = mission !== recommended;
+    const note = document.querySelector(`[data-mission-note="${mission.id}"]`);
+    note.hidden = mission.rank <= rankIndex;
+    note.textContent = mission.rank > rankIndex ? `Recommended rank: ${RANKS[mission.rank].name}` : "";
+  }
+  document.querySelector("#recommendedRow").textContent = recommended
+    ? `Recommended next: ${recommended.title}. Any mission is open to you.`
+    : "";
   if (pickNext) {
-    const next = missions.nextUp();
+    const next = recommended ?? missions.nextUp();
     const input = document.querySelector(`input[name="mission"][value="${next.id}"]`);
     if (input) input.checked = true;
   }
@@ -6105,6 +6358,8 @@ function missionStars(stars, labels) {
 }
 
 function showMissionPassed(mission, { time, best, newBest, stars, count, detail }) {
+  const rankUp = career.missionFlown(mission, { time, count });
+  refreshCareer();
   const next = MISSIONS[MISSIONS.indexOf(mission) + 1];
   const labels = mission.type === "tour"
     ? ["Finished the tour", "Within par time", "Kept clear of the terrain"]
@@ -6125,6 +6380,7 @@ function showMissionPassed(mission, { time, best, newBest, stars, count, detail 
     cause: `${missionStars(stars, labels)}\n${detail}`,
     stats: { time: formatLessonTime(time), best: newBest ? "New best" : formatLessonTime(best) },
     actions,
+    rankUp,
   });
 }
 
@@ -6458,6 +6714,9 @@ document.querySelector("#crashExitButton").addEventListener("click", () => {
   document.querySelector("#exitButton").click();
 });
 document.querySelector("#exitButton").addEventListener("click", () => {
+  career.flush();
+  refreshCareer();
+  refreshMissionList();
   school.end();
   missions.end();
   currentLesson = null;
@@ -6502,7 +6761,7 @@ document.querySelector("#exitButton").addEventListener("click", () => {
 });
 
 // Handy for inspecting scenery from the console while iterating on it.
-if (import.meta.env.DEV) window.horizon = { world, flightMap, AIRPORTS, AIRCRAFT, school, missions, weather: world.weather };
+if (import.meta.env.DEV) window.horizon = { career, ui: { showMissionPassed, showLessonPassed }, world, flightMap, AIRPORTS, AIRCRAFT, school, missions, weather: world.weather };
 
 setInterval(() => {
   if (!world.running) return;
