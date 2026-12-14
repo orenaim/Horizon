@@ -60,16 +60,27 @@ area lists eight to eleven landmarks in `src/landmarks.js`, and each one is
 called out once per flight, below 8,000 ft and never low near a runway.
 
 **Flight school** (the second tab above the setup title) teaches the basics in
-three short lessons, all in the Cessna 172 out of Honolulu: (1) takeoff to
-500 ft, (2) climb to 3,000 ft and hold it for 15 seconds, (3) a left turn to 350
-and a right turn to 170, rolling level after each. An instructor line under the
-top bar says what to do next and a small ring fills as you close on the goal.
-Pass and you get your time with Next lesson / Fly again / Free flight from here;
-miss (touching back down, a bank past 45°, drifting 300 ft) and you get the
-reason and an instant retry, and a crash offers "Try lesson again" first.
-Ticks and best times are kept in this browser (`horizon.school.v1`). Lessons
-2 and 3 start trimmed for level flight, so hands off the aircraft holds its
-height and speed. Lesson definitions and goal checks live in `src/school.js`.
+eight short lessons, all in the Cessna 172: (1) takeoff to 500 ft, (2) climb to
+3,000 ft and hold it for 15 seconds, (3) a left turn to 350 and a right turn to
+170, rolling level after each, (4) find your way: from Pearl Harbor, use the
+Nav map to fly to Diamond Head and pass when its landmark callout appears,
+(5) land it: a three-degree approach to Honolulu 08L with a light cue for
+glidepath, speed and the flare, passing on a safe touchdown on the runway,
+(6) go around: on short final the instructor calls "Runway not clear", and the
+answer is full power and a climb to 1,000 ft above the ground, (7) crosswind:
+the same approach in a gentle steady wind (lesson-only), landing near the
+centreline, and (8) the checkride: take off from Kalaeloa, fly to Honolulu and
+land with no cues. Passing the checkride awards the Student Pilot wings, shown
+on the setup screen. An instructor line under the top bar says what to do next
+and a small ring fills as you close on the goal. Pass and you get your time
+with Next lesson / Fly again / Free flight from here; miss (touching back
+down, a bank past 45°, a hard landing) and you get the reason and an instant
+retry, and a crash offers "Try lesson again" first. Ticks, best times and the
+wings are kept in this browser (`horizon.school.v1`). Lessons 2 to 4 start
+trimmed for level flight, so hands off the aircraft holds its height and speed;
+lessons 5 to 7 start on final. The landing cue and the wind exist only inside
+lessons: free flight is unchanged and nothing is locked. Lesson definitions and
+goal checks live in `src/school.js`.
 
 ### Sound
 
