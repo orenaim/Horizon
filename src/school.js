@@ -55,7 +55,11 @@ function distanceToLines(lines, x, z) {
   return nearest;
 }
 
-export { distanceToLines };
+// Shared with missions.js, which reads the same flight state the same way.
+export {
+  distanceToLines, againstRunway, bearingTo, controlNames, wrap360, turnBetween, pad3, feet, GLIDEPATH,
+  RUNWAY_START_OFFSET_M, FEET_PER_UNIT, METRES_PER_UNIT, FEET_PER_METRE, FPM_PER_MPS,
+};
 
 /** Compass bearing in degrees from one world point to another. */
 const bearingTo = (from, to) => wrap360((Math.atan2(to.x - from.x, -(to.z - from.z)) * 180) / Math.PI);
