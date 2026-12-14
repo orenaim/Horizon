@@ -1,5 +1,6 @@
 import { LESSONS } from "./school.js";
 import { MISSIONS } from "./missions.js";
+import { LANDMARKS } from "./landmarks.js";
 
 // Pilot career: ranks, a mission ladder and a logbook.
 //
@@ -21,6 +22,13 @@ const OTHER_KEYS = ["horizon.school.v1", "horizon.missions.v1"];
 export const LESSON_POINTS = 10;
 export const STAR_POINTS = 4;
 export const MILESTONE_POINTS = 5;
+// The Explorer's Atlas: a stamp for each place found, and a bonus for a full page.
+export const LANDMARK_POINTS = 2;
+export const HIDDEN_POINTS = 4;
+export const AIRPORT_POINTS = 3;
+export const AREA_COMPLETE_POINTS = 8;
+/** Stamps that stand in for the wings: a pilot who has simply gone and looked has earned Private. */
+export const EXPLORER_STAMPS = 12;
 const LOG_LIMIT = 300;
 
 /** Points to reach each rank. Private and above also need the Student Pilot wings. */
@@ -50,6 +58,8 @@ const emptyState = () => ({
   milestones: {},
   flown: { aircraft: {}, areas: {} },
   totals: { flightSec: 0, distanceM: 0, landings: 0, bestLanding: null },
+  stamps: {},
+  areaDone: {},
   announced: null,
 });
 
@@ -62,6 +72,8 @@ function load() {
     state.totals = { ...emptyState().totals, ...saved.totals };
     state.log = Array.isArray(saved.log) ? saved.log : [];
     state.milestones = saved.milestones && typeof saved.milestones === "object" ? saved.milestones : {};
+    state.stamps = saved.stamps && typeof saved.stamps === "object" ? saved.stamps : {};
+    state.areaDone = saved.areaDone && typeof saved.areaDone === "object" ? saved.areaDone : {};
     return state;
   } catch {
     return emptyState();
@@ -161,16 +173,111 @@ export class Career {
   }
 
   points() {
+    let atlas = 0;
+    for (const id of this.stamped().keys()) {
+      atlas += id.startsWith("airport:") ? AIRPORT_POINTS : this.hiddenIds().has(id) ? HIDDEN_POINTS : LANDMARK_POINTS;
+    }
     return this.lessonsPassed() * LESSON_POINTS
       + this.missionStars() * STAR_POINTS
-      + this.earned().size * MILESTONE_POINTS;
+      + this.earned().size * MILESTONE_POINTS
+      + atlas
+      + Object.keys(this.state.areaDone).length * AREA_COMPLETE_POINTS;
+  }
+
+  // -- Atlas ---------------------------------------------------------------
+
+  hiddenIds() {
+    if (!this.hidden) {
+      this.hidden = new Set();
+      for (const [area, list] of Object.entries(LANDMARKS)) {
+        for (const place of list) if (place.hidden) this.hidden.add(`landmark:${area}:${place.name}`);
+      }
+    }
+    return this.hidden;
+  }
+
+  /** Every stamp: recorded ones plus those the tours and deliveries already flown prove. */
+  stamped() {
+    const found = new Map(Object.entries(this.state.stamps));
+    for (const mission of MISSIONS) {
+      if (!this.missions.done(mission.id)) continue;
+      for (const name of mission.route ?? []) if (!found.has(`landmark:${mission.area}:${name}`)) found.set(`landmark:${mission.area}:${name}`, { date: null });
+      for (const code of [mission.from?.code, mission.to?.code]) if (code && !found.has(`airport:${code}`)) found.set(`airport:${code}`, { date: null });
+    }
+    return found;
+  }
+
+  /** The Atlas page for an area: every slot, discovered or not. */
+  page(areaId) {
+    const area = this.areas.find(({ id }) => id === areaId);
+    const found = this.stamped();
+    const list = LANDMARKS[areaId] ?? [];
+    const lats = list.map((place) => place.lat);
+    const lons = list.map((place) => place.lon);
+    const mid = [lats.reduce((a, b) => a + b, 0) / (lats.length || 1), lons.reduce((a, b) => a + b, 0) / (lons.length || 1)];
+    const compass = ["east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east"];
+    const kindOf = (name) => {
+      const rules = [[/Bay|Harbor/, "A bay"], [/Falls/, "A waterfall"], [/Arch|Window/, "A rock arch"], [/Crater|Dome/, "A crater"],
+        [/Lighthouse/, "A lighthouse"], [/Spring/, "A hot spring"], [/Glacier/, "A glacier"], [/Lake|Lakes/, "A lake"],
+        [/Canyon|Gorge|Confluence|Bend/, "A river or canyon"], [/Pass/, "A mountain pass"], [/Point|Rest|Rock/, "A viewpoint"],
+        [/Mount|Mt|Head|Tower|Towers|Tahoma|Teton|Moran|Tallac|Pali|Coast|Crest|Islet|Mokoli/, "A peak or cliff"],
+        [/Village|Ranch|Row|Jackson|Truckee|Stateline|Moab|Supai|Paradise|Sunrise|Packwood|Valley|Waik/, "A place to settle"]];
+      return rules.find(([test]) => test.test(name))?.[1] ?? "A landmark";
+    };
+    const where = (place) => {
+      const dx = (place.lon - mid[1]) * Math.cos((mid[0] * Math.PI) / 180);
+      const dy = place.lat - mid[0];
+      const angle = Math.atan2(dy, dx);
+      const km = Math.max(5, Math.round((Math.hypot(dx, dy) * 111) / 5) * 5);
+      return `${compass[Math.round(((angle * 180) / Math.PI + 360) / 45) % 8]}|${km}`;
+    };
+    const vague = (place) => {
+      const [dir, km] = where(place).split("|");
+      return `${kindOf(place.name)}, about ${km} km ${dir} of the middle of the map`;
+    };
+    const slots = [
+      ...list.map((place) => {
+        const id = `landmark:${areaId}:${place.name}`;
+        return {
+          id, kind: place.hidden ? "hidden" : "landmark", name: place.name, fact: place.fact,
+          hint: place.hint ?? vague(place), stamp: found.get(id) ?? null,
+        };
+      }),
+      ...(area?.airfields ?? []).map((field) => {
+        const id = `airport:${field.code}`;
+        return { id, kind: "airport", name: field.name, fact: `${field.code} · ${field.locale}`, hint: `An airfield near ${field.locale}: land on its runway`, stamp: found.get(id) ?? null };
+      }),
+    ];
+    const done = slots.filter((slot) => slot.stamp).length;
+    return { id: areaId, name: area?.name ?? areaId, slots, done, total: slots.length, complete: done === slots.length && slots.length > 0, completed: this.state.areaDone[areaId] ?? null };
+  }
+
+  stampCount() {
+    return this.stamped().size;
+  }
+
+  /**
+   * Records a stamp once. Returns {fresh, area}: whether it was new, and the
+   * area page it just completed, if it did.
+   */
+  stamp(id, areaId) {
+    if (this.stamped().has(id)) return { fresh: false, area: null };
+    this.state.stamps[id] = { date: today() };
+    this.save();
+    const page = this.page(areaId);
+    if (page.complete && !this.state.areaDone[areaId]) {
+      this.state.areaDone[areaId] = today();
+      this.save();
+      return { fresh: true, area: page };
+    }
+    return { fresh: true, area: null };
   }
 
   /** The rank those points buy; Private and above also need the wings. */
   rank(points = this.points()) {
     let rank = RANKS[0];
     for (const candidate of RANKS) {
-      if (points >= candidate.at && (candidate.at === 0 || this.school.hasWings())) rank = candidate;
+      if (points >= candidate.at && (candidate.at === 0 || this.school.hasWings() || this.stampCount() >= EXPLORER_STAMPS)) rank = candidate;
     }
     return rank;
   }
@@ -184,7 +291,7 @@ export class Career {
     const points = this.points();
     const rank = this.rank(points);
     const next = RANKS[RANKS.indexOf(rank) + 1] ?? null;
-    const wingsHeld = this.school.hasWings();
+    const wingsHeld = this.school.hasWings() || this.stampCount() >= EXPLORER_STAMPS;
     const from = rank.at;
     const to = next?.at ?? rank.at;
     const fraction = next ? Math.min(1, Math.max(0, (points - from) / Math.max(1, to - from))) : 1;
@@ -212,9 +319,11 @@ export class Career {
     if (!progress.wingsHeld) {
       const next = this.school.nextUp();
       const passed = this.lessonsPassed();
+      const more = Math.max(0, EXPLORER_STAMPS - this.stampCount());
+      const or = ` Or find ${more} more place${more === 1 ? "" : "s"} for your Atlas.`;
       return passed
-        ? `${passed} of ${LESSONS.length} lessons passed. Next: lesson ${next.number}, ${next.title}.`
-        : "Start with Flight school: eight short lessons and your Student Pilot wings.";
+        ? `${passed} of ${LESSONS.length} lessons passed. Next: lesson ${next.number}, ${next.title}.${or}`
+        : `Start with Flight school and earn your wings.${or}`;
     }
     const mission = this.recommended();
     if (!progress.next) {

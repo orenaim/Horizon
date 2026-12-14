@@ -6,6 +6,9 @@
 // map says you are. `radius` is in metres and sized to how big the place looks
 // from the air: a peak or a bay is a few kilometres across, a lake more.
 //
+// A few places per area are hidden: they are named only when found, and shown
+// as "???" with a vague hint in the Atlas (`hidden: true`, `hint`).
+//
 // A callout fires once per flight, only in the air, only below
 // MAX_AGL_FT, and never while the pilot is low near a runway, where the
 // screen belongs to the landing.
@@ -33,6 +36,9 @@ export const LANDMARKS = {
     { name: "Nā Pali Coast", fact: "Kauaʻi · sea cliffs rising 4,000 ft", lat: 22.175, lon: -159.64, radius: 4500 },
     { name: "Waimea Canyon", fact: "Kauaʻi · the Grand Canyon of the Pacific", lat: 22.07, lon: -159.66, radius: 3500 },
     { name: "Hanalei Bay", fact: "Kauaʻi · a crescent bay below green cliffs", lat: 22.21, lon: -159.5, radius: 2200 },
+    { name: "Mānoa Falls", fact: "A 150 ft waterfall at the end of a rainforest trail", lat: 21.3333, lon: -157.8, radius: 1200, hidden: true, hint: "A waterfall tucked into a green valley above the city" },
+    { name: "Koko Crater", fact: "A tuff cone with a botanical garden in its bowl", lat: 21.2837, lon: -157.6778, radius: 1100, hidden: true, hint: "A round crater near the south-east tip of Oʻahu" },
+    { name: "Kīlauea Lighthouse", fact: "Kauaʻi · a 1913 lighthouse on a seabird sanctuary", lat: 22.2316, lon: -159.4, radius: 1300, hidden: true, hint: "A lighthouse on a headland on Kauaʻi's north shore" },
   ],
   "grand-canyon": [
     { name: "Grand Canyon Village", fact: "South Rim · lodges on the edge since 1905", lat: 36.0544, lon: -112.1401, radius: 2000 },
@@ -44,6 +50,9 @@ export const LANDMARKS = {
     { name: "Bright Angel Point", fact: "North Rim · about 1,000 ft above the South", lat: 36.198, lon: -112.052, radius: 2000 },
     { name: "Desert View Watchtower", fact: "Mary Colter's stone tower, 1932", lat: 36.0441, lon: -111.8261, radius: 2000 },
     { name: "Supai", fact: "Havasupai village, reached by trail, mule or helicopter", lat: 36.2364, lon: -112.6894, radius: 2400 },
+    { name: "Havasu Falls", fact: "Turquoise water over red rock, below Supai", lat: 36.2553, lon: -112.6982, radius: 1200, hidden: true, hint: "A bright blue waterfall deep in a side canyon to the north-west" },
+    { name: "Angels Window", fact: "North Rim · a natural arch at Cape Royal", lat: 36.0583, lon: -111.9378, radius: 1300, hidden: true, hint: "A rock window on a North Rim promontory in the east" },
+    { name: "Ribbon Falls", fact: "A fern-green oasis off the North Kaibab trail", lat: 36.1383, lon: -112.0517, radius: 1200, hidden: true, hint: "A hidden waterfall north of the river, off the trail" },
   ],
   "grand-teton": [
     { name: "Grand Teton", fact: "Highest peak of the range · 13,775 ft", lat: 43.741, lon: -110.8024, radius: 2800 },
@@ -54,6 +63,9 @@ export const LANDMARKS = {
     { name: "Mormon Row", fact: "Weathered homestead barns on Antelope Flats", lat: 43.665, lon: -110.664, radius: 1800 },
     { name: "Jackson", fact: "The town at the south end of the valley", lat: 43.4799, lon: -110.7624, radius: 2000 },
     { name: "Teton Pass", fact: "The road over the range to Idaho · 8,431 ft", lat: 43.497, lon: -110.955, radius: 2200 },
+    { name: "Hidden Falls", fact: "A cascade tumbling down Cascade Canyon", lat: 43.7456, lon: -110.749, radius: 1100, hidden: true, hint: "A waterfall across the lake from the boat dock" },
+    { name: "Delta Lake", fact: "A turquoise tarn under the Grand's south-east face", lat: 43.7156, lon: -110.7845, radius: 1200, hidden: true, hint: "A small bright lake high on the shoulder of the range" },
+    { name: "Kelly Warm Spring", fact: "A warm spring on the valley floor", lat: 43.6333, lon: -110.6403, radius: 1100, hidden: true, hint: "A warm pool on the flats to the east of the range" },
   ],
   tahoe: [
     { name: "Emerald Bay", fact: "Fannette Island, the lake's only island", lat: 38.955, lon: -120.105, radius: 2200 },
@@ -64,6 +76,9 @@ export const LANDMARKS = {
     { name: "Olympic Valley", fact: "Host of the 1960 Winter Olympics", lat: 39.197, lon: -120.235, radius: 2200 },
     { name: "Donner Lake", fact: "Below Donner Pass, the emigrant route west", lat: 39.323, lon: -120.265, radius: 2200 },
     { name: "Truckee", fact: "A railroad town in the Sierra", lat: 39.328, lon: -120.1833, radius: 2000 },
+    { name: "Cave Rock", fact: "A volcanic plug the highway tunnels through", lat: 39.0222, lon: -119.9453, radius: 1100, hidden: true, hint: "A rocky outcrop on the east shore with a road through it" },
+    { name: "Rubicon Point", fact: "A lighthouse above the deepest water on the west shore", lat: 38.991, lon: -120.107, radius: 1300, hidden: true, hint: "A lighthouse on the west shore, high over the lake" },
+    { name: "Eagle Falls", fact: "A granite staircase of falls above Emerald Bay", lat: 38.9519, lon: -120.112, radius: 800, hidden: true, hint: "A waterfall draining into the south-west bay" },
   ],
   rainier: [
     { name: "Mount Rainier", fact: "Columbia Crest · 14,410 ft", lat: 46.8529, lon: -121.7604, radius: 3000 },
@@ -74,6 +89,9 @@ export const LANDMARKS = {
     { name: "Sunrise", fact: "The highest point in the park you can drive to", lat: 46.915, lon: -121.642, radius: 2000 },
     { name: "Mowich Lake", fact: "The largest lake in the park", lat: 46.933, lon: -121.863, radius: 1600 },
     { name: "Packwood", fact: "A logging town on the Cowlitz River", lat: 46.607, lon: -121.675, radius: 2000 },
+    { name: "Narada Falls", fact: "A 168 ft drop on the Paradise River", lat: 46.7686, lon: -121.7476, radius: 1000, hidden: true, hint: "A waterfall just below the big meadows" },
+    { name: "Reflection Lakes", fact: "Small lakes that mirror the mountain", lat: 46.7679, lon: -121.7295, radius: 1000, hidden: true, hint: "Little lakes south-east of the summit, calm enough to mirror it" },
+    { name: "Ohanapecosh Hot Springs", fact: "Warm springs in old-growth forest", lat: 46.7242, lon: -121.5686, radius: 1300, hidden: true, hint: "Warm water in the forest on the south-east side" },
   ],
   moab: [
     { name: "Dead Horse Point", fact: "2,000 ft above a gooseneck of the Colorado", lat: 38.4706, lon: -109.7406, radius: 2000 },
@@ -84,6 +102,9 @@ export const LANDMARKS = {
     { name: "Delicate Arch", fact: "Arches · Utah's best-known arch", lat: 38.7436, lon: -109.4993, radius: 1800 },
     { name: "Moab", fact: "The town between Arches and Canyonlands", lat: 38.5733, lon: -109.5498, radius: 2000 },
     { name: "Castleton Tower", fact: "A 400 ft sandstone spire above Castle Valley", lat: 38.651, lon: -109.37, radius: 1800 },
+    { name: "Corona Arch", fact: "A 140 ft arch beside the Colorado River road", lat: 38.5753, lon: -109.6307, radius: 1100, hidden: true, hint: "A big sandstone arch in a side canyon north-west of town" },
+    { name: "Wilson Arch", fact: "An arch beside the highway south of town", lat: 38.3303, lon: -109.5558, radius: 1000, hidden: true, hint: "A rock arch beside a highway to the south" },
+    { name: "Fisher Towers", fact: "Red sandstone towers above Professor Valley", lat: 38.7233, lon: -109.3078, radius: 1600, hidden: true, hint: "Dark red spires on the far north-east edge of the map" },
   ],
 };
 
@@ -109,6 +130,7 @@ export class LandmarkCallouts {
     this.airports = airports;
     this.nameElement = element.querySelector("[data-landmark-name]");
     this.factElement = element.querySelector("[data-landmark-fact]");
+    this.kickerElement = element.querySelector("[data-landmark-kicker]");
     this.places = [];
     this.placesFor = null;
     this.seen = new Set();
@@ -142,7 +164,12 @@ export class LandmarkCallouts {
   }
 
   show(place) {
-    this.onShow?.(place);
+    // The listener may return a small heading, such as "New in your Atlas".
+    const kicker = this.onShow?.(place);
+    if (this.kickerElement) {
+      this.kickerElement.textContent = kicker ?? "";
+      this.kickerElement.hidden = !kicker;
+    }
     this.nameElement.textContent = place.name;
     this.factElement.textContent = place.fact;
     this.element.classList.add("is-visible");
