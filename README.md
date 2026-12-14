@@ -828,6 +828,47 @@ toggles it), so a night approach lights the runway you are aiming at. In the
 cockpit view a little ambient light keeps the instruments readable. On
 touch devices the town lights are halved and the beam is marched more coarsely.
 
+### Weather
+
+The setup screen's **Weather** row (free flight) picks the sky: Clear, Scattered,
+Overcast, Windy or Storm. Clear is the exact look and flight the game always had.
+Missions can name a weather (an overcast Honolulu tour, a windy Driggs delivery,
+a scattered Grand Canyon crossing, a stormy Rainier tour), and Flight school
+always flies in clear air. Presets, clouds, wind and bumps live in
+`src/weather.js`; each preset is a plain object (wind speed, gust, turbulence,
+deck altitude and coverage, storm cells, rain, light grade).
+
+- **Clouds.** A deck is a few big planes that follow the camera, shaded in world
+  space with layered noise, so there is no texture to download and the pattern
+  never slides. The layers are stacked through the deck's depth: from below you
+  see a grey underside, from above a bright top, and passing through is a soft
+  veil with the fog closing in to a few hundred metres (the sky and fog take the
+  cloud's colour). Cloud tops pick up the Light preset: warm on top at golden
+  hour, deep blue at night. Storm adds dark towering cells (the same instanced
+  billboards as the cumulus, drawn as anvil-topped columns that repeat around the
+  aircraft) and rain streaks drawn as one line batch, with heavier rain and less
+  visibility near a cell. Overcast and Storm replace the trade-wind cumulus; Scattered
+  and Windy add more of them plus a broken high deck.
+- **Wind.** Every preset has a speed and a gust, and a direction taken from the
+  area's own wind and turned by the preset (Windy and Storm cross the runway),
+  so crosswind landings are possible; a mission can set `windFrom`. The wind
+  moves the aircraft over the ground without changing its airspeed: ground speed,
+  drift and crab all follow, and it only acts while you are airborne. The HUD
+  shows the wind in knots with a little arrow for where the air is going
+  relative to the nose. Gusts swell and veer over a few seconds.
+- **Turbulence.** Small vertical bumps and roll kicks, stronger in Storm, near a
+  cell, inside cloud and low over the ground, and eased in the last 45 m so a
+  flare is never thrown away. The pause menu's **Calm turbulence** halves them.
+- **Sound.** A low wind roar that swells with each gust and a rain hiss are
+  layered into the mix, and Storm adds thunder after each lightning flash (the
+  sky and clouds brighten briefly). All of it follows the Sound toggle.
+- **Performance.** The pause menu's **Clouds · High / Low** trades layers and noise
+  octaves for speed and drops the storm cells and half the rain. It starts on Low
+  for coarse-pointer devices or four cores or fewer, and a flight that stays
+  under about 30 fps with weather on drops to Low by itself unless you chose a
+  quality. Calm turbulence and quality are kept in this browser
+  (`horizon.weather.v1`).
+
 ### Imagery, and why not Google Earth
 
 Google Earth and Google Maps imagery cannot be used here. Their terms permit it
