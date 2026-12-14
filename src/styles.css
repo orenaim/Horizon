@@ -2518,6 +2518,18 @@ h1 {
   display: none;
 }
 
+.hint-heli-metric {
+  display: none;
+}
+
+.is-heli .metric.hint-heli-metric {
+  display: grid;
+}
+
+.is-heli .metric.hint-fixed {
+  display: none;
+}
+
 .is-heli .heli-only {
   display: block;
 }
