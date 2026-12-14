@@ -2011,6 +2011,87 @@ h1 {
     conic-gradient(var(--green) calc(var(--lesson-progress) * 1turn), var(--line) 0);
 }
 
+
+/* The landing cue sits inside the instructor strip: path, speed and the
+   flare prompt, in words as well as colour. Only landing lessons show it. */
+.approach-cue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+}
+
+.approach-cue[hidden],
+.cue-chip[hidden],
+.cue-prompt[hidden] {
+  display: none;
+}
+
+.cue-chip {
+  padding: 0.125rem var(--space-md);
+  border: 0.0625rem solid var(--line);
+  border-radius: 999px;
+  color: var(--ink-muted);
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.cue-chip[data-state="ok"] {
+  border-color: var(--green);
+  color: var(--green);
+}
+
+.cue-chip[data-state="warn"] {
+  border-color: var(--orange);
+  color: var(--navy-dark);
+  background: oklch(92% 0.06 70);
+}
+
+.cue-prompt {
+  color: var(--navy-dark);
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Student Pilot wings: earned in the checkride, shown on the setup screen. */
+.wings-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-left: auto;
+  color: var(--navy);
+  font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.wings-badge[hidden] {
+  display: none;
+}
+
+.wings-icon {
+  width: 2.25rem;
+  height: auto;
+}
+
+.wings-badge.is-large {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.wings-badge.is-large .wings-icon {
+  width: 4rem;
+}
+
 /* Pass or retry: the crash panel's shape, without the drama. */
 .lesson-card {
   position: absolute;

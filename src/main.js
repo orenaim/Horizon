@@ -4,7 +4,7 @@ import { asset } from "./asset.js";
 import { classifyImpact, CrashEffects, CrashSequence, OUTCOME } from "./crash.js";
 import { buildC172Model } from "./c172.js";
 import { preloadC172, c172Source, buildC172FromModel } from "./c172-glb.js";
-import { LandmarkCallouts, landmarkToWorld } from "./landmarks.js";
+import { LANDMARKS, LandmarkCallouts, landmarkToWorld } from "./landmarks.js";
 import { enableModelInspector } from "./model-inspector.js";
 import { FlightSchool, LESSONS, formatLessonTime } from "./school.js";
 import { buildTbm930Model } from "./tbm930.js";
@@ -882,6 +882,15 @@ const REGIONS = [
 // UI and the flight model both hold on to this array.
 const AIRPORTS = [];
 
+// Student Pilot wings: a pair of swept wings either side of a roundel, drawn
+// in the interface's own navy and orange.
+const WINGS_SVG = `<svg class="wings-icon" viewBox="0 0 64 28" aria-hidden="true" focusable="false">
+  <path d="M30 14 C22 12 12 9 2 3 C6 12 14 19 30 21 Z" fill="currentColor"/>
+  <path d="M34 14 C42 12 52 9 62 3 C58 12 50 19 34 21 Z" fill="currentColor"/>
+  <circle cx="32" cy="14" r="5.5" fill="var(--orange)"/>
+  <circle cx="32" cy="14" r="2" fill="var(--paper)"/>
+</svg>`;
+
 function resetAirports(region) {
   AIRPORTS.length = 0;
   for (const field of region.airfields ?? []) {
@@ -964,6 +973,7 @@ document.querySelector("#app").innerHTML = `
         <header class="brand">
           <span class="brand-mark" aria-hidden="true"></span>
           <span class="brand-name">Horizon</span>
+          <span class="wings-badge" id="setupWings" hidden>${WINGS_SVG}<span>Student Pilot</span></span>
         </header>
 
         <div class="setup-heading">
@@ -1300,6 +1310,11 @@ document.querySelector("#app").innerHTML = `
         <span class="lesson-label" data-lesson-label></span>
         <strong class="lesson-value" data-lesson-value></strong>
       </div>
+      <div class="approach-cue" data-lesson-cue hidden>
+        <span class="cue-chip" data-cue-path hidden></span>
+        <span class="cue-chip" data-cue-speed hidden></span>
+        <span class="cue-prompt" data-cue-prompt hidden></span>
+      </div>
     </div>
     <aside id="lessonCard" class="lesson-card" aria-labelledby="lesson-card-title" aria-hidden="true">
       <div class="crash-heading">
@@ -1307,6 +1322,7 @@ document.querySelector("#app").innerHTML = `
         <h2 id="lesson-card-title">Takeoff</h2>
         <p class="crash-cause" id="lessonCardCause"></p>
       </div>
+      <div class="wings-badge is-large" id="lessonCardWings" hidden>${WINGS_SVG}<span>Student Pilot</span></div>
       <dl class="crash-stats" id="lessonCardStats">
         <div><dt>Time</dt><dd id="lessonCardTime">—</dd></div>
         <div><dt>Best</dt><dd id="lessonCardBest">—</dd></div>
@@ -3512,7 +3528,7 @@ class FlightWorld {
    * three-degree glidepath, gear down, landing flap, and trimmed at approach
    * speed with the power that holds it there.
    */
-  resetOnApproach() {
+  resetOnApproach(seconds = APPROACH_SECONDS) {
     this.start(this.airportIndex, true, this.startFuelFraction);
     const spec = AIRCRAFT[this.aircraftId];
     const aero = aeroModel(spec);
@@ -3533,7 +3549,7 @@ class FlightWorld {
     // Back out along the extended centreline from the touchdown point. Where
     // terrain rises under the final, the path is steepened to clear it rather
     // than flying the aircraft into the hillside.
-    const distance = airspeed * APPROACH_SECONDS;
+    const distance = airspeed * seconds;
     const back = new THREE.Vector3(-Math.sin(state.heading), 0, Math.cos(state.heading));
     const aimY = this.getTerrainHeight(airport.x, airport.z);
     let startY = aimY + distance * Math.tan(APPROACH_GLIDEPATH);
@@ -3845,6 +3861,12 @@ class FlightWorld {
     this.state.position.x += Math.sin(this.state.heading) * overGround * dt;
     this.state.position.z -= Math.cos(this.state.heading) * overGround * dt;
     this.state.position.y += this.state.verticalSpeed * dt;
+    // A Flight school lesson can lean on the aircraft with a steady wind. It is
+    // null outside lessons, and only moves an aircraft that is flying.
+    if (this.lessonWind && this.airborne) {
+      this.state.position.x += this.lessonWind.x * dt;
+      this.state.position.z += this.lessonWind.z * dt;
+    }
 
     this.updateGear(dt);
 
@@ -4523,7 +4545,8 @@ const mapOverlay = document.querySelector("#mapOverlay");
 const closeMapButton = document.querySelector("#closeMapButton");
 const toast = document.querySelector("#toast");
 const flightMap = new FlightMap(world, document.querySelector("#miniMapCanvas"), document.querySelector("#fullMapCanvas"));
-new LandmarkCallouts(world, document.querySelector("#landmarkCallout"), () => AIRPORTS);
+const landmarkCallouts = new LandmarkCallouts(world, document.querySelector("#landmarkCallout"), () => AIRPORTS);
+landmarkCallouts.onShow = (place) => school.landmarkSeen(place.name);
 let regionId = REGIONS[0].id;
 let airportIndex = 0;
 let airStart = false;
@@ -4816,6 +4839,7 @@ world.onCrash = (impact) => {
   showCrashPanel(impact);
 };
 world.onTouchdown = (impact) => {
+  school.arrived(impact);
   sound.touchdown(impact);
   if (impact.outcome === "hard") showToast("Hard landing");
 };
@@ -4978,6 +5002,7 @@ function updateSchoolLaunch() {
 }
 
 function refreshLessonList({ pickNext = false } = {}) {
+  updateWings();
   for (const lesson of LESSONS) {
     const status = document.querySelector(`[data-lesson-status="${lesson.id}"]`);
     const best = school.best(lesson.id);
@@ -5023,15 +5048,24 @@ function updatePauseLabels() {
   document.querySelector("#crashResetButton").textContent = lesson ? "Rewind five seconds" : "Restart on runway";
 }
 
-let lessonRunwayRestore = null;
+// Runways a lesson has borrowed, so leaving the lesson hands them back.
+let lessonRunwayRestore = new Map();
+
+function lessonAirport(code) {
+  const index = AIRPORTS.findIndex((airport) => airport.code === code && airport.ends.length);
+  return index === -1 ? null : { index, airport: AIRPORTS[index] };
+}
 
 function startLesson(lesson) {
-  const index = schoolAirportIndex();
-  if (index === -1) return;
-  const airport = AIRPORTS[index];
-  const end = airport.ends.find(({ ident }) => ident === "08R") ?? airport.ends[airport.selected ?? 0];
+  const home = lessonAirport("PHNL");
+  if (!home) return;
+  const place = lesson.start.airport ? lessonAirport(lesson.start.airport) : home;
+  if (!place) return;
+  const { index, airport } = place;
+  const identity = lesson.start.runway ?? "08R";
+  const end = airport.ends.find(({ ident }) => ident === identity) ?? airport.ends[airport.selected ?? 0];
   // Remember the pilot's own runway so leaving the lesson hands it back.
-  lessonRunwayRestore ??= { airport, selected: airport.selected ?? 0 };
+  if (!lessonRunwayRestore.has(airport)) lessonRunwayRestore.set(airport, airport.selected ?? 0);
   airport.selected = airport.ends.indexOf(end);
   world.applyRunway(airport, end);
   airportIndex = index;
@@ -5044,7 +5078,27 @@ function startLesson(lesson) {
   pausePanel.classList.remove("is-visible");
 
   let lessonSetup = {};
-  if (lesson.start.kind === "air") {
+  const startKind = lesson.start.kind;
+  if (startKind === "air" && lesson.start.nav) {
+    // Flies between two named places: start over one, aimed at the other.
+    const places = LANDMARKS[activeRegion().id] ?? [];
+    const find = (name) => places.find((landmark) => landmark.name === name);
+    const from = landmarkToWorld(world.terrainMetadata, find(lesson.start.nav.from));
+    const target = find(lesson.start.nav.to);
+    const to = landmarkToWorld(world.terrainMetadata, target);
+    const heading = (Math.atan2(to.x - from.x, -(to.z - from.z)) * 180) / Math.PI;
+    world.startTrimmed(index, {
+      x: from.x,
+      z: from.z,
+      y: lesson.start.altitudeFt / FEET_PER_UNIT,
+      // Aimed 25° off, so finding the way means turning toward it.
+      heading: (heading + 25 + 360) % 360,
+      speed: lesson.start.speed,
+    }, 1);
+    lessonSetup = {
+      target: { name: target.name, ...to, startMetres: Math.hypot(to.x - from.x, to.z - from.z) * 10 },
+    };
+  } else if (startKind === "air") {
     const { east, south, altitudeFt, heading, speed } = lesson.start;
     // Offsets are metres east and south of the threshold; 1 world unit = 10 m.
     world.startTrimmed(index, {
@@ -5055,8 +5109,28 @@ function startLesson(lesson) {
       speed,
     }, 1);
     lessonSetup = { heading, altitude: altitudeFt, cruisePower: world.state.throttle };
+  } else if (startKind === "approach") {
+    world.airportIndex = index;
+    world.resetOnApproach(lesson.start.seconds);
+    lessonSetup = {
+      runway: { x: airport.x, z: airport.z, heading: world.state.heading },
+      targetSpeed: world.state.velocity,
+    };
   } else {
     world.start(index, false, 1);
+    if (lesson.wings) {
+      // The checkride ends at Honolulu, wherever it began.
+      const destination = lessonAirport("PHNL");
+      const target = destination.airport;
+      lessonSetup = {
+        destination: {
+          x: target.x,
+          z: target.z,
+          lines: target.lines,
+          startMetres: Math.hypot(target.x - airport.x, target.z - airport.z) * 10,
+        },
+      };
+    }
   }
   document.querySelector("#pauseButton").textContent = "Pause";
   currentLesson = lesson;
@@ -5117,26 +5191,35 @@ function backToLessons() {
   document.querySelector("#exitButton").click();
 }
 
-function showLessonPassed(lesson, { time, best, newBest }) {
+function updateWings() {
+  document.querySelector("#setupWings").hidden = !school.hasWings();
+}
+
+function showLessonPassed(lesson, { time, best, newBest, detail }) {
   const next = LESSONS[LESSONS.indexOf(lesson) + 1];
   const actions = [];
   if (next) actions.push(["Next lesson", () => startLesson(next)]);
   actions.push(["Fly again", () => startLesson(lesson)]);
   actions.push(["Free flight from here", continueFreeFlight]);
   actions.push(["Back to lessons", backToLessons]);
+  const lastLesson = !next;
+  updateWings();
+  document.querySelector("#lessonCardWings").hidden = !lesson.wings;
+  const wrapUp = lesson.wings
+    ? "That's your Student Pilot wings. Take her anywhere you like."
+    : lastLesson ? "That's every lesson. Take her anywhere you like." : `Next up: ${next.title.toLowerCase()}.`;
   openLessonCard({
-    kicker: `Lesson ${lesson.number} passed`,
+    kicker: lesson.wings ? "You're a pilot" : `Lesson ${lesson.number} passed`,
     tone: "survived",
-    title: lesson.title,
-    cause: next
-      ? `Next up: ${next.title.toLowerCase()}.`
-      : "That's lessons 1 to 3. Take her anywhere you like.",
+    title: lesson.wings ? "Student Pilot" : lesson.title,
+    cause: detail ? `${detail} ${wrapUp}` : wrapUp,
     stats: { time: formatLessonTime(time), best: newBest ? "New best" : formatLessonTime(best) },
     actions,
   });
 }
 
 function showLessonFailed(lesson, reason) {
+  document.querySelector("#lessonCardWings").hidden = true;
   openLessonCard({
     kicker: `Lesson ${lesson.number} · Not quite`,
     tone: "retry",
@@ -5448,11 +5531,12 @@ document.querySelector("#exitButton").addEventListener("click", () => {
   currentLesson = null;
   closeLessonCard();
   updatePauseLabels();
-  if (lessonRunwayRestore) {
-    const { airport, selected } = lessonRunwayRestore;
-    lessonRunwayRestore = null;
-    airport.selected = selected;
-    world.applyRunway(airport, airport.ends[selected]);
+  if (lessonRunwayRestore.size) {
+    for (const [airport, selected] of lessonRunwayRestore) {
+      airport.selected = selected;
+      world.applyRunway(airport, airport.ends[selected]);
+    }
+    lessonRunwayRestore.clear();
     updateAirport();
   }
   if (mode === "school") {

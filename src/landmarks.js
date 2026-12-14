@@ -142,6 +142,7 @@ export class LandmarkCallouts {
   }
 
   show(place) {
+    this.onShow?.(place);
     this.nameElement.textContent = place.name;
     this.factElement.textContent = place.fact;
     this.element.classList.add("is-visible");
