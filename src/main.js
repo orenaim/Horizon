@@ -11,6 +11,7 @@ import { FlightSchool, LESSONS, formatLessonTime, loadProgress } from "./school.
 import { buildGliderModel, TowTug } from "./glider.js";
 import { buildHelicopterModel, spinRotors } from "./helicopter.js";
 import { Helipads } from "./helipads.js";
+import { PerfOverlay, perfRequested } from "./perf.js";
 import { LiftField, SoaringVisuals } from "./soaring.js";
 import { Weather, WEATHER, weatherById } from "./weather.js";
 import { Career, RANKS } from "./career.js";
@@ -1916,6 +1917,8 @@ class FlightWorld {
     };
     this.nightLights = new NightLights(this);
     this.helipads = new Helipads(this);
+    // `?perf=1` only: a developer overlay of frame time and renderer counts.
+    this.perf = perfRequested() ? new PerfOverlay(this) : null;
     this.landingLight = new LandingLight(this);
     this.weather = new Weather(this);
     // Aerotow: set while a glider is being pulled up, null otherwise.
@@ -5087,6 +5090,13 @@ class FlightWorld {
 
   animate() {
     requestAnimationFrame(() => this.animate());
+    // A hidden tab has nothing to show: skip the work, and let the clock's next
+    // delta be the short one the cap already handles.
+    if (document.hidden) {
+      this.clock.getDelta();
+      return;
+    }
+    const began = this.perf ? performance.now() : 0;
     let dt = Math.min(this.clock.getDelta(), 0.05);
     if (this.crash && !this.paused) {
       // A brief hit-stop for weight, not a long slow-motion replay: dragging it
@@ -5109,6 +5119,7 @@ class FlightWorld {
     this.updateCockpitGlow();
     this.updateOcean(dt);
     this.renderer.render(this.scene, this.camera);
+    this.perf?.frame(performance.now() - began);
   }
 }
 
