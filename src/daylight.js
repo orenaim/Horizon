@@ -226,6 +226,7 @@ export function applyLightPreset(world, id) {
   night?.setLevel(lights);
   world.nightLevel = lights;
   world.landingLight?.setLevel(lights);
+  world.helipads?.setLevel(lights);
   world.setRunwayLightBoost?.(lights);
   // The weather grades the light last, from these clean preset values.
   world.weather?.grade();
