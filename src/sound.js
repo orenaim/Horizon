@@ -26,6 +26,8 @@ const ENGINE_VOICES = {
   a380: { kind: "jet", spool: 0.45, level: 0.55, whineHz: [700, 1900] },
   // No engine: the sailplane is just wind, a hiss over the skin, and the vario.
   glider: { kind: "none", spool: 0.1, level: 0 },
+  // A turbine whine under the thump of the blades passing, which quickens with load.
+  heli: { kind: "rotor", spool: 0.5, level: 0.6 },
   f35: { kind: "jet", spool: 0.3, level: 0.7, whineHz: [1200, 3600], afterburner: true },
 };
 
@@ -264,6 +266,30 @@ export class FlightSound {
       const airGain = gain(0.15);
       air.connect(airFilter).connect(airGain).connect(out);
       engine.parts = { whine, whine2, whineGain, prop, propFilter, propGain, airFilter, airGain };
+    } else if (voice.kind === "rotor") {
+      // Blade slap: low noise gated by a pulse at the blade-passing rate.
+      const slap = noise();
+      const slapFilter = filter("lowpass", 260, 1.1);
+      const slapGain = gain(0.5);
+      slap.connect(slapFilter).connect(slapGain).connect(out);
+      const chop = osc("sine", 9);
+      const chopDepth = gain(0.45);
+      chop.connect(chopDepth).connect(slapGain.gain);
+      // A deeper thump on the same beat.
+      const thump = osc("sine", 52);
+      const thumpGain = gain(0.3);
+      thump.connect(thumpGain).connect(out);
+      const thumpChop = osc("sine", 9);
+      const thumpDepth = gain(0.28);
+      thumpChop.connect(thumpDepth).connect(thumpGain.gain);
+      // Turbine whine over the top.
+      const whine = osc("triangle", 1500);
+      const whine2 = osc("sine", 2260);
+      const whineGain = gain(0.05);
+      whine.connect(whineGain);
+      whine2.connect(gain(0.5)).connect(whineGain);
+      whineGain.connect(out);
+      engine.parts = { slapFilter, slapGain, chop, chopDepth, thump, thumpGain, thumpChop, whine, whine2, whineGain };
     } else {
       // Jet: a broad roar of filtered noise with a spool tone riding on it.
       const roar = noise();
@@ -318,7 +344,10 @@ export class FlightSound {
 
     // Engine speed follows the throttle with the engine's own spool lag.
     // Idle is ~25 % of full; a stopped engine winds down to silence.
-    const target = snapshot.engineRunning ? 0.25 + 0.75 * snapshot.throttle : 0;
+    // A rotor keeps turning, and so keeps sounding, when the engine has quit.
+    const target = voice.kind === "rotor"
+      ? snapshot.rotorRpm ?? 0
+      : snapshot.engineRunning ? 0.25 + 0.75 * snapshot.throttle : 0;
     const k = 1 - Math.exp(-dt / voice.spool);
     this.rpm += (target - this.rpm) * (snapshot.engineRunning ? k : k * 0.25);
     const rpm = this.rpm;
@@ -346,6 +375,22 @@ export class FlightSound {
       glide(p.propGain.gain, 0.25 + 0.6 * snapshot.throttle);
       glide(p.airFilter.frequency, 700 + 1600 * snapshot.throttle, 0.1);
       glide(p.airGain.gain, 0.06 + 0.25 * snapshot.throttle);
+    } else if (voice.kind === "rotor") {
+      // Blades beat faster and harder the more collective is wound on, and
+      // sharpen when the machine leans into forward flight.
+      const load = snapshot.throttle;
+      const beat = 7 + 3 * rpm + 3.5 * load;
+      const forward = Math.min(1, snapshot.airspeedKt / 70);
+      glide(p.chop.frequency, beat, 0.1);
+      glide(p.thumpChop.frequency, beat, 0.1);
+      glide(p.thump.frequency, 40 + 22 * rpm, 0.1);
+      glide(p.slapFilter.frequency, 200 + 500 * load + 500 * forward, 0.1);
+      glide(p.slapGain.gain, 0.3 + 0.5 * load, 0.1);
+      glide(p.chopDepth.gain, 0.25 + 0.45 * load + 0.15 * forward, 0.1);
+      glide(p.thumpGain.gain, 0.15 + 0.35 * load, 0.1);
+      glide(p.whine.frequency, 1100 + 1500 * rpm, 0.2);
+      glide(p.whine2.frequency, (1100 + 1500 * rpm) * 1.51, 0.2);
+      glide(p.whineGain.gain, 0.03 + 0.06 * rpm * (0.5 + 0.5 * load), 0.2);
     } else if (voice.kind === "jet") {
       const [lo, hi] = voice.whineHz;
       glide(p.whine.frequency, lo + (hi - lo) * rpm, 0.1);
