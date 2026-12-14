@@ -5091,7 +5091,8 @@ function startLesson(lesson) {
       x: from.x,
       z: from.z,
       y: lesson.start.altitudeFt / FEET_PER_UNIT,
-      heading: (heading + 360) % 360,
+      // Aimed 25° off, so finding the way means turning toward it.
+      heading: (heading + 25 + 360) % 360,
       speed: lesson.start.speed,
     }, 1);
     lessonSetup = {

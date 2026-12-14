@@ -45,7 +45,8 @@ function againstRunway(runway, x, z) {
 /** Distance in metres from a point to the nearest of a set of runway centrelines. */
 function distanceToLines(lines, x, z) {
   let nearest = Infinity;
-  for (const [x1, , z1, x2, , z2] of lines ?? []) {
+  // Runway lines are flat: [x1, z1, x2, z2].
+  for (const [x1, z1, x2, z2] of lines ?? []) {
     const dx = x2 - x1;
     const dz = z2 - z1;
     const t = Math.max(0, Math.min(1, ((x - x1) * dx + (z - z1) * dz) / (dx * dx + dz * dz || 1)));
@@ -54,9 +55,13 @@ function distanceToLines(lines, x, z) {
   return nearest;
 }
 
+export { distanceToLines };
+
 /** Compass bearing in degrees from one world point to another. */
 const bearingTo = (from, to) => wrap360((Math.atan2(to.x - from.x, -(to.z - from.z)) * 180) / Math.PI);
 
+/** Lessons forgive a firm arrival; only a really hard one fails. */
+const HARD_LANDING_FPM = 500;
 const GLIDEPATH = Math.tan((3 * Math.PI) / 180);
 /** Where the touchdown aim point sits behind the runway start, in metres. */
 const RUNWAY_START_OFFSET_M = 140;
@@ -312,7 +317,7 @@ class LandingGoal {
 
     if (td) {
       this.touched = true;
-      if (td.outcome === "hard") {
+      if (td.sinkFpm > HARD_LANDING_FPM) {
         return { fail: `That was a hard landing, ${feet(td.sinkFpm)} ft/min down. Start the flare a little higher, hold the nose up, and let it settle onto the runway.` };
       }
       if (!td.onPavement) {
@@ -480,7 +485,7 @@ class CheckrideGoal {
 
     if (td) {
       const atHonolulu = td.onPavement && distanceToLines(this.destination.lines, td.x, td.z) < 70;
-      if (td.outcome === "hard") {
+      if (td.sinkFpm > HARD_LANDING_FPM) {
         return { fail: `That landing was too firm, ${feet(td.sinkFpm)} ft/min down. Flare a little higher and let it settle. You've got this.` };
       }
       if (!atHonolulu) {
