@@ -59,6 +59,15 @@ rewind, runway reset, and synthesised sound. Famous places are named as you fly 
 area lists eight to eleven landmarks in `src/landmarks.js`, and each one is
 called out once per flight, below 8,000 ft and never low near a runway.
 
+**Air start** drops you straight onto each area's hero line, trimmed for level
+cruise so it holds height and speed hands off: off Waikīkī heading for Diamond
+Head, over the South Rim at Grandview Point, up Jackson Hole beside the Grand
+Teton, across Lake Tahoe toward Emerald Bay, past Mount Rainier's summit, and
+above the Colorado at Dead Horse Point. Pick any other departure and Air start
+puts you 2,600 ft above that airport instead. Poses live next to each area's
+`blurb` in `src/main.js` (`scenic`); each was checked against the baked
+elevation model for at least 1,000 ft of clearance.
+
 **Flight school** (the second tab above the setup title) teaches the basics in
 three short lessons, all in the Cessna 172 out of Honolulu: (1) takeoff to
 500 ft, (2) climb to 3,000 ft and hold it for 15 seconds, (3) a left turn to 350
