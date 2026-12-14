@@ -16,6 +16,9 @@ export const OUTCOME = {
   DESTROYED: "destroyed",
 };
 
+/** Fastest ground speed at which leaving the pavement level is survivable. */
+const ROLLOFF_MAX_KT = 60;
+
 const SEVERITY = [OUTCOME.FIRM, OUTCOME.HARD, OUTCOME.WRECK, OUTCOME.DESTROYED];
 
 /**
@@ -34,6 +37,7 @@ export function classifyImpact({
   pitchDeg,
   gearDown,
   surface,
+  sinkFpm = Infinity,
 }) {
   let level = 0;
   const causes = [];
@@ -73,6 +77,20 @@ export function classifyImpact({
     if (!gearDown && groundSpeedKt > 35) raise(2, "landed gear up");
   }
 
+  // Running off the edge of the pavement at taxi or take-off-roll speed, wheels
+  // down, wings level and not sinking, is a bumpy ride, not a write-off. The
+  // caller slows the aircraft hard and flags it. Faster than this, or any real
+  // arrival, is judged by the rules above.
+  const rolloff = surface === "rough"
+    && gearDown
+    && groundSpeedKt < ROLLOFF_MAX_KT
+    && bankDeg < 10
+    && pitchDeg > -13
+    && pitchDeg < 26
+    && sinkFpm < 200
+    && normalSpeed < 4.2;
+  if (rolloff) level = 0;
+
   // Below taxi speed nothing much can go wrong short of hitting something.
   if (groundSpeedKt < 12 && surface !== "obstacle" && normalSpeed < 4) level = Math.min(level, 1);
 
@@ -86,6 +104,7 @@ export function classifyImpact({
     pitchDeg,
     surface,
     gearDown,
+    rolloff,
   };
 }
 
