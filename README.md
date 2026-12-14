@@ -696,8 +696,49 @@ wheel is fixed, so it lands on the wheel and skids; there is no gear-up wreck.
   The variometer also beeps faster and higher as you climb and drones low when
   you sink. The wind-and-hiss sound replaces the engine.
 
-Screenshots are in `docs/glider/`. The lift itself (ridges and thermals) and
-soaring missions follow in a separate change.
+Screenshots are in `docs/glider/` and `docs/soaring/`.
+
+#### Lift
+
+The glider flies on rising air, worked out from the weather and the terrain
+(`src/soaring.js`). It costs a few height reads a frame and is applied to the
+glider only; no other aircraft feels it.
+
+- **Ridge lift.** Wind into a slope pushes the air up it: lift is about 0.85 ×
+  wind speed × slope, probed a little downwind of the glider, fading over about
+  400 m of height. Sinking air sits in the lee. It needs wind of about 5 kt or
+  more, so it shows up in Windy (and weakly in Scattered), never in Clear.
+- **Thermals.** One source per 3.2 km square, kept away from water, stronger
+  over steep rock and over runways, and by area (Moab and the Canyon run hot,
+  the Cascades and Hawaiʻi cool). They are strongest at midday and fade through
+  morning, golden hour and dusk to nothing at night, and are zero under
+  Overcast or Storm (Windy halves them). Core 2.8–5 m/s up to ~170 m across,
+  ringed by gentle sink, leaning downwind with height and topping out at the
+  cumulus base.
+- **Cumulus on top.** Each thermal near you is capped with a puff at the cloud
+  base. Follow the cumulus.
+- **Vario.** The variometer includes the lift, so it shows what the air is
+  doing and the tone rises in lift.
+- **Hint.** The first time you meet lift a toast says "Lift!" and how to use
+  it (once per browser, `horizon.soaring.v1`).
+- **Soaring assist.** The pause menu's **Soaring assist · On/Off** (glider
+  only, remembered) draws faint motes rising through thermals and along ridge
+  lift near you.
+- **Soaring start.** The Air start puts the glider on the windward side of the
+  best ridge within 7 km when there is wind, otherwise a short glide from the
+  strongest thermal nearby; at night or under cloud it falls back to a plain
+  air start.
+- **Tow.** The tow climbs at about 7 m/s, so it reaches release height in a
+  little under two minutes.
+
+#### Soaring missions
+
+Three missions use the glider, each with its own weather and light:
+**Teton ridge run** (Windy, stay aloft six minutes on the ridge),
+**Canyon rim thermals** (Scattered, climb to 10,500 ft) and
+**Island in the Sky cross-country** (Clear, glide 20 km to Dead Horse Point).
+Stars: finish, then a 1,000 ft climb (ridge run) or par time (the other two),
+then never close to the ground. Landing short ends the flight.
 
 On a 390 px phone the telemetry row now wraps to two rows above the Nav map, so
 the wind readout is no longer hidden behind it.

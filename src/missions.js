@@ -27,6 +27,9 @@ import {
 //   tour:     { start: {lat, lon, altitudeFt, heading}, route: [landmark names],
 //               radiusM, minAglFt, parSec }
 //   delivery: { from: {code, runway}, to: {code, runway}, parSec, brief, arrival }
+//   soar:     { start: {lat, lon, mode: "ridge" | "thermal" | "fixed", ...}, minAglFt, and one
+//               of aloftSec (stay up) / targetAltFt (reach a height) / target (a landmark to reach),
+//               with gainFt or parSec for the second star }
 // `aircraft` is an AIRCRAFT id and `light` a Light preset id. `weather` is
 // optional (a Weather preset id, clear when absent) and `windFrom` turns its
 // wind to blow from that heading.
@@ -211,6 +214,53 @@ export const MISSIONS = [
     brief: "Canyonlands, one parcel for Sky Ranch, a bush strip down the valley. Land on runway 12 and keep it gentle.",
     arrival: "Sky Ranch, parcel delivered. Bush flying at its best.",
   },
+  {
+    id: "teton-ridge-run",
+    area: "grand-teton",
+    type: "soar",
+    title: "Teton ridge run",
+    pitch: "No engine. Hold the west wind on the face of the range for six minutes.",
+    aircraft: "glider",
+    light: "midday",
+    weather: "windy",
+    windFrom: 265,
+    start: { lat: 43.741, lon: -110.8024, mode: "ridge", radiusM: 6000 },
+    aloftSec: 360,
+    gainFt: 1000,
+    minAglFt: 250,
+    brief: "Wind into the slope is rising air. Fly along the face, a little out from the rock, and let it carry you.",
+  },
+  {
+    id: "canyon-rim-thermals",
+    area: "grand-canyon",
+    type: "soar",
+    title: "Canyon rim thermals",
+    pitch: "Find the cumulus over the sunlit rock and circle up to 10,500 ft.",
+    aircraft: "glider",
+    light: "midday",
+    weather: "scattered",
+    start: { lat: 35.9985, lon: -111.9875, mode: "thermal", radiusM: 6000 },
+    targetAltFt: 10500,
+    parSec: 480,
+    minAglFt: 400,
+    brief: "Warm air rises off the dark rock and is topped by a cumulus. Bank into the lift and circle to stay in it.",
+  },
+  {
+    id: "moab-cross-country",
+    area: "moab",
+    type: "soar",
+    title: "Island in the Sky cross-country",
+    pitch: "Glide from Grand View Point to Dead Horse Point, using thermals to make the distance.",
+    aircraft: "glider",
+    light: "midday",
+    weather: "clear",
+    start: { lat: 38.311, lon: -109.858, mode: "fixed", altitudeFt: 8200 },
+    target: "Dead Horse Point",
+    radiusM: 1500,
+    parSec: 840,
+    minAglFt: 300,
+    brief: "Twenty kilometres of rock and sky. Thermals are the only engine you have.",
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -300,6 +350,98 @@ class TourGoal {
       progress: (this.next + 1 - Math.min(1, metres / this.startMetres)) / this.waypoints.length,
       marker: { x: target.x, z: target.z },
     };
+  }
+}
+
+/**
+ * A glider flight with no engine: stay aloft, reach a height, or reach a
+ * distant point. Landing short ends it. Stars: finish, then either a climb
+ * (`gainFt`) or the par time, then never close to the ground.
+ */
+class SoarGoal {
+  constructor({ aloftSec, targetAltFt, gainFt, parSec, minAglFt, destination, radiusM, targetName }) {
+    this.aloftSec = aloftSec;
+    this.targetAltFt = targetAltFt;
+    this.gainFt = gainFt;
+    this.parSec = parSec;
+    this.minAglFt = minAglFt;
+    this.destination = destination;
+    this.radiusM = radiusM ?? 1500;
+    this.targetName = targetName;
+    this.startAlt = null;
+    this.maxAlt = 0;
+    this.lowFor = 0;
+    this.safe = true;
+    this.grounded = 0;
+    this.startMetres = null;
+  }
+
+  rewound() {
+    this.grounded = 0;
+  }
+
+  stars(flight, finished) {
+    const second = this.gainFt != null ? this.maxAlt - this.startAlt >= this.gainFt : flight.elapsed <= this.parSec;
+    return [finished, second, this.safe];
+  }
+
+  update(dt, flight) {
+    this.startAlt ??= flight.altFt;
+    this.maxAlt = Math.max(this.maxAlt, flight.altFt);
+    if (flight.airborne && flight.agl < this.minAglFt) this.lowFor += dt;
+    else this.lowFor = Math.max(0, this.lowFor - dt * 2);
+    if (this.lowFor > 1.5) this.safe = false;
+    if (!flight.airborne) this.grounded += dt;
+    else this.grounded = 0;
+
+    let metres = 0;
+    let done = false;
+    let label;
+    let value;
+    let progress;
+    let marker;
+    if (this.aloftSec != null) {
+      done = flight.elapsed >= this.aloftSec;
+      label = `Aloft ${minutes(flight.elapsed)} of ${minutes(this.aloftSec)}`;
+      value = `${feet(Math.max(0, this.maxAlt - this.startAlt))} ft gained`;
+      progress = flight.elapsed / this.aloftSec;
+    } else if (this.targetAltFt != null) {
+      done = flight.altFt >= this.targetAltFt;
+      label = `Climb to ${feet(this.targetAltFt)} ft`;
+      value = `${feet(Math.max(0, this.targetAltFt - flight.altFt))} ft to go`;
+      progress = (flight.altFt - this.startAlt) / Math.max(1, this.targetAltFt - this.startAlt);
+    } else {
+      metres = Math.hypot(flight.x - this.destination.x, flight.z - this.destination.z) * METRES_PER_UNIT;
+      this.startMetres ??= Math.max(metres, 1);
+      done = metres <= this.radiusM;
+      label = `Glide to ${this.targetName}`;
+      value = `${(metres / 1000).toFixed(1)} km`;
+      progress = 1 - Math.min(1, metres / this.startMetres);
+      marker = { x: this.destination.x, z: this.destination.z };
+    }
+
+    if (done) {
+      const stars = this.stars(flight, true);
+      const count = stars.filter(Boolean).length;
+      const detail = count === 3 ? "A clean flight: you found the lift and stayed well clear of the ground."
+        : !stars[1] ? (this.gainFt != null ? "You stayed up. Look for stronger lift to climb higher."
+          : "You made it, a little slower than par. Stay in the strong lift longer.")
+          : "You made it, but the ground came close. Keep more height in hand.";
+      return { pass: true, stars, detail };
+    }
+    if (this.grounded > 2) {
+      const far = metres ? ` ${(metres / 1000).toFixed(1)} km short.` : "";
+      return { fail: `You touched down.${far} Look for lift: the vario, the cumulus, wind on a slope.` };
+    }
+
+    const keys = controlNames();
+    let line;
+    if (this.lowFor > 0.5) line = `Close to the ground. Turn away from the slope and look for lift (${keys.left}/${keys.right}).`;
+    else if (flight.lift > 1) line = "In lift. Stay with it: circle if it is a thermal, fly along the slope if it is a ridge.";
+    else if (flight.lift < -1) line = "Sinking air. Leave it: turn out toward the sun-lit rock or back to the slope.";
+    else if (this.destination) line = `Make for ${this.targetName}, bearing ${pad3(bearingTo(flight, this.destination))}°. Cumulus mark the thermals on the way.`;
+    else line = "No lift here. Look for a cumulus, or the windward side of a slope.";
+    return { line, label, value, progress, marker };
   }
 }
 
@@ -415,7 +557,7 @@ class DeliveryGoal {
   }
 }
 
-const GOALS = { tour: TourGoal, delivery: DeliveryGoal };
+const GOALS = { tour: TourGoal, delivery: DeliveryGoal, soar: SoarGoal };
 
 // ---------------------------------------------------------------------------
 // Runtime
@@ -562,6 +704,8 @@ export class MissionRunner {
       bank: state.roll * degrees,
       throttle: state.throttle,
       airborne: this.world.airborne,
+      altFt: state.position.y * FEET_PER_UNIT,
+      lift: this.world.liftNow ?? 0,
     };
   }
 
