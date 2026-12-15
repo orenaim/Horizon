@@ -1119,6 +1119,36 @@ to copy by hand. There is no telemetry: nothing is sent anywhere, and the report
 holds no name, account, location or IP address. Paste it wherever you like, which
 is how numbers from real phones and laptops are gathered.
 
+### A living world
+
+The sky and the water are no longer empty. Everything below is scripted traffic
+in `src/life.js`: nothing collides, nothing is simulated beyond a position a
+frame, and each kind is one instanced draw (so it stays cheap as it scales).
+
+- **Airliners** cruise on straight airways far above and well to the side
+  (25 to 50 km off, 8 to 11 km up), each with a faint contrail.
+- **Light aircraft** circle each airfield's pattern, offset beside the runway so
+  its line is never crossed. **Arrivals and departures** use the real runways
+  every minute or two: big aircraft at long runways (PHNL), light ones elsewhere
+  (KTVL, KMEV, ...). A movement is only started when the player is not near its
+  path.
+- **Helicopters** sit on the hospital pads, lift off now and then, circle and
+  come back down.
+- **Boats** with wakes wander the water around you (Tahoe and Emerald Bay, the
+  Hawaiian coasts); a few **ferries and cargo ships** work the water off PHNL.
+  **Flocks of birds** skim the water and scatter if you fly through.
+- **Vehicles** (service trucks with amber beacons) run back and forth on the
+  taxiways. There is no road data in the area packs, so these are airport
+  vehicles only.
+
+Traffic respects the world: at night every aircraft, boat and truck carries
+navigation lights and beacons; under an overcast or storm ceiling the aircraft
+above it are hidden (and anything inside a cloud deck is); and anything that
+still comes within about 450 m of you shrinks away rather than passing through.
+
+Density follows Graphics quality (`life` in `src/quality.js`): High 1, Medium
+0.5, Low 0.1 (always at least one of each kind, so Low still has life).
+
 ### Ghost flights
 
 Fly alongside a friend's run, or race it, with no server. Every flight in Free
