@@ -13,6 +13,7 @@ import { buildHelicopterModel, spinRotors } from "./helicopter.js";
 import { Helipads } from "./helipads.js";
 import { PerfOverlay, perfRequested } from "./perf.js";
 import { LEVELS, MODES, QualityManager } from "./quality.js";
+import { FrameLog, buildReport, copyText } from "./report.js";
 import { LiftField, SoaringVisuals } from "./soaring.js";
 import { Weather, WEATHER, weatherById } from "./weather.js";
 import { Career, RANKS } from "./career.js";
@@ -1510,6 +1511,7 @@ document.querySelector("#app").innerHTML = `
         <button id="turbulenceButton" type="button" aria-pressed="false">Calm turbulence · Off</button>
         <button id="qualityButton" type="button">Graphics · Auto</button>
         <button id="cloudsButton" type="button">Clouds · High</button>
+        <button id="reportButton" type="button">Copy performance report</button>
         <button id="heliModeButton" class="heli-only" type="button" aria-pressed="false">Handling · Stabilised</button>
         <button id="assistButton" class="glider-only" type="button" aria-pressed="false">Soaring assist · Off</button>
         <button id="exitButton" type="button">Return to flight setup</button>
@@ -1534,6 +1536,15 @@ document.querySelector("#app").innerHTML = `
       </div>
     </aside>
     <div id="crashVignette" class="crash-vignette" aria-hidden="true"></div>
+    <dialog id="reportDialog" class="report-dialog" aria-labelledby="report-title">
+      <h2 id="report-title">Performance report</h2>
+      <p>Your browser would not let the page copy this, so select it all and copy it yourself. Nothing was sent anywhere.</p>
+      <textarea id="reportText" readonly rows="11"></textarea>
+      <div class="pause-actions">
+        <button id="reportSelect" type="button">Select all</button>
+        <button id="reportClose" type="button">Close</button>
+      </div>
+    </dialog>
     <div id="landmarkCallout" class="landmark-callout" role="status" aria-live="polite">
       <span class="landmark-kicker" data-landmark-kicker hidden></span>
       <span class="landmark-name" data-landmark-name></span>
@@ -3752,7 +3763,7 @@ class FlightWorld {
     this.qualityLevel = id;
     this.quality = level;
     this.pixelRatioCap = level.pixelRatio;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, level.pixelRatio));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, level.pixelRatio) * (level.renderScale ?? 1));
     this.camera.far = level.far;
     this.camera.updateProjectionMatrix();
     // The dome must stay inside the far plane or its edge shows as a blob.
@@ -6021,7 +6032,40 @@ quality = new QualityManager((level, id) => {
   }
 }, (message) => showToast(message));
 qualityStarted = true;
-world.onFrameTime = (dt) => quality.sample(dt);
+const frameLog = new FrameLog(30);
+world.onFrameTime = (dt) => {
+  quality.sample(dt);
+  frameLog.push(dt);
+};
+
+// "Copy performance report": plain text on the clipboard, or in a dialog to copy by hand.
+const BUILD_ID = typeof __BUILD_ID__ === "undefined" ? "dev" : __BUILD_ID__;
+const reportDialog = document.querySelector("#reportDialog");
+async function copyPerformanceReport() {
+  const text = buildReport({
+    world,
+    quality,
+    frames: frameLog,
+    build: BUILD_ID,
+    area: activeRegion().name ?? activeRegion().id,
+    aircraft: AIRCRAFT[world.aircraftId].name,
+  });
+  if (await copyText(text)) {
+    showToast("Performance report copied");
+    return text;
+  }
+  const field = document.querySelector("#reportText");
+  field.value = text;
+  if (!reportDialog.open) reportDialog.showModal();
+  field.focus();
+  field.select();
+  return text;
+}
+document.querySelector("#reportButton").addEventListener("click", copyPerformanceReport);
+document.querySelector("#reportSelect").addEventListener("click", () => document.querySelector("#reportText").select());
+document.querySelector("#reportClose").addEventListener("click", () => reportDialog.close());
+world.perf?.addButton("Copy report", copyPerformanceReport);
+if (import.meta.env.DEV) window.copyPerformanceReport = copyPerformanceReport;
 const qualityButton = document.querySelector("#qualityButton");
 function updateQualityControls() {
   qualityButton.textContent = `Graphics · ${quality.describe()}`;
