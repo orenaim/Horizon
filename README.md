@@ -1119,6 +1119,41 @@ to copy by hand. There is no telemetry: nothing is sent anywhere, and the report
 holds no name, account, location or IP address. Paste it wherever you like, which
 is how numbers from real phones and laptops are gathered.
 
+### Ghost flights
+
+Fly alongside a friend's run, or race it, with no server. Every flight in Free
+flight or a mission (not Flight school) is recorded quietly in the page and goes
+nowhere on its own.
+
+- **Share.** **Share flight** in the pause menu, or on a finished mission or
+  Daily Flight, makes a link and copies it (or shows it to copy by hand). You can
+  type a name for the ghost; blank is "A pilot".
+- **How it travels.** The link's `#` fragment holds the flight and the setup
+  (area, aircraft, light, weather, mission id). A fragment is never sent to a
+  server, so GitHub Pages never sees it and there is nothing to host. About five
+  samples a second, a metre for position and a degree for angles, stored as
+  second differences and deflated: a 5-minute flight is roughly 2 to 5 KB of
+  link. A flight over about 5 minutes at full rate is sampled lower (with a
+  notice) to keep the link short.
+- **Open.** A link opens an invitation ("Sam's Teton Valley to Jackson Hole,
+  3:20, 3 stars. Race the ghost?"). **Fly it** loads the area and starts the same
+  mission, or a free flight from where the sender began. The ghost is a
+  translucent copy of the sender's aircraft, baked into one mesh (one draw call,
+  simplified if the model is heavy, so it costs the same at Low), with a name tag
+  and a readout of how far ahead or behind it is and how many seconds you are
+  ahead or behind where it was. It has no collisions or sound.
+- **Race.** On a mission or the Daily Flight the result card compares your time
+  and stars with the ghost's ("You beat Sam's ghost by 12 s").
+- **Personal best.** The quickest run of each mission is kept in this browser
+  (`horizon.bests.v1`). Tick **Race my best run** under the mission list to fly
+  against it.
+- **Untrusted links.** A link is bounded before and after inflating (24,000
+  characters, 160 KB, 3,000 samples), every id must be a known area, aircraft,
+  light, weather and mission, every number must be in range, and anything else is
+  refused with "That link did not open." Names are cleaned (length 24, no control
+  or direction characters, no angle brackets) and only ever shown as text.
+  Nothing is evaluated.
+
 ### Imagery, and why not Google Earth
 
 Google Earth and Google Maps imagery cannot be used here. Their terms permit it
