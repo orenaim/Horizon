@@ -14,10 +14,11 @@ import { Helipads } from "./helipads.js";
 import { PerfOverlay, perfRequested } from "./perf.js";
 import { LEVELS, MODES, QualityManager } from "./quality.js";
 import { FrameLog, buildReport, copyText } from "./report.js";
-import { FlightRecorder, GhostFlight, decodeFlight, displayName, encodeFlight, cleanName } from "./ghost.js";
+import { FlightRecorder, Ghost, GhostFlight, decodeFlight, displayName, encodeFlight, cleanName } from "./ghost.js";
+import { SHARE_TOP, addRuns, boardRuns, byTime, decodeCrew, encodeCrew } from "./crew.js";
 import { LiftField, SoaringVisuals } from "./soaring.js";
 import { Weather, WEATHER, weatherById } from "./weather.js";
-import { Career, RANKS } from "./career.js";
+import { Career, RANKS, STREAK_MILESTONES } from "./career.js";
 import { dailyMission, dateKey } from "./daily.js";
 import { MISSIONS, MissionRunner, describeTourStops, loadMissionProgress, starText } from "./missions.js";
 import { buildTbm930Model } from "./tbm930.js";
@@ -1308,6 +1309,7 @@ document.querySelector("#app").innerHTML = `
             <input id="raceBest" type="checkbox">
             <span>Race my best run <span id="raceBestTime"></span></span>
           </label>
+          <button type="button" class="career-link crew-open" id="crewButton" hidden>Crew board</button>
           <div class="launch-row">
             <button class="launch" id="launchButton" type="submit">
               <span id="launchLabel">Start flight</span>
@@ -1560,6 +1562,29 @@ document.querySelector("#app").innerHTML = `
         <button id="shareClose" type="button">Close</button>
       </div>
       <p class="share-fine">The flight travels inside the link itself. Nothing is uploaded, and only whoever you send it to can open it.</p>
+    </dialog>
+    <dialog id="crewDialog" class="report-dialog share-dialog crew-dialog" aria-labelledby="crew-title">
+      <span class="eyebrow" id="crewKicker">Crew board</span>
+      <h2 id="crew-title"></h2>
+      <ol class="crew-rows" id="crewRows"></ol>
+      <p class="crew-empty" id="crewEmpty" hidden>No runs yet. Fly it, share a flight, or paste a friend's link below.</p>
+      <label class="share-name">Add a run from a link
+        <input id="crewPaste" type="text" autocomplete="off" spellcheck="false" placeholder="Paste a Horizon link">
+      </label>
+      <p id="crewStatus" class="share-status" role="status" hidden></p>
+      <textarea id="crewLink" readonly rows="3" hidden></textarea>
+      <div class="pause-actions">
+        <button id="crewAdd" type="button">Add from link</button>
+        <button id="crewShare" type="button">Share board</button>
+        <button id="crewClose" type="button">Close</button>
+      </div>
+    </dialog>
+    <dialog id="streakDialog" class="report-dialog streak-dialog" aria-labelledby="streak-title">
+      <span class="streak-flame" id="streakFlame" aria-hidden="true"></span>
+      <p class="streak-days" id="streak-title"></p>
+      <p class="streak-line" id="streakLine"></p>
+      <p class="streak-extra" id="streakExtra" hidden></p>
+      <div class="pause-actions"><button id="streakClose" type="button">Keep flying</button></div>
     </dialog>
     <dialog id="inviteDialog" class="report-dialog share-dialog" aria-labelledby="invite-title">
       <span class="eyebrow" id="inviteKicker"></span>
@@ -6830,7 +6855,8 @@ function renderLogbook() {
   const earned = career.earned();
   document.querySelector("#logbookMilestones").innerHTML = career.milestoneList().map(({ id, title }) => {
     const got = earned.get(id);
-    return `<li class="${got ? "is-earned" : ""}"><span>${title}</span><span>${got ? formatLogDate(got.date) : "—"}</span></li>`;
+    const flame = id.startsWith("streak-") ? `<span class="flame">${FLAME_SVG}</span>` : "";
+    return `<li class="${got ? "is-earned" : ""}"><span>${flame}${title}</span><span>${got ? formatLogDate(got.date) : "—"}</span></li>`;
   }).join("");
 
   const { logged, earlier } = career.rows();
@@ -7018,7 +7044,7 @@ function refreshMissionList({ pickNext = false } = {}) {
   }
 }
 
-function startMission(mission) {
+function startMission(mission, options = {}) {
   if (!missionReady(mission)) return;
   setFlightWeather(mission.weather ?? "clear", { windFrom: mission.windFrom });
   closeLessonCard();
@@ -7126,7 +7152,7 @@ function startMission(mission) {
   missions.begin(mission, setup);
   if (mission.daily) missions.kicker.textContent = `Today's flight · ${mission.title}`;
   updatePauseLabels();
-  chooseChallenge(mission);
+  chooseChallenge(mission, options.challenge);
   enterFlight(aircraftId, { tour: "TOUR", delivery: "DELIVERY", soar: "SOARING", rescue: "RESCUE" }[mission.type], mission.brief && (mission.type === "soar" || mission.type === "rescue") ? mission.brief : undefined);
   syncLight();
 }
@@ -7153,8 +7179,14 @@ function showMissionPassed(mission, { time, best, newBest, stars, count, detail 
   if (next) actions.push(["Next mission", () => {
     missionBack(next);
   }]);
-  actions.push(["Fly again", () => startMission(mission)]);
+  const raced = challenge && challenge.ghost.meta.mission === mission.id ? challenge : null;
+  const beat = raced ? raced.ghost.meta.seconds - time > 0.5 : false;
+  const mine = beat && world.recorder.count >= 5 ? myRunGhost(time, count) : null;
+  if (raced) actions.push(["Rematch", () => startMission(mission, { challenge: raced })]);
+  if (mine) actions.push(["Beat my own run", () => startMission(mission, { challenge: { ghost: mine, kind: "own" } })]);
+  if (!raced) actions.push(["Fly again", () => startMission(mission)]);
   actions.push(["Share flight", () => openShare({ seconds: time, stars: count })]);
+  actions.push(["Crew board", () => openCrew(mission)]);
   actions.push(["Free flight from here", continueFreeFlight]);
   actions.push(["Back to missions", backToLessons]);
   const race = ghostComparison(mission, time, count);
@@ -7167,6 +7199,24 @@ function showMissionPassed(mission, { time, best, newBest, stars, count, detail 
     stats: { time: formatLessonTime(time), best: newBest ? "New best" : formatLessonTime(best) },
     actions,
     rankUp: rankUp ?? dailyRank,
+  });
+  if (daily?.milestone) setTimeout(() => showStreak(daily.milestone, count === 3), 900);
+}
+
+/** The run just flown, as a ghost to beat next time. */
+function myRunGhost(time, count) {
+  const meta = world.recorder.meta;
+  if (!meta) return null;
+  return Ghost.fromRecorder(world.recorder, {
+    area: meta.a,
+    aircraft: meta.c,
+    light: meta.l,
+    weather: meta.w,
+    mission: meta.m,
+    name: "",
+    seconds: time,
+    stars: count,
+    onGround: Boolean(meta.g),
   });
 }
 
@@ -7581,7 +7631,7 @@ function attachGhost() {
   ghostTag.hidden = true;
 }
 
-const ghostLabel = () => (challenge?.kind === "best" ? "Your best run" : `${displayName(challenge?.ghost.meta.name)}'s ghost`);
+const ghostLabel = () => (challenge?.kind === "best" ? "Your best run" : challenge?.kind === "own" ? "Your last run" : `${displayName(challenge?.ghost.meta.name)}'s ghost`);
 const roughMetres = (metres) => (metres >= 1000 ? `${(metres / 1000).toFixed(1)} km` : `${Math.round(metres / 10) * 10} m`);
 
 world.onGhost = (info) => {
@@ -7698,33 +7748,59 @@ document.querySelector("#shareClose").addEventListener("click", () => shareDialo
 const inviteDialog = document.querySelector("#inviteDialog");
 let inviteGhost = null;
 
-function showInvite({ kicker, title, text, ghost = null }) {
+let inviteAction = null;
+function showInvite({ kicker, title, text, ghost = null, action = null }) {
   for (const other of document.querySelectorAll("dialog")) if (other !== inviteDialog && other.open) other.close();
   inviteGhost = ghost;
+  inviteAction = action ?? (ghost ? { label: "Fly it", run: () => flyGhost(ghost) } : null);
   document.querySelector("#inviteKicker").textContent = kicker;
   document.querySelector("#invite-title").textContent = title;
   document.querySelector("#inviteText").textContent = text;
-  document.querySelector("#inviteGo").hidden = !ghost;
-  document.querySelector("#inviteClose").textContent = ghost ? "Not now" : "Close";
+  document.querySelector("#inviteGo").hidden = !inviteAction;
+  document.querySelector("#inviteGo").textContent = inviteAction?.label ?? "";
+  document.querySelector("#inviteClose").textContent = inviteAction ? "Not now" : "Close";
   if (!inviteDialog.open) inviteDialog.showModal();
-  (ghost ? document.querySelector("#inviteGo") : document.querySelector("#inviteClose")).focus();
+  (inviteAction ? document.querySelector("#inviteGo") : document.querySelector("#inviteClose")).focus();
 }
 
+const LINK_ERROR = {
+  kicker: "Flight link",
+  title: "That link did not open.",
+  text: "It may have been cut short, changed on the way, or made by a different version of Horizon. Ask your friend for a fresh link.",
+};
+
 async function openGhostLink() {
-  const match = /^#ghost=([^&]*)$/.exec(location.hash);
-  if (!match) return;
+  // Only links of ours are touched; any other fragment is left alone.
+  if (!/^#(ghost|crew)(=|&|$)/.test(location.hash)) return;
+  const match = /^#(ghost|crew)=([A-Za-z0-9_-]+)$/.exec(location.hash);
   // The flight is not wanted in the address bar, history or a reload.
   history.replaceState(null, "", `${location.pathname}${location.search}`);
-  const { ghost } = await decodeFlight(match[1], knownIds());
-  const mission = ghost?.meta.mission ? missionFor(ghost.meta.mission) : null;
-  if (!ghost || (ghost.meta.mission && (!mission || mission.area !== ghost.meta.area))) {
+  if (!match) {
+    showInvite(LINK_ERROR);
+    return;
+  }
+  if (match[1] === "crew") {
+    const result = await ingestCrew(match[2]);
+    if (result.error) {
+      showInvite(LINK_ERROR);
+      return;
+    }
+    const mission = missionFor(result.key);
+    const top = result.top;
     showInvite({
-      kicker: "Flight link",
-      title: "That link did not open.",
-      text: "It may have been cut short, changed on the way, or made by a different version of Horizon. Ask your friend for a fresh link.",
+      kicker: "Crew board",
+      title: mission.title,
+      text: `${result.added ? `${result.added} new run${result.added === 1 ? "" : "s"} added` : "Nothing new in this one"}, ${result.total} on the board. Quickest: ${displayName(top.n)}, ${clockText(top.t)}.`,
+      action: { label: "Open board", run: () => openCrew(mission) },
     });
     return;
   }
+  const result = await ingestGhost(match[2]);
+  if (result.error) {
+    showInvite(LINK_ERROR);
+    return;
+  }
+  const { ghost, mission } = result;
   const meta = ghost.meta;
   const region = REGIONS.find(({ id }) => id === meta.area);
   const who = displayName(meta.name);
@@ -7733,9 +7809,29 @@ async function openGhostLink() {
   showInvite({
     kicker: mission ? (mission.daily ? "Today's flight" : "A challenge") : "A flight to join",
     title: `${who}'s ${what}`,
-    text: `${clockText(meta.seconds)}${mission && meta.stars ? `, ${starText(meta.stars)}` : ""}. ${AIRCRAFT[meta.aircraft].name} in ${region.name}, ${light} light, ${weatherById(meta.weather).label.toLowerCase()} weather. ${mission ? "Race the ghost?" : "Fly alongside the ghost?"}`,
+    text: `${clockText(meta.seconds)}${mission && meta.stars ? `, ${starText(meta.stars)}` : ""}. ${AIRCRAFT[meta.aircraft].name} in ${region.name}, ${light} light, ${weatherById(meta.weather).label.toLowerCase()} weather. ${mission ? "Race the ghost?" : "Fly alongside the ghost?"}${result.added ? " It is on your crew board." : ""}`,
     ghost,
   });
+}
+
+/** Reads a ghost link's fragment and, for a mission, puts the run on that mission's crew board. */
+async function ingestGhost(fragment) {
+  const { ghost } = await decodeFlight(fragment, knownIds());
+  const mission = ghost?.meta.mission ? missionFor(ghost.meta.mission) : null;
+  if (!ghost || (ghost.meta.mission && (!mission || mission.area !== ghost.meta.area))) return { error: true };
+  let added = 0;
+  if (mission) added = addRuns(mission.id, [{ n: ghost.meta.name, t: ghost.meta.seconds, s: ghost.meta.stars, f: fragment }]).added;
+  return { ghost, mission, added };
+}
+
+/** Reads a board link's fragment and merges its runs into that challenge's board. */
+async function ingestCrew(fragment) {
+  const crew = await decodeCrew(fragment, knownIds());
+  if (crew.error) return { error: true };
+  const mission = missionFor(crew.key);
+  if (!mission || !REGIONS.some(({ id, built }) => id === mission.area && built)) return { error: true };
+  const { added, total } = addRuns(crew.key, crew.runs);
+  return { key: crew.key, added, total, top: [...crew.runs].sort(byTime)[0] };
 }
 
 async function waitFor(test, ms) {
@@ -7811,13 +7907,14 @@ function startGhostFreeFlight(ghost) {
 }
 
 document.querySelector("#inviteGo").addEventListener("click", () => {
-  const ghost = inviteGhost;
+  const action = inviteAction;
   inviteDialog.close();
-  if (ghost) flyGhost(ghost);
+  action?.run();
 });
 document.querySelector("#inviteClose").addEventListener("click", () => inviteDialog.close());
 document.querySelector("#exitButton").addEventListener("click", () => {
   challenge = null;
+  setTimeout(updateRaceBest, 0);
   world.ghost.clear();
   world.recorder.reset(null);
   ghostChip.hidden = true;
@@ -7854,7 +7951,11 @@ async function rememberBest(mission, time, stars) {
 }
 
 /** Chooses the ghost for a mission about to start: a link's challenge if it is for this mission, else the pilot's best if asked for. */
-function chooseChallenge(mission) {
+function chooseChallenge(mission, forced = null) {
+  if (forced) {
+    challenge = forced;
+    return;
+  }
   if (challenge?.kind === "link" && challenge.ghost.meta.mission === mission.id) return;
   const best = document.querySelector("#raceBest").checked ? bestGhosts.get(mission.id) : null;
   challenge = best ? { ghost: best, kind: "best" } : null;
@@ -7863,7 +7964,7 @@ function chooseChallenge(mission) {
 function ghostComparison(mission, time, count) {
   if (!challenge || challenge.ghost.meta.mission !== mission.id) return "";
   const meta = challenge.ghost.meta;
-  const who = challenge.kind === "best" ? "your best run" : `${displayName(meta.name)}'s ghost`;
+  const who = challenge.kind === "best" ? "your best run" : challenge.kind === "own" ? "your last run" : `${displayName(meta.name)}'s ghost`;
   const gap = meta.seconds - time;
   const verdict = Math.abs(gap) < 0.5
     ? `A dead heat with ${who}.`
@@ -7876,6 +7977,12 @@ function ghostComparison(mission, time, count) {
 async function updateRaceBest() {
   const row = document.querySelector("#raceBestRow");
   const mission = mode === "missions" ? selectedMission() : null;
+  const crewButton = document.querySelector("#crewButton");
+  crewButton.hidden = !mission;
+  if (mission) {
+    const count = crewEntries(mission).length;
+    crewButton.textContent = count ? `Crew board · ${count} run${count === 1 ? "" : "s"}` : "Crew board";
+  }
   const best = mission ? loadBests()[mission.id] : null;
   row.hidden = !best;
   if (!best) return;
@@ -7890,7 +7997,163 @@ for (const input of document.querySelectorAll('input[name="mission"]')) input.ad
 for (const button of document.querySelectorAll(".mode-option")) button.addEventListener("click", () => setTimeout(updateRaceBest, 0));
 updateRaceBest();
 openGhostLink();
-if (import.meta.env.DEV) window.ghostDebug = { get challenge() { return challenge; }, openShare, flyGhost, bestGhosts };
+
+// --- Crew board --------------------------------------------------------------
+
+const crewDialog = document.querySelector("#crewDialog");
+const crewStatus = document.querySelector("#crewStatus");
+const crewLink = document.querySelector("#crewLink");
+let crewMission = null;
+
+/** The board for a challenge: every run you have been sent or opened, plus your own best, quickest first. */
+function crewEntries(mission) {
+  const runs = boardRuns(mission.id).map((run) => ({ ...run, you: false }));
+  const best = loadBests()[mission.id];
+  if (best && typeof best.f === "string" && Number.isFinite(best.t)) runs.push({ n: "You", t: best.t, s: best.s ?? 0, f: best.f, you: true });
+  return runs.sort(byTime);
+}
+
+function crewMessage(text) {
+  crewStatus.textContent = text;
+  crewStatus.hidden = !text;
+}
+
+function renderCrew() {
+  const mission = crewMission;
+  const entries = crewEntries(mission);
+  document.querySelector("#crew-title").textContent = mission.title;
+  document.querySelector("#crewKicker").textContent = mission.daily ? `Crew board · today's flight` : "Crew board";
+  document.querySelector("#crewEmpty").hidden = entries.length > 0;
+  document.querySelector("#crewShare").disabled = entries.length === 0;
+  document.querySelector("#crewRows").replaceChildren(...entries.map((entry, index) => {
+    const row = document.createElement("li");
+    row.className = entry.you ? "is-you" : "";
+    const rank = document.createElement("span");
+    rank.className = "crew-rank";
+    rank.textContent = String(index + 1);
+    const who = document.createElement("span");
+    who.className = "crew-name";
+    who.textContent = entry.you ? "You" : displayName(entry.n);
+    const result = document.createElement("span");
+    result.className = "crew-result";
+    result.textContent = `${entry.s ? `${starText(entry.s)} ` : ""}${clockText(entry.t)}`;
+    const race = document.createElement("button");
+    race.type = "button";
+    race.textContent = "Race";
+    race.setAttribute("aria-label", `Race ${entry.you ? "your best run" : `${displayName(entry.n)}'s run`}`);
+    race.addEventListener("click", () => raceCrewEntry(entry));
+    row.append(rank, who, result, race);
+    return row;
+  }));
+}
+
+function openCrew(mission) {
+  crewMission = mission;
+  crewLink.hidden = true;
+  crewMessage("");
+  document.querySelector("#crewPaste").value = "";
+  renderCrew();
+  if (!crewDialog.open) crewDialog.showModal();
+}
+
+async function raceCrewEntry(entry) {
+  const mission = crewMission;
+  const { ghost } = await decodeFlight(entry.f, knownIds());
+  if (!ghost) {
+    crewMessage("That run could not be loaded.");
+    return;
+  }
+  if (!missionReady(mission)) {
+    crewMessage(`Choose ${areaName(mission.area)} in flight setup first, then race from there.`);
+    return;
+  }
+  crewDialog.close();
+  closeLessonCard();
+  startMission(mission, { challenge: { ghost, kind: entry.you ? "best" : "link" } });
+}
+
+/** Adds whatever a pasted Horizon link holds. */
+async function addFromPaste() {
+  const text = document.querySelector("#crewPaste").value;
+  const match = /#(ghost|crew)=([A-Za-z0-9_-]+)/.exec(text);
+  if (!match) {
+    crewMessage("That does not look like a Horizon flight or board link.");
+    return;
+  }
+  if (match[1] === "crew") {
+    const result = await ingestCrew(match[2]);
+    if (result.error) return crewMessage("That link did not open.");
+    const other = result.key !== crewMission.id;
+    crewMessage(`${result.added} new run${result.added === 1 ? "" : "s"} added${other ? ` to the board for ${missionFor(result.key).title}` : ""}.`);
+  } else {
+    const result = await ingestGhost(match[2]);
+    if (result.error) return crewMessage("That link did not open.");
+    if (!result.mission) return crewMessage("That is a free flight, not a mission run, so it has no board. Open it to fly beside it.");
+    const other = result.mission.id !== crewMission.id;
+    crewMessage(`${result.added ? `Added ${displayName(result.ghost.meta.name)}'s run` : "Already on the board"}${other ? ` for ${result.mission.title}` : ""}.`);
+  }
+  document.querySelector("#crewPaste").value = "";
+  renderCrew();
+  updateRaceBest();
+}
+
+async function shareCrew() {
+  const mission = crewMission;
+  let own = "A pilot";
+  try {
+    own = cleanName(localStorage.getItem(GHOST_NAME_KEY) ?? "") || "A pilot";
+  } catch {
+    // The saved name is a convenience only.
+  }
+  const top = crewEntries(mission).slice(0, SHARE_TOP).map((entry) => ({ n: entry.you ? own : entry.n, f: entry.f }));
+  const packed = encodeCrew(mission.id, top);
+  if (!packed) {
+    crewMessage("There is nothing to bundle yet.");
+    return;
+  }
+  const url = `${location.origin}${location.pathname}#crew=${packed.fragment}`;
+  const copied = await copyText(url);
+  crewMessage(`${copied ? "Board link copied. Anyone who opens it adds these runs to theirs." : "Your browser would not copy it, so select the link below and copy it yourself."} (${packed.runs} run${packed.runs === 1 ? "" : "s"}, ${(url.length / 1024).toFixed(1)} KB)`);
+  crewLink.value = url;
+  crewLink.hidden = copied;
+  if (copied) showToast("Board link copied");
+  else {
+    crewLink.focus();
+    crewLink.select();
+  }
+}
+
+document.querySelector("#crewButton").addEventListener("click", () => openCrew(selectedMission()));
+document.querySelector("#crewAdd").addEventListener("click", addFromPaste);
+document.querySelector("#crewShare").addEventListener("click", shareCrew);
+document.querySelector("#crewClose").addEventListener("click", () => crewDialog.close());
+document.querySelector("#crewPaste").addEventListener("keydown", (event) => {
+  if (event.key === "Enter") addFromPaste();
+});
+
+// --- Streak celebrations -----------------------------------------------------
+
+const STREAK_LINES = {
+  3: "Three days running.",
+  7: "A week of flying.",
+  14: "A fortnight in the air.",
+  30: "A month of flying. Quietly impressive.",
+};
+const streakDialog = document.querySelector("#streakDialog");
+
+function showStreak(days, perfect) {
+  document.querySelector("#streakFlame").innerHTML = FLAME_SVG;
+  document.querySelector("#streak-title").textContent = `${days}-day streak`;
+  document.querySelector("#streakLine").textContent = STREAK_LINES[days] ?? "";
+  const extra = document.querySelector("#streakExtra");
+  extra.hidden = !perfect;
+  extra.textContent = perfect ? "And three stars today, too." : "";
+  if (!streakDialog.open) streakDialog.showModal();
+  document.querySelector("#streakClose").focus();
+}
+document.querySelector("#streakClose").addEventListener("click", () => streakDialog.close());
+
+if (import.meta.env.DEV) window.ghostDebug = { get challenge() { return challenge; }, openShare, flyGhost, bestGhosts, openCrew, showStreak };
 
 // Handy for inspecting scenery from the console while iterating on it.
 if (import.meta.env.DEV) window.horizon = { career, ui: { dailyFor, startMission, showMissionPassed, showLessonPassed, areaCompleted }, world, flightMap, AIRPORTS, AIRCRAFT, school, missions, weather: world.weather };

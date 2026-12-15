@@ -41,6 +41,8 @@ const SHARE_TARGET = 14000;
 const RECORD_CAP = 6000;
 const VERSION = 1;
 
+export { Reader as ByteReader, Writer as ByteWriter };
+
 // ---------------------------------------------------------------------------
 // Recording
 // ---------------------------------------------------------------------------
@@ -322,6 +324,19 @@ export async function encodeFlight(recorder, meta) {
   return null;
 }
 
+/** A fragment's bytes, or null when it is not one. */
+export function fragmentBytes(fragment) {
+  try {
+    if (typeof fragment !== "string" || !fragment.length || fragment.length > LIMITS.fragment) return null;
+    if (!/^[A-Za-z0-9_-]+$/.test(fragment)) return null;
+    return fromBase64Url(fragment);
+  } catch {
+    return null;
+  }
+}
+
+export const bytesFragment = toBase64Url;
+
 // ---------------------------------------------------------------------------
 // Decoding (untrusted input)
 // ---------------------------------------------------------------------------
@@ -336,8 +351,16 @@ export async function decodeFlight(fragment, known) {
     if (typeof fragment !== "string" || !fragment.length) return { error: "empty" };
     if (fragment.length > LIMITS.fragment) return { error: "too long" };
     if (!/^[A-Za-z0-9_-]+$/.test(fragment)) return { error: "not a flight" };
-    const all = fromBase64Url(fragment);
-    if (all.length < 8) return { error: "too short" };
+    return await decodeBytes(fromBase64Url(fragment), known);
+  } catch {
+    return { error: "malformed" };
+  }
+}
+
+/** The same, from the raw bytes a fragment holds (a crew link carries several). */
+export async function decodeBytes(all, known) {
+  try {
+    if (!(all instanceof Uint8Array) || all.length < 8 || all.length > LIMITS.fragment) return { error: "too short or long" };
     let body;
     if (all[0] === 1) {
       if (typeof DecompressionStream === "undefined") return { error: "unsupported browser" };
