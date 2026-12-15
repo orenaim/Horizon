@@ -388,11 +388,20 @@ export class NightLights {
       blending: THREE.AdditiveBlending,
     });
     this.points = null;
+    // How many of the town lights to draw: the Graphics setting.
+    this.density = 1;
     world.scene.add(this.group);
+  }
+
+  setDensity(density) {
+    if (density === this.density) return;
+    this.density = density;
+    if (this.lastBuild && this.points) this.build(...this.lastBuild);
   }
 
   /** Lays the area's towns and airport beacons on its terrain. */
   build(region, metadata, airports) {
+    this.lastBuild = [region, metadata, airports];
     this.clear();
     const positions = [];
     const colors = [];
@@ -420,7 +429,7 @@ export class NightLights {
       // Long axis along `angle`; the short axis is the cluster's own radius.
       const along = new THREE.Vector2(Math.sin(angle), -Math.cos(angle));
       const across = new THREE.Vector2(-along.y, along.x);
-      const count = lowPower() ? Math.ceil(town.count / 2) : town.count;
+      const count = Math.max(1, Math.ceil((lowPower() ? Math.ceil(town.count / 2) : town.count) * this.density));
       for (let i = 0; i < count; i += 1) {
         // Dense core, sparse edge, with a loose grid so it reads as streets.
         const r = Math.pow(random(), 0.62);

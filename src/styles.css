@@ -380,6 +380,28 @@ h1 {
   color: oklch(87% 0.02 235);
 }
 
+.quality-group {
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.quality-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-sm);
+}
+
+.quality-row .toggle {
+  min-width: 0;
+  min-height: 2.5rem;
+}
+
+.quality-note {
+  margin: 0;
+  color: var(--ink-soft, inherit);
+  font-size: 0.8125rem;
+}
+
 .location-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -2478,8 +2500,9 @@ h1 {
     display: none;
   }
 
+  /* Below the nav map in the right-hand column, not under it. */
   .vario {
-    margin-top: 3.5rem;
+    margin-top: 5rem;
   }
 
   .vario-scale {
@@ -2527,6 +2550,10 @@ h1 {
 }
 
 .is-heli .metric.hint-fixed {
+  display: none;
+}
+
+.is-heli .touch-stack--fixed {
   display: none;
 }
 

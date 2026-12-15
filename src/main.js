@@ -12,6 +12,7 @@ import { buildGliderModel, TowTug } from "./glider.js";
 import { buildHelicopterModel, spinRotors } from "./helicopter.js";
 import { Helipads } from "./helipads.js";
 import { PerfOverlay, perfRequested } from "./perf.js";
+import { LEVELS, MODES, QualityManager } from "./quality.js";
 import { LiftField, SoaringVisuals } from "./soaring.js";
 import { Weather, WEATHER, weatherById } from "./weather.js";
 import { Career, RANKS } from "./career.js";
@@ -1292,6 +1293,14 @@ document.querySelector("#app").innerHTML = `
             </div>
           </fieldset>
 
+          <fieldset class="choice-group quality-group">
+            <legend class="section-label">Graphics</legend>
+            <div class="quality-row" role="group" aria-label="Graphics quality">
+              ${MODES.map((id) => `<button class="toggle" type="button" data-quality="${id}" aria-pressed="false">${id === "auto" ? "Auto" : LEVELS[id].label}</button>`).join("")}
+            </div>
+            <p class="quality-note" id="qualityNote"></p>
+          </fieldset>
+
           <div class="launch-row">
             <button class="launch" id="launchButton" type="submit">
               <span id="launchLabel">Start flight</span>
@@ -1432,14 +1441,14 @@ document.querySelector("#app").innerHTML = `
 
       <div class="touch touch--right" id="touchRight" aria-label="Engine and configuration controls">
         <div class="touch-stack">
-          <button class="touch-key touch-key--wide" type="button" data-axis="throttle" data-value="1" aria-label="Increase throttle">Thr&nbsp;▲</button>
-          <button class="touch-key touch-key--wide" type="button" data-axis="throttle" data-value="-1" aria-label="Decrease throttle">Thr&nbsp;▼</button>
+          <button class="touch-key touch-key--wide" type="button" data-axis="throttle" data-value="1" aria-label="Increase throttle"><span class="hint-plane">Thr</span><span class="hint-heli">Coll</span>&nbsp;▲</button>
+          <button class="touch-key touch-key--wide" type="button" data-axis="throttle" data-value="-1" aria-label="Decrease throttle"><span class="hint-plane">Thr</span><span class="hint-heli">Coll</span>&nbsp;▼</button>
         </div>
-        <div class="touch-stack">
+        <div class="touch-stack touch-stack--fixed">
           <button class="touch-key touch-key--wide" type="button" data-action="flaps-down" aria-label="Extend flaps">Flap&nbsp;▼</button>
           <button class="touch-key touch-key--wide" type="button" data-action="flaps-up" aria-label="Retract flaps">Flap&nbsp;▲</button>
         </div>
-        <div class="touch-stack">
+        <div class="touch-stack touch-stack--fixed">
           <button class="touch-toggle" id="touchGear" type="button" data-action="gear" aria-pressed="true">Gear</button>
           <button class="touch-toggle" id="touchBrake" type="button" data-action="brakes" aria-pressed="false">Brakes</button>
         </div>
@@ -1498,6 +1507,7 @@ document.querySelector("#app").innerHTML = `
         <button id="approachButton" type="button">Reset on approach</button>
         <button id="soundButton" type="button" aria-pressed="true">Sound · On</button>
         <button id="turbulenceButton" type="button" aria-pressed="false">Calm turbulence · Off</button>
+        <button id="qualityButton" type="button">Graphics · Auto</button>
         <button id="cloudsButton" type="button">Clouds · High</button>
         <button id="heliModeButton" class="heli-only" type="button" aria-pressed="false">Handling · Stabilised</button>
         <button id="assistButton" class="glider-only" type="button" aria-pressed="false">Soaring assist · Off</button>
@@ -2260,7 +2270,21 @@ class FlightWorld {
         return;
       }
       texture.colorSpace = THREE.SRGBColorSpace;
-      texture.anisotropy = Math.min(16, this.renderer.capabilities.getMaxAnisotropy());
+      texture.anisotropy = Math.min(this.quality?.anisotropy ?? 16, this.renderer.capabilities.getMaxAnisotropy());
+      // Below High the photographs are drawn smaller: a quarter of the memory at half the side.
+      const cap = this.textureCap();
+      const side = Math.max(texture.image.width, texture.image.height);
+      if (cap && side > cap) {
+        const scale = cap / side;
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(texture.image.width * scale);
+        canvas.height = Math.round(texture.image.height * scale);
+        const context = canvas.getContext("2d");
+        context.imageSmoothingQuality = "high";
+        context.drawImage(texture.image, 0, 0, canvas.width, canvas.height);
+        texture.image = canvas;
+        texture.needsUpdate = true;
+      }
 
       const ground = this.islands.get(layer.name);
       if (layer.kind === "ground") {
@@ -3722,6 +3746,39 @@ class FlightWorld {
       : (ground ? "Wheel brakes released" : `${brake} retracted`));
   }
 
+  /** Pushes a graphics level into everything it governs. High is what the game always was. */
+  applyQuality(level, id) {
+    this.qualityLevel = id;
+    this.quality = level;
+    this.pixelRatioCap = level.pixelRatio;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, level.pixelRatio));
+    this.camera.far = level.far;
+    this.camera.updateProjectionMatrix();
+    const sun = this.sun;
+    const shadows = level.shadowMap > 0;
+    if (sun.castShadow !== shadows) sun.castShadow = shadows;
+    if (shadows && sun.shadow.mapSize.x !== level.shadowMap) {
+      sun.shadow.mapSize.set(level.shadowMap, level.shadowMap);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    }
+    for (const island of this.islands.values()) {
+      const map = island.material.map;
+      if (map && map.anisotropy !== level.anisotropy) {
+        map.anisotropy = Math.min(level.anisotropy, this.renderer.capabilities.getMaxAnisotropy());
+        map.needsUpdate = true;
+      }
+    }
+    this.nightLights.setDensity(level.nightLights);
+    this.weather.setRainScale(level.rain);
+    this.resize();
+  }
+
+  /** The largest side a photographed texture may have at this level; 0 is no limit. */
+  textureCap() {
+    return this.quality?.textureCap ?? 0;
+  }
+
   resize() {
     const { clientWidth, clientHeight } = this.container;
     this.camera.aspect = clientWidth / clientHeight;
@@ -5096,7 +5153,10 @@ class FlightWorld {
       this.clock.getDelta();
       return;
     }
-    const began = this.perf ? performance.now() : 0;
+    const began = performance.now();
+    // Graphics Auto watches the real time between frames while a flight is under way.
+    if (this.lastFrameAt && this.running && !this.paused) this.onFrameTime?.((began - this.lastFrameAt) / 1000);
+    this.lastFrameAt = began;
     let dt = Math.min(this.clock.getDelta(), 0.05);
     if (this.crash && !this.paused) {
       // A brief hit-stop for weight, not a long slow-motion replay: dragging it
@@ -5438,6 +5498,8 @@ landmarkCallouts.onShow = (place) => {
 let regionId = REGIONS[0].id;
 let airportIndex = 0;
 let airStart = false;
+// Graphics quality manager, created once the weather controls exist.
+let quality = null;
 // A helicopter can also start on one of the area's helipads.
 let padStart = false;
 let padIndex = 0;
@@ -5599,6 +5661,7 @@ function showToast(message) {
 /** Moves the whole setup screen — copy, preview and departure — to an area. */
 function selectRegion(id) {
   regionId = id;
+  quality?.settling();
   padStart = false;
   padIndex = 0;
   const region = activeRegion();
@@ -5870,12 +5933,9 @@ function saveWeatherPrefs() {
 }
 // Phones and small laptops start on the lighter clouds unless told otherwise.
 const lowEnd = window.matchMedia("(pointer: coarse)").matches || (navigator.hardwareConcurrency ?? 8) <= 4;
-world.weather.quality = weatherPrefs.clouds ?? (lowEnd ? "low" : "high");
-world.weather.autoQuality = !weatherPrefs.clouds;
-world.weather.onQualityDrop = () => {
-  updateWeatherButtons();
-  showToast("Clouds · Low, for smoother flight");
-};
+// Graphics Auto owns the clouds' detail unless the player has chosen one themselves.
+world.weather.quality = weatherPrefs.clouds ?? "high";
+world.weather.autoQuality = false;
 world.weather.calm = Boolean(weatherPrefs.calm);
 const turbulenceButton = document.querySelector("#turbulenceButton");
 // Soaring assist and the first-time "Lift!" hint, remembered between visits.
@@ -5947,6 +6007,34 @@ turbulenceButton.addEventListener("click", () => {
   saveWeatherPrefs();
   updateWeatherButtons();
 });
+// Graphics quality: Auto, High, Medium or Low (src/quality.js).
+let qualityStarted = false;
+quality = new QualityManager((level, id) => {
+  world.applyQuality(level, id);
+  if (!weatherPrefs.clouds) {
+    if (qualityStarted) world.weather.setQuality(level.clouds);
+    else world.weather.quality = level.clouds;
+    updateWeatherButtons();
+  }
+}, (message) => showToast(message));
+qualityStarted = true;
+world.onFrameTime = (dt) => quality.sample(dt);
+const qualityButton = document.querySelector("#qualityButton");
+function updateQualityControls() {
+  qualityButton.textContent = `Graphics · ${quality.describe()}`;
+  for (const button of document.querySelectorAll("[data-quality]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.quality === quality.mode));
+  }
+  document.querySelector("#qualityNote").textContent = quality.mode === "auto"
+    ? `Auto picks the smoothest settings for this device (now ${LEVELS[quality.auto].label}).`
+    : { high: "The full picture.", medium: "Lighter on the GPU: sharper than Low.", low: "The lightest: for phones and older laptops." }[quality.mode];
+}
+quality.onChange(updateQualityControls);
+updateQualityControls();
+qualityButton.addEventListener("click", () => quality.cycle());
+for (const button of document.querySelectorAll("[data-quality]")) {
+  button.addEventListener("click", () => quality.setMode(button.dataset.quality));
+}
 cloudsButton.addEventListener("click", () => {
   world.weather.setQuality(world.weather.quality === "low" ? "high" : "low");
   weatherPrefs.clouds = world.weather.quality;
@@ -6065,6 +6153,7 @@ document.querySelector("#padStartButton").addEventListener("click", () => {
 /** Swaps the setup screen for the flight view once an aircraft is in place. */
 function enterFlight(aircraftId, modeLabel, message) {
   sound.start();
+  quality.settling();
   document.body.classList.toggle("is-glider", Boolean(AIRCRAFT[aircraftId].glider));
   document.body.classList.toggle("is-heli", Boolean(AIRCRAFT[aircraftId].helicopter));
   setup.classList.add("is-hidden");

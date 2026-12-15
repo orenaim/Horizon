@@ -334,6 +334,13 @@ export class Weather {
     this.windFrom = this.windOverride ?? ((base + this.preset.wind.offset) % 360);
   }
 
+  /** Scales how many raindrops are drawn (the Graphics setting). */
+  setRainScale(scale) {
+    if (scale === (this.rainScale ?? 1)) return;
+    this.rainScale = scale;
+    if (this.preset?.rain) this.rebuild();
+  }
+
   setQuality(quality) {
     if (quality === this.quality) return;
     this.quality = quality;
@@ -503,7 +510,7 @@ export class Weather {
   }
 
   buildRain() {
-    const count = this.quality === "low" ? 900 : 2200;
+    const count = Math.round((this.quality === "low" ? 900 : 2200) * (this.rainScale ?? 1));
     const seeds = new Float32Array(count * 2 * 3);
     const tails = new Float32Array(count * 2);
     for (let i = 0; i < count; i += 1) {
