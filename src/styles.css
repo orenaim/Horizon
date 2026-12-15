@@ -3283,3 +3283,99 @@ h1 {
 .race-best[hidden] {
   display: none;
 }
+
+/* Crew board and streak moments. */
+.crew-open {
+  display: inline-block;
+  margin-bottom: var(--space-sm);
+}
+
+.crew-open[hidden] {
+  display: none;
+}
+
+.crew-rows {
+  display: grid;
+  gap: 0.125rem;
+  margin: 0 0 var(--space-sm);
+  padding: 0;
+  list-style: none;
+}
+
+.crew-rows li {
+  display: grid;
+  grid-template-columns: 1.5rem 1fr auto auto;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 0.25rem var(--space-xs);
+  border-radius: var(--radius-sm);
+  font-size: 0.875rem;
+}
+
+.crew-rows li.is-you {
+  background: oklch(94% 0.02 235 / 0.7);
+  font-weight: 600;
+}
+
+.crew-rank {
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.crew-name {
+  overflow-wrap: anywhere;
+}
+
+.crew-result {
+  font-variant-numeric: tabular-nums;
+}
+
+.crew-rows button {
+  padding: 0.125rem var(--space-sm);
+  font-size: 0.75rem;
+}
+
+.crew-empty {
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+}
+
+.streak-dialog {
+  text-align: center;
+}
+
+.streak-flame {
+  display: inline-block;
+  color: oklch(68% 0.16 55);
+}
+
+.streak-flame svg {
+  width: 2.25rem;
+  height: 2.75rem;
+}
+
+.streak-days {
+  margin: var(--space-xs) 0 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+}
+
+.streak-line {
+  margin: 0 0 var(--space-sm);
+}
+
+.streak-extra {
+  margin: 0 0 var(--space-sm);
+  font-size: 0.875rem;
+  color: var(--ink-muted);
+}
+
+.streak-dialog .pause-actions {
+  justify-content: center;
+}
+
+.logbook-milestones .flame {
+  display: inline-block;
+  margin-right: 0.375rem;
+  color: oklch(68% 0.16 55);
+}

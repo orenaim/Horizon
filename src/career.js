@@ -50,7 +50,14 @@ const FIXED_MILESTONES = [
   { id: "soaring-climb", title: "First 1,000 ft soaring climb" },
   { id: "first-hover", title: "First hover" },
   { id: "first-rescue", title: "First rescue" },
+  { id: "streak-3", title: "3-day streak" },
+  { id: "streak-7", title: "7-day streak" },
+  { id: "streak-14", title: "14-day streak" },
+  { id: "streak-30", title: "30-day streak" },
 ];
+
+/** Daily-streak lengths that get a moment of their own. */
+export const STREAK_MILESTONES = [3, 7, 14, 30];
 
 const today = () => {
   const now = new Date();
@@ -231,8 +238,13 @@ export class Career {
     daily.best = Math.max(daily.best, daily.streak);
     const award = DAILY_POINTS + Math.min(daily.streak - 1, STREAK_BONUS_DAYS) * STREAK_BONUS;
     daily.points += award;
+    // Each milestone is recorded once; the card is for the longest one newly reached.
+    let milestone = null;
+    for (const days of STREAK_MILESTONES) {
+      if (days <= daily.streak && this.milestone(`streak-${days}`)) milestone = days;
+    }
     this.save();
-    return { first: true, award, streak: daily.streak };
+    return { first: true, award, streak: daily.streak, milestone };
   }
 
   // -- Atlas ---------------------------------------------------------------

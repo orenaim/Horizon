@@ -1154,6 +1154,42 @@ nowhere on its own.
   or direction characters, no angle brackets) and only ever shown as text.
   Nothing is evaluated.
 
+### Crew board
+
+Racing friends as a habit, still with no server. Each mission, and each day's
+Daily Flight, has its own **Crew board**: the runs you have been sent or opened
+for that exact challenge, plus your own best, quickest first, with names and
+stars.
+
+- **Where.** A **Crew board** button under the mission list in Missions, and on
+  the mission result card. **Race** beside any row starts the mission against
+  that run.
+- **It fills itself.** Opening a friend's flight link for a mission adds their
+  run to that mission's board. **Add a run from a link** takes a pasted link
+  without flying it. Runs are deduplicated (same name, time and stars), the
+  slowest are dropped past 20 per challenge, and the least recently used boards
+  go after 60 challenges. It all lives in `horizon.crew.v1` in this browser.
+- **Share board** copies one link (`#crew=`) bundling the five quickest runs
+  (your own best under your ghost name). Opening it merges those runs into the
+  board for that challenge on the other person's device, so a group chat can pass
+  one link around and grow it. A board link is about 0.2 KB per run.
+- **Challenges never mix.** The key is the mission id, or `daily-YYYY-MM-DD` for
+  the Daily Flight (the date is the seed). A link naming one challenge cannot add
+  a run to another.
+- **Rematch.** After a race the result card offers **Rematch** (same setup, same
+  ghost, instantly) and, when you beat the ghost, **Beat my own run** (the run you
+  just flew becomes the ghost). The race's ghost is labelled "Your last run".
+- **Streak moments.** Finishing the Daily Flight on the 3rd, 7th, 14th and 30th
+  day of a streak shows a quiet card with the flame ("A week of flying."), plus a
+  line if you also got three stars that day. Each is shown once and is kept as a
+  milestone in the Logbook.
+- **Untrusted links.** A board link goes through the same checks as a flight
+  link: bounded size (60,000 characters, at most 8 runs, each run inflated under
+  the same cap), strict charset, known ids and ranges, every run must be for the
+  challenge the link names, nothing left over. Anything else gives "That link did
+  not open." Names are cleaned and only ever shown as text. A fragment that
+  starts `#ghost` or `#crew` but is malformed also gives that message.
+
 ### Imagery, and why not Google Earth
 
 Google Earth and Google Maps imagery cannot be used here. Their terms permit it
