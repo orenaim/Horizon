@@ -45,6 +45,34 @@ export class PerfOverlay {
     this.shown = 0;
   }
 
+  /** A small button under the readout, for the performance report. */
+  addButton(label, onClick) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    Object.assign(button.style, {
+      position: "fixed",
+      right: "0.5rem",
+      top: "0.5rem",
+      zIndex: "10000",
+      font: "11px ui-monospace, Menlo, monospace",
+      color: "#d8f5d0",
+      background: "rgba(8, 14, 18, 0.9)",
+      border: "1px solid rgba(216, 245, 208, 0.4)",
+      padding: "0.2rem 0.5rem",
+      cursor: "pointer",
+    });
+    this.button = button;
+    button.addEventListener("click", onClick);
+    document.body.append(button);
+    this.placeButton();
+  }
+
+  /** Sits just under the readout, whatever height that is. */
+  placeButton() {
+    if (this.button) this.button.style.top = `${this.element.offsetHeight + 12}px`;
+  }
+
   /** Call once per frame, after rendering, with the time spent in the frame's own work (ms). */
   frame(cpuMs) {
     const info = this.world.renderer.info;
@@ -78,6 +106,7 @@ export class PerfOverlay {
       `quality ${this.world.qualityLevel ?? "-"}   dpr ${this.world.renderer.getPixelRatio().toFixed(2)}`,
       ...this.worst.map((w) => `slow ${w.ms} ms @ ${w.x},${w.y},${w.z} (${w.calls})`),
     ].join("\n");
+    this.placeButton();
   }
 
   stats() {

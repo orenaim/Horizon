@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // Airbus A380-800.
 //
@@ -830,6 +831,68 @@ function buildFlightDeck(materials) {
 
 // ---------------------------------------------------------------------------
 
+
+/**
+ * The airframe is built from a couple of hundred small meshes, which is a
+ * couple of hundred draw calls. Everything that never moves (fuselage, wings,
+ * nacelles, windows, pylons) is merged into one mesh per material; control
+ * surfaces, fans and the landing gear stay separate because they animate.
+ * Nothing about the shape or shading changes.
+ */
+function mergeStatic(root, movers) {
+  const moving = new Set(movers.filter(Boolean));
+  root.updateMatrixWorld(true);
+  const inverse = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const buckets = new Map();
+  const merged = [];
+  root.traverse((node) => {
+    if (!node.isMesh || Array.isArray(node.material) || node.isInstancedMesh || node.isSkinnedMesh) return;
+    for (let up = node; up && up !== root; up = up.parent) if (moving.has(up)) return;
+    const key = `${node.material.uuid}:${node.renderOrder}`;
+    if (!buckets.has(key)) buckets.set(key, { material: node.material, renderOrder: node.renderOrder, nodes: [] });
+    buckets.get(key).nodes.push(node);
+  });
+  for (const { material, renderOrder, nodes } of buckets.values()) {
+    if (nodes.length < 2) continue;
+    const geometries = nodes.map((node) => {
+      const g = node.geometry.index ? node.geometry.toNonIndexed() : node.geometry.clone();
+      const matrix = new THREE.Matrix4().multiplyMatrices(inverse, node.matrixWorld);
+      g.applyMatrix4(matrix);
+      // A mirrored part (the left wing, say) turns its triangles inside out; put them back.
+      if (matrix.determinant() < 0) {
+        for (const attribute of Object.values(g.attributes)) {
+          const { array, itemSize } = attribute;
+          for (let t = 0; t + 2 < attribute.count; t += 3) {
+            for (let k = 0; k < itemSize; k += 1) {
+              const a = (t + 1) * itemSize + k;
+              const b = (t + 2) * itemSize + k;
+              [array[a], array[b]] = [array[b], array[a]];
+            }
+          }
+        }
+      }
+      return g;
+    });
+    const names = (g) => Object.keys(g.attributes).sort().join();
+    const first = names(geometries[0]);
+    if (!geometries.every((g) => names(g) === first)) {
+      geometries.forEach((g) => g.dispose());
+      continue;
+    }
+    const geometry = mergeGeometries(geometries, false);
+    geometries.forEach((g) => g.dispose());
+    if (!geometry) continue;
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.renderOrder = renderOrder;
+    mesh.name = "airframe-merged";
+    merged.push({ mesh, nodes });
+  }
+  for (const { mesh, nodes } of merged) {
+    for (const node of nodes) node.parent?.remove(node);
+    root.add(mesh);
+  }
+}
+
 export function buildA380Model(modelScale = 0.1) {
   const aircraft = new THREE.Group();
   aircraft.name = "A380-800";
@@ -853,6 +916,9 @@ export function buildA380Model(modelScale = 0.1) {
   controls.propeller = { rotation: { get z() { return fans[0].rotation.z; }, set z(v) { fans.forEach((f) => { f.rotation.z = v; }); } } };
 
   addGear(exterior, materials, gearAssemblies);
+  mergeStatic(exterior, [...Object.values(controls).filter((c) => c?.isObject3D), ...gearAssemblies, ...fans]);
+  // Fans spin and gear swings as a unit, so each is merged inside its own frame.
+  for (const part of [...fans, ...gearAssemblies]) mergeStatic(part, []);
   aircraft.add(exterior);
 
   const { deck, thrust, sticks } = buildFlightDeck(materials);

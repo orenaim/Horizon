@@ -1087,6 +1087,7 @@ always drawn**; the others only trade cost for smoothness.
 | | High | Medium | Low |
 | --- | --- | --- | --- |
 | Pixel ratio cap | 1.75 | 1.25 | 1 |
+| Render scale (on top of the cap) | 100% | 100% | 75% |
 | Sun shadow map | 2048 | 1024 | off |
 | Photo texture size | full | 4096 px | 2048 px |
 | Anisotropy | 16 | 4 | 1 |
@@ -1106,6 +1107,17 @@ is kept in `horizon.quality.v1`. The Clouds toggle still works on its own.
 time, draw calls, triangles, texture memory and the five worst frames. It is
 never shown in normal play, and the render loop skips frames while the tab is
 hidden.
+
+**Copy performance report.** The pause menu's **Copy performance report** button
+(and a **Copy report** button on the `?perf=1` overlay) puts a short block of plain
+text on the clipboard: the build, the Graphics setting and what Auto picked, the
+screen size and `devicePixelRatio`, the GPU name the browser reports, the browser
+and OS string, the area, aircraft, light and weather, average and slowest-5% fps
+and frame time over the last 30 seconds of flying, and the draw calls and
+triangles. If the browser will not allow copying, the same text opens in a dialog
+to copy by hand. There is no telemetry: nothing is sent anywhere, and the report
+holds no name, account, location or IP address. Paste it wherever you like, which
+is how numbers from real phones and laptops are gathered.
 
 ### Imagery, and why not Google Earth
 

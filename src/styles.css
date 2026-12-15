@@ -3165,3 +3165,35 @@ h1 {
 .choice input:checked + .daily-option .daily-streak {
   color: oklch(88% 0.03 235);
 }
+
+/* The performance report's fallback: a dialog with the text to copy by hand. */
+.report-dialog {
+  width: min(32rem, calc(100vw - 2rem));
+  padding: var(--space-lg);
+  color: var(--ink);
+  background: var(--paper-raised);
+  border: 0.0625rem solid var(--rule, oklch(80% 0.02 90));
+  border-radius: var(--radius-sm);
+}
+
+.report-dialog::backdrop {
+  background: oklch(20% 0.04 235 / 0.55);
+}
+
+.report-dialog h2 {
+  margin: 0 0 var(--space-sm);
+}
+
+.report-dialog p {
+  margin: 0 0 var(--space-sm);
+}
+
+.report-dialog textarea {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: var(--space-sm);
+  font: 0.75rem/1.4 ui-monospace, Menlo, monospace;
+  color: inherit;
+  background: transparent;
+  resize: vertical;
+}

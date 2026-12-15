@@ -18,6 +18,7 @@ export const LEVELS = {
   high: {
     label: "High",
     pixelRatio: 1.75,
+    renderScale: 1,
     shadowMap: 2048,
     textureCap: 0,
     anisotropy: 16,
@@ -29,6 +30,7 @@ export const LEVELS = {
   medium: {
     label: "Medium",
     pixelRatio: 1.25,
+    renderScale: 1,
     shadowMap: 1024,
     textureCap: 4096,
     anisotropy: 4,
@@ -40,6 +42,7 @@ export const LEVELS = {
   low: {
     label: "Low",
     pixelRatio: 1,
+    renderScale: 0.75,
     shadowMap: 0,
     textureCap: 2048,
     anisotropy: 1,
