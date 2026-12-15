@@ -30,6 +30,8 @@ import {
 //   soar:     { start: {lat, lon, mode: "ridge" | "thermal" | "fixed", ...}, minAglFt, and one
 //               of aloftSec (stay up) / targetAltFt (reach a height) / target (a landmark to reach),
 //               with gainFt or parSec for the second star }
+//   follow:   { start: {lat, lon, altitudeFt}, route: [landmark names], formation: {loose, tight, looseShare, tightShare} }
+//               A lead aircraft of the same type flies the route; you hold formation on it.
 //   rescue:   { start: {pad} | {lat, lon, agl, heading}, stages: [{kind: "hover", name, lat, lon,
 //               holdSec, radiusM} | {kind: "land", name, pad, loadSec}], parSec, brief, arrival }
 //               A helicopter mission: hover over a spot for the winch, or land on a named helipad.
@@ -376,6 +378,58 @@ export const MISSIONS = [
     parSec: 840,
     minAglFt: 300,
     brief: "Twenty kilometres of rock and sky. Thermals are the only engine you have.",
+  },
+  {
+    id: "hawaii-wingman",
+    rank: 1,
+    area: "hawaii",
+    type: "follow",
+    title: "Follow the leader: south shore",
+    pitch: "Hold formation on a lead aircraft from Makapuʻu to Waikīkī. It calls the landmarks.",
+    aircraft: "c172",
+    light: "default",
+    start: { lat: 21.33, lon: -157.6, altitudeFt: 2000 },
+    route: ["Makapuʻu Point", "Hanauma Bay", "Diamond Head", "Waikīkī"],
+    formation: { loose: 350, tight: 200, looseShare: 0.6, tightShare: 0.5 },
+  },
+  {
+    id: "gc-wingman",
+    rank: 2,
+    area: "grand-canyon",
+    type: "follow",
+    title: "Follow the leader: the South Rim",
+    pitch: "Desert View to Phantom Ranch on a lead's wing, high over the rim.",
+    aircraft: "c172",
+    light: "default",
+    start: { lat: 36.0, lon: -111.8, altitudeFt: 9000 },
+    route: ["Desert View Watchtower", "Grandview Point", "Mather Point", "Phantom Ranch"],
+    formation: { loose: 350, tight: 200, looseShare: 0.6, tightShare: 0.5 },
+  },
+  {
+    id: "teton-wingman",
+    rank: 2,
+    area: "grand-teton",
+    type: "follow",
+    title: "Follow the leader: under the range",
+    pitch: "Up the valley past Jenny Lake to Oxbow Bend, tucked in beside the lead.",
+    aircraft: "c172",
+    light: "default",
+    start: { lat: 43.62, lon: -110.74, altitudeFt: 9500 },
+    route: ["Jenny Lake", "Jackson Lake", "Oxbow Bend"],
+    formation: { loose: 350, tight: 200, looseShare: 0.6, tightShare: 0.5 },
+  },
+  {
+    id: "tahoe-wingman",
+    rank: 2,
+    area: "tahoe",
+    type: "follow",
+    title: "Follow the leader: across the lake",
+    pitch: "Emerald Bay, Stateline and out over mid-lake, flying wing on a lead.",
+    aircraft: "c172",
+    light: "golden",
+    start: { lat: 38.97, lon: -120.05, altitudeFt: 9200 },
+    route: ["Emerald Bay", "Stateline", "Lake Tahoe", "Sand Harbor"],
+    formation: { loose: 350, tight: 200, looseShare: 0.6, tightShare: 0.5 },
   },
 ];
 
@@ -798,7 +852,64 @@ class RescueGoal {
   }
 }
 
-const GOALS = { tour: TourGoal, delivery: DeliveryGoal, soar: SoarGoal, rescue: RescueGoal };
+/**
+ * Follow the leader: a lead aircraft flies the area's hero line and you hold
+ * formation on it. Stars: finish the line with the lead; stay within the loose
+ * radius for most of it; stay within the tight radius for half. Time spent
+ * circling while the lead waits for you is not counted against you.
+ */
+class FollowGoal {
+  constructor({ formation = {} }) {
+    this.loose = formation.loose ?? 350;
+    this.tight = formation.tight ?? 200;
+    this.looseShare = formation.looseShare ?? 0.6;
+    this.tightShare = formation.tightShare ?? 0.5;
+    this.leadTime = 0;
+    this.looseTime = 0;
+    this.tightTime = 0;
+  }
+
+  shares() {
+    const total = Math.max(this.leadTime, 1);
+    return { loose: this.looseTime / total, tight: this.tightTime / total };
+  }
+
+  update(dt, flight) {
+    const lead = flight.leader;
+    if (!lead?.active) return { line: "Finding your lead…", label: "", value: "", progress: 0 };
+    if (lead.state === "lead") {
+      this.leadTime += dt;
+      if (lead.loose) this.looseTime += dt;
+      if (lead.tight) this.tightTime += dt;
+    }
+    const share = this.shares();
+    if (lead.arrived) {
+      const stars = [true, share.loose >= this.looseShare, share.tight >= this.tightShare];
+      const count = stars.filter(Boolean).length;
+      const verdict = count === 3 ? `A proper wingman: within ${this.tight} m for ${Math.round(share.tight * 100)}% of the line.`
+        : count === 2 ? `Good formation (${Math.round(share.loose * 100)}% within ${this.loose} m). Hold tighter, within ${this.tight} m, for the last star.`
+          : count === 1 ? `You made the line. Stay within ${this.loose} m of the lead for ${Math.round(this.looseShare * 100)}% of it for the next star.`
+            : "Line flown.";
+      return { pass: true, stars, detail: verdict };
+    }
+    const km = (lead.metres / 1000).toFixed(1);
+    let line;
+    if (lead.said) line = `Lead: ${lead.said}`;
+    else if (lead.state === "wait") line = "The lead is circling, waiting for you. Close up to rejoin.";
+    else if (lead.state === "end") line = "End of the line. Join the lead to finish.";
+    else if (lead.metres > 1500) line = `The lead is ${km} km ${lead.ahead ? "ahead" : "behind you"}. Close up.`;
+    else if (lead.tight) line = "In position. Hold it there.";
+    else line = `Form up within ${this.tight} m of the lead's right wing.`;
+    return {
+      line,
+      label: `Formation · ${Math.round(share.tight * 100)}% tight`,
+      value: `${Math.round(lead.metres)} m`,
+      progress: lead.progress,
+    };
+  }
+}
+
+const GOALS = { tour: TourGoal, delivery: DeliveryGoal, soar: SoarGoal, rescue: RescueGoal, follow: FollowGoal };
 
 // ---------------------------------------------------------------------------
 // Runtime
@@ -856,6 +967,7 @@ export class MissionRunner {
     this.mission = null;
     this.goal = null;
     this.world.setMissionMarker?.(null);
+    this.world.wingman?.end();
     this.renderCue(null);
     this.strip.classList.remove("is-visible");
     document.body.classList.remove("is-lesson");
@@ -947,6 +1059,7 @@ export class MissionRunner {
       airborne: this.world.airborne,
       altFt: state.position.y * FEET_PER_UNIT,
       lift: this.world.liftNow ?? 0,
+      leader: this.world.wingman?.info,
     };
   }
 

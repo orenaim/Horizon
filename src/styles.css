@@ -1193,6 +1193,52 @@ h1 {
   transform: translate(-50%, 0);
 }
 
+.radio {
+  position: fixed;
+  z-index: var(--z-toast);
+  bottom: 7.5rem;
+  left: 50%;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+  max-width: min(32rem, calc(100% - 2rem));
+  padding: var(--space-sm) var(--space-lg);
+  border-radius: var(--radius-sm);
+  color: var(--paper-raised);
+  background: oklch(20% 0.04 235 / 0.82);
+  font-size: 0.9375rem;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 0.5rem);
+  transition: opacity 300ms var(--ease-out), transform 300ms var(--ease-out);
+}
+
+.radio.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.radio-tag {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--orange);
+}
+
+@media (pointer: coarse) {
+  .radio {
+    bottom: 10rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .radio {
+    transform: translate(-50%, 0);
+    transition: opacity 200ms linear;
+  }
+}
+
 .pause-panel {
   position: absolute;
   z-index: var(--z-panel);

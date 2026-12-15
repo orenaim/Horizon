@@ -12,6 +12,7 @@ import { buildGliderModel, TowTug } from "./glider.js";
 import { buildHelicopterModel, spinRotors } from "./helicopter.js";
 import { Helipads } from "./helipads.js";
 import { Life } from "./life.js";
+import { Wingman } from "./wingman.js";
 import { PerfOverlay, perfRequested } from "./perf.js";
 import { LEVELS, MODES, QualityManager } from "./quality.js";
 import { FrameLog, buildReport, copyText } from "./report.js";
@@ -1163,7 +1164,7 @@ document.querySelector("#app").innerHTML = `
                 <label class="choice">
                   <input type="radio" name="mission" value="${mission.id}" ${MISSIONS.indexOf(mission) === 0 ? "checked" : ""} />
                   <span class="lesson-option mission-option">
-                    <span class="lesson-number" aria-hidden="true">${{ tour: "◎", delivery: "▲", soar: "↗", rescue: "✚" }[mission.type]}</span>
+                    <span class="lesson-number" aria-hidden="true">${{ tour: "◎", delivery: "▲", soar: "↗", rescue: "✚", follow: "⇉" }[mission.type]}</span>
                     <span class="lesson-copy">
                       <strong class="lesson-title">${mission.title}<span class="mission-chip" data-mission-chip="${mission.id}" hidden>Recommended next</span></strong>
                       <span class="lesson-summary">${mission.pitch}</span>
@@ -1214,6 +1215,9 @@ document.querySelector("#app").innerHTML = `
               </button>
               <button class="toggle" id="airStartButton" type="button" aria-pressed="false">
                 <span aria-hidden="true">↗</span> Air start
+              </button>
+              <button class="toggle" id="wingmanButton" type="button" aria-pressed="false" title="A lead aircraft flies the area's best route; form up on its wing">
+                <span aria-hidden="true">⇉</span> Wingman
               </button>
               <button class="toggle heli-start" id="padStartButton" type="button" aria-pressed="false" hidden>
                 <span aria-hidden="true">Ⓗ</span> Helipad
@@ -1686,6 +1690,7 @@ document.querySelector("#app").innerHTML = `
       </footer>
     </dialog>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <div id="radio" class="radio" role="status" aria-live="polite"><span class="radio-tag">Lead</span><span id="radioText"></span></div>
   </div>
 `;
 
@@ -2001,6 +2006,7 @@ class FlightWorld {
     this.helipads = new Helipads(this);
     // Flights are recorded quietly; a ghost, when there is one, is replayed against the same clock.
     this.life = new Life(this);
+    this.wingman = new Wingman(this, (id) => this.buildAircraft(AIRCRAFT[id]));
     this.recorder = new FlightRecorder();
     this.ghost = new GhostFlight(this, (id) => this.buildAircraft(AIRCRAFT[id]));
     // `?perf=1` only: a developer overlay of frame time and renderer counts.
@@ -5272,6 +5278,10 @@ class FlightWorld {
     this.updateCamera(dt);
     if (this.ghost.active) this.onGhost?.(this.ghost.update(this.recorder.time));
     this.life.update(this.paused ? 0 : dt);
+    if (this.wingman.active) {
+      if (!this.running) this.wingman.end();
+      else if (!this.paused) this.wingman.update(dt);
+    }
     this.updateSun();
     this.updateClouds(dt);
     this.weather.update(dt);
@@ -5601,6 +5611,8 @@ landmarkCallouts.onShow = (place) => {
 let regionId = REGIONS[0].id;
 let airportIndex = 0;
 let airStart = false;
+// Free flight with a lead aircraft to follow: an air start on the area's hero line.
+let wingmanOn = false;
 // Graphics quality manager, created once the weather controls exist.
 let quality = null;
 // A helicopter can also start on one of the area's helipads.
@@ -5749,10 +5761,26 @@ function updateStartModeButtons() {
   const hasPads = heli && (world.helipads?.pads.length ?? 0) > 0;
   padButton.hidden = !hasPads;
   if (!hasPads) padStart = false;
-  document.querySelector("#runwayButton").setAttribute("aria-pressed", String(!airStart && !padStart));
-  document.querySelector("#airStartButton").setAttribute("aria-pressed", String(airStart));
+  const wingmanButton = document.querySelector("#wingmanButton");
+  wingmanButton.hidden = glider;
+  if (glider) wingmanOn = false;
+  wingmanButton.setAttribute("aria-pressed", String(wingmanOn));
+  document.querySelector("#runwayButton").setAttribute("aria-pressed", String(!airStart && !padStart && !wingmanOn));
+  document.querySelector("#airStartButton").setAttribute("aria-pressed", String(airStart && !wingmanOn));
   padButton.setAttribute("aria-pressed", String(padStart));
 }
+
+const radioBox = document.querySelector("#radio");
+const radioText = document.querySelector("#radioText");
+let radioTimer;
+// The lead's calls are text over a quiet pill; a follow mission shows them in its own strip instead.
+world.wingman.onRadio = (text) => {
+  if (missions.active && missions.mission.type === "follow") return;
+  radioText.textContent = text;
+  radioBox.classList.add("is-visible");
+  clearTimeout(radioTimer);
+  radioTimer = setTimeout(() => radioBox.classList.remove("is-visible"), 7000);
+};
 
 function showToast(message) {
   toast.textContent = message;
@@ -6260,8 +6288,9 @@ document.querySelector("#airportButton").addEventListener("click", () => {
 
 document.querySelector("#runwayButton").addEventListener("click", () => {
   const airport = AIRPORTS[airportIndex];
-  const wasAirStart = airStart || padStart;
+  const wasAirStart = airStart || padStart || wingmanOn;
   airStart = false;
+  wingmanOn = false;
   padStart = false;
   updateStartModeButtons();
   if (wasAirStart) {
@@ -6274,13 +6303,20 @@ document.querySelector("#runwayButton").addEventListener("click", () => {
   updateAirport();
 });
 
+document.querySelector("#wingmanButton").addEventListener("click", () => {
+  wingmanOn = !wingmanOn;
+  updateStartModeButtons();
+});
+
 document.querySelector("#airStartButton").addEventListener("click", () => {
   airStart = true;
+  wingmanOn = false;
   padStart = false;
   updateAirport();
 });
 
 document.querySelector("#padStartButton").addEventListener("click", () => {
+  wingmanOn = false;
   padStart = true;
   airStart = false;
   updateAirport();
@@ -6326,10 +6362,14 @@ document.querySelector("#flightForm").addEventListener("submit", (event) => {
   setFlightWeather(document.querySelector('input[name="weather"]:checked')?.value ?? "clear");
   const scenic = airStart ? scenicAirStart() : null;
   const glider = Boolean(AIRCRAFT[aircraftId].glider);
-  const pose = airStart ? airStartPose(aircraftId) : null;
+  world.wingman.end();
+  const hero = wingmanOn && !glider ? heroLine(activeRegion().id) : null;
+  const lead = hero ? leadFlight(hero, aircraftId) : null;
+  const pose = airStart && !lead ? airStartPose(aircraftId) : null;
   const soaringWhy = pose?.why ?? null;
   const pad = padStart && AIRCRAFT[aircraftId].helicopter ? world.helipads.pads[padIndex % world.helipads.pads.length] : null;
-  if (pad) world.startOnPad(pad, fuelFraction);
+  if (lead) world.startTrimmed(0, lead, fuelFraction);
+  else if (pad) world.startOnPad(pad, fuelFraction);
   else if (airStart) world.startTrimmed(airportIndex, pose, fuelFraction);
   else if (glider) world.startTow(airportIndex);
   else world.start(airportIndex, false, fuelFraction);
@@ -6339,6 +6379,7 @@ document.querySelector("#flightForm").addEventListener("submit", (event) => {
         : "No engine · find lift, or glide home") : "Tow launch · release with T at 2,000 ft")
     : fuelFraction <= 0
       ? "No usable fuel · engine off"
+      : lead ? "Wingman ahead · form up off its right wing"
       : scenic ? scenic.line
         : airStart ? `Airborne over ${AIRPORTS[airportIndex].code}`
           : AIRCRAFT[aircraftId].helicopter ? "Hold ↑ to raise the collective and lift off"
@@ -6973,11 +7014,11 @@ function missionField(spec) {
   return { ...found, end };
 }
 
-const missionNoun = (mission) => ({ tour: "tour", delivery: "delivery", soar: "soaring flight", rescue: "rescue" })[mission.type];
+const missionNoun = (mission) => ({ tour: "tour", delivery: "delivery", soar: "soaring flight", rescue: "rescue", follow: "formation flight" })[mission.type];
 
 function missionReady(mission) {
   if (activeRegion().id !== mission.area || !activeRegion().built || !world.terrainMetadata) return false;
-  if (mission.type === "tour" || mission.type === "soar") return true;
+  if (mission.type === "tour" || mission.type === "soar" || mission.type === "follow") return true;
   if (mission.type === "rescue") {
     const pads = world.helipads;
     const needed = [mission.start.pad, ...mission.stages.map((stage) => stage.pad)].filter(Boolean);
@@ -7065,8 +7106,42 @@ function refreshMissionList({ pickNext = false } = {}) {
   }
 }
 
+/**
+ * Puts a lead aircraft at the start of a hero line (a follow mission's route, or an
+ * area's tour) and returns the pose that puts the player in formation on it.
+ */
+function heroLine(areaId) {
+  return MISSIONS.find((mission) => mission.area === areaId && mission.type === "follow")
+    ?? MISSIONS.find((mission) => mission.area === areaId && mission.type === "tour") ?? null;
+}
+
+function leadFlight(mission, aircraftId) {
+  const stops = describeTourStops(mission, LANDMARKS[mission.area] ?? [], (landmark) => landmarkToWorld(world.terrainMetadata, landmark));
+  const from = landmarkToWorld(world.terrainMetadata, mission.start);
+  let ground = 0;
+  for (let ring = 0; ring <= 2; ring += 1) {
+    for (let i = 0; i < 12; i += 1) {
+      const angle = (i / 12) * Math.PI * 2;
+      ground = Math.max(ground, world.getTerrainHeight(from.x + Math.cos(angle) * ring * 30, from.z + Math.sin(angle) * ring * 30));
+    }
+  }
+  const start = { x: from.x, z: from.z, y: Math.max(mission.start.altitudeFt / FEET_PER_UNIT, ground + AIR_START_MIN_CLEARANCE_FT / FEET_PER_UNIT) };
+  const landmarks = (LANDMARKS[mission.area] ?? []).filter((entry) => !entry.hidden).map((entry) => ({ name: entry.name, ...landmarkToWorld(world.terrainMetadata, entry) }));
+  world.wingman.begin({
+    spec: AIRCRAFT[aircraftId],
+    aircraftId,
+    start,
+    route: stops,
+    landmarks,
+    formation: mission.formation,
+    areaName: mission.daily ? "" : activeRegion().name,
+  });
+  return world.wingman.formPose();
+}
+
 function startMission(mission, options = {}) {
   if (!missionReady(mission)) return;
+  world.wingman.end();
   setFlightWeather(mission.weather ?? "clear", { windFrom: mission.windFrom });
   closeLessonCard();
   hideCrashPanel();
@@ -7127,6 +7202,10 @@ function startMission(mission, options = {}) {
       }, 1);
     }
     setup = { stages, targetSpeed };
+  } else if (mission.type === "follow") {
+    const pose = leadFlight(mission, aircraftId);
+    world.startTrimmed(0, pose, 1);
+    setup = { formation: mission.formation, targetSpeed };
   } else if (mission.type === "tour") {
     const stops = describeTourStops(mission, LANDMARKS[mission.area] ?? [], (landmark) => landmarkToWorld(world.terrainMetadata, landmark));
     const from = landmarkToWorld(world.terrainMetadata, mission.start);
@@ -7171,10 +7250,11 @@ function startMission(mission, options = {}) {
   currentLesson = null;
   currentMission = mission;
   missions.begin(mission, setup);
+  radioBox.classList.remove("is-visible");
   if (mission.daily) missions.kicker.textContent = `Today's flight · ${mission.title}`;
   updatePauseLabels();
   chooseChallenge(mission, options.challenge);
-  enterFlight(aircraftId, { tour: "TOUR", delivery: "DELIVERY", soar: "SOARING", rescue: "RESCUE" }[mission.type], mission.brief && (mission.type === "soar" || mission.type === "rescue") ? mission.brief : undefined);
+  enterFlight(aircraftId, { tour: "TOUR", delivery: "DELIVERY", soar: "SOARING", rescue: "RESCUE", follow: "WINGMAN" }[mission.type], mission.brief && (mission.type === "soar" || mission.type === "rescue") ? mission.brief : undefined);
   syncLight();
 }
 
@@ -7189,7 +7269,9 @@ function showMissionPassed(mission, { time, best, newBest, stars, count, detail 
   const dailyRank = daily?.first ? career.checkRankUp() : null;
   refreshCareer();
   const next = mission.daily ? null : MISSIONS[MISSIONS.indexOf(mission) + 1];
-  const labels = mission.type === "tour"
+  const labels = mission.type === "follow"
+    ? ["Flew the line with the lead", `Within ${mission.formation.loose} m for ${Math.round(mission.formation.looseShare * 100)}% of it`, `Within ${mission.formation.tight} m for ${Math.round(mission.formation.tightShare * 100)}% of it`]
+    : mission.type === "tour"
     ? ["Finished the tour", "Within par time", "Kept clear of the terrain"]
     : mission.type === "rescue"
       ? ["Rescue complete", "Within par time", "Smooth landing on the pad"]
@@ -7206,14 +7288,17 @@ function showMissionPassed(mission, { time, best, newBest, stars, count, detail 
   if (raced) actions.push(["Rematch", () => startMission(mission, { challenge: raced })]);
   if (mine) actions.push(["Beat my own run", () => startMission(mission, { challenge: { ghost: mine, kind: "own" } })]);
   if (!raced) actions.push(["Fly again", () => startMission(mission)]);
-  actions.push(["Share flight", () => openShare({ seconds: time, stars: count })]);
-  actions.push(["Crew board", () => openCrew(mission)]);
+  // A follow flight lasts as long as the lead's line, so a time board means nothing.
+  if (mission.type !== "follow") {
+    actions.push(["Share flight", () => openShare({ seconds: time, stars: count })]);
+    actions.push(["Crew board", () => openCrew(mission)]);
+  }
   actions.push(["Free flight from here", continueFreeFlight]);
   actions.push(["Back to missions", backToLessons]);
   const race = ghostComparison(mission, time, count);
   rememberBest(mission, time, count);
   openLessonCard({
-    kicker: `${mission.daily ? "Today's flight" : { tour: "Tour", delivery: "Delivery", soar: "Flight", rescue: "Rescue" }[mission.type]} complete · ${starText(count)}`,
+    kicker: `${mission.daily ? "Today's flight" : { tour: "Tour", delivery: "Delivery", soar: "Flight", rescue: "Rescue", follow: "Formation" }[mission.type]} complete · ${starText(count)}`,
     tone: "survived",
     title: mission.title,
     cause: `${missionStars(stars, labels)}\n${detail}${race ? `\n${race}` : ""}${daily ? `\n${daily.first ? `Today's flight done: +${daily.award} points, ${daily.streak}-day streak.` : "Today's flight was already done. No new points, but the stars are yours."}` : ""}`,
@@ -7243,7 +7328,7 @@ function myRunGhost(time, count) {
 
 function showMissionFailed(mission, reason) {
   openLessonCard({
-    kicker: `${{ tour: "Tour", delivery: "Delivery", soar: "Flight", rescue: "Rescue" }[mission.type]} · Not quite`,
+    kicker: `${{ tour: "Tour", delivery: "Delivery", soar: "Flight", rescue: "Rescue", follow: "Formation" }[mission.type]} · Not quite`,
     tone: "retry",
     title: mission.title,
     cause: reason,

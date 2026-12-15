@@ -1149,6 +1149,31 @@ still comes within about 450 m of you shrinks away rather than passing through.
 Density follows Graphics quality (`life` in `src/quality.js`): High 1, Medium
 0.5, Low 0.1 (always at least one of each kind, so Low still has life).
 
+### Wingman: follow the leader
+
+A friendly lead aircraft, of the same type you are flying, flies an area's hero
+line (the tour route, landmark to landmark) at 80% of cruise. Form up on its
+right wing.
+
+- **Free flight**: press **Wingman** beside Runway and Air start in the setup
+  panel. You start in formation on the lead, in your chosen aircraft, light and
+  weather (not for the sailplane). The lead calls landmarks over a text radio
+  line, "Diamond Head off the left wing", and praises a close hold.
+- **Missions**: four *Follow the leader* flights (Hawaiʻi, Grand Canyon, Grand
+  Teton, Lake Tahoe) score formation: ★ fly the line with the lead, ★ stay
+  within 350 m for 60% of it, ★ stay within 200 m for 50% of it. Time the lead
+  spends waiting for you is not counted. A formation flight is as long as the
+  lead's line, so there is no time board or share link for it.
+- **If you fall behind**: more than about 1.8 km back for a few seconds and the
+  lead circles where it is until you are close again, then rolls out and carries
+  on. It always finishes the line with you.
+- It is scenery, not an obstacle: nothing collides, and the lead asks for room
+  if you tuck in closer than about 35 m. It carries navigation lights at night.
+
+The lead is kinematic (`src/wingman.js`): a smooth line through the landmarks,
+held above the terrain with room to climb ahead of ridges, and an attitude
+worked out from the line's own curve.
+
 ### Ghost flights
 
 Fly alongside a friend's run, or race it, with no server. Every flight in Free
