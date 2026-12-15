@@ -309,6 +309,7 @@ const AIRCRAFT = {
 // --- Flight model constants -------------------------------------------------
 // One world unit is ten metres, so 9.81 m/s² is 0.981 units/s².
 // Body axes, reused every frame rather than allocated per look-around.
+const SKY_RADIUS = 15000;
 const AXIS_X = new THREE.Vector3(1, 0, 0);
 const AXIS_Y = new THREE.Vector3(0, 1, 0);
 
@@ -1825,7 +1826,7 @@ class FlightWorld {
     });
 
     const sky = new THREE.Mesh(
-      new THREE.SphereGeometry(15000, 36, 18),
+      new THREE.SphereGeometry(SKY_RADIUS, 36, 18),
       new THREE.ShaderMaterial({
         side: THREE.BackSide,
         uniforms: {
@@ -3754,6 +3755,8 @@ class FlightWorld {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, level.pixelRatio));
     this.camera.far = level.far;
     this.camera.updateProjectionMatrix();
+    // The dome must stay inside the far plane or its edge shows as a blob.
+    this.sky?.scale.setScalar(Math.min(1, (level.far * 0.9) / SKY_RADIUS));
     const sun = this.sun;
     const shadows = level.shadowMap > 0;
     if (sun.castShadow !== shadows) sun.castShadow = shadows;
