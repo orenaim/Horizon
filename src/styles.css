@@ -2518,11 +2518,11 @@ h1 {
   display: none;
 }
 
-.hint-heli-metric {
+.telemetry .metric.hint-heli-metric {
   display: none;
 }
 
-.is-heli .metric.hint-heli-metric {
+.is-heli .telemetry .metric.hint-heli-metric {
   display: grid;
 }
 
