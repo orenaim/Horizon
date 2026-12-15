@@ -30,6 +30,7 @@ const REGION_HEAT = {
   tahoe: 0.7,
   rainier: 0.6,
   hawaii: 0.5,
+  "sf-bay": 0.4,
 };
 /** How much the sun has to work with. "default" is the area's own mid-morning-to-afternoon light. */
 const LIGHT_HEAT = { midday: 1, default: 0.85, morning: 0.5, golden: 0.35, dusk: 0.1, night: 0 };

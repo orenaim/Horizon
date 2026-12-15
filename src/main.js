@@ -12,6 +12,7 @@ import { buildGliderModel, TowTug } from "./glider.js";
 import { buildHelicopterModel, spinRotors } from "./helicopter.js";
 import { Helipads } from "./helipads.js";
 import { Life } from "./life.js";
+import { BayScenery } from "./bay-scenery.js";
 import { Wingman } from "./wingman.js";
 import { PerfOverlay, perfRequested } from "./perf.js";
 import { LEVELS, MODES, QualityManager } from "./quality.js";
@@ -974,6 +975,46 @@ const REGIONS = [
     heading: "Canyonlands",
     blurb: "Leave Canyonlands Field south down the Colorado, cross Island in the Sky, and pick up the Green above the confluence.",
     scenic: { lat: 38.5, lon: -109.7, altitudeFt: 7000, heading: 225, place: "Dead Horse Point", line: "Above the Colorado with Dead Horse Point ahead" },
+  },
+  {
+    id: "sf-bay",
+    name: "San Francisco Bay",
+    place: "Golden Gate",
+    state: "CA",
+    built: true,
+    orbit: { centre: [-1500, 60, -600], radius: 3800, height: 1800 },
+    terrains: [
+      { id: "sf-bay", metadata: "/terrain/sf-bay-terrain.json", heights: "/terrain/sf-bay-dem.f32" },
+      {
+        id: "sf-bay-far",
+        metadata: "/terrain/sf-bay-far-terrain.json",
+        heights: "/terrain/sf-bay-far-dem.f32",
+        far: true,
+      },
+    ],
+    airports: "/airports/sf-bay-airports.json",
+    airfields: [
+      { code: "KSFO", locale: "San Francisco", name: "San Francisco International", runway: "28L" },
+      { code: "KOAK", locale: "Oakland", name: "Oakland International", runway: "30" },
+      { code: "KSQL", locale: "San Carlos", name: "San Carlos Airport", runway: "30" },
+      { code: "KDVO", locale: "Novato", name: "Gnoss Field", runway: "31" },
+    ],
+    // Salt water, so the ocean plane, the shoreline and the ferries come with it.
+    // The far mesh carries the Sierra foothills and the Central Valley to the
+    // horizon; its seabed lies under the ocean plane like any other.
+    sea: true,
+    scenery: "/scenery/sf-bay-scenery.json",
+    air: { top: 0x4a8fc4, bottom: 0xb9d0dc, fog: 0xb9d0dc, density: 0.00017 },
+    map: {
+      surround: "#5a93ad",
+      ramp: [[92, 104, 74], [150, 142, 98], [178, 152, 106], [176, 166, 136], [204, 200, 182]],
+    },
+    time: "08:30 PDT",
+    visibility: "10 km visibility",
+    conditions: "Clear · 17°C · Wind 280° / 9 kt",
+    heading: "The Golden Gate",
+    blurb: "Climb out over the Pacific, cross the Golden Gate, and follow the bay past Alcatraz to the Bay Bridge.",
+    scenic: { lat: 37.8215, lon: -122.515, altitudeFt: 1100, heading: 82, place: "Golden Gate Bridge", line: "Over the Marin Headlands with the Golden Gate ahead" },
   },
 ];
 
@@ -2006,6 +2047,7 @@ class FlightWorld {
     this.helipads = new Helipads(this);
     // Flights are recorded quietly; a ghost, when there is one, is replayed against the same clock.
     this.life = new Life(this);
+    this.bayScenery = new BayScenery(this);
     this.wingman = new Wingman(this, (id) => this.buildAircraft(AIRCRAFT[id]));
     this.recorder = new FlightRecorder();
     this.ghost = new GhostFlight(this, (id) => this.buildAircraft(AIRCRAFT[id]));
@@ -2237,6 +2279,10 @@ class FlightWorld {
       this.helipads.build(region, this.terrainMetadata);
       this.helipads.setLevel(this.nightLevel ?? 0);
       this.life.build(region, airportData?.airports ?? []);
+      if (region.scenery) {
+        this.bayScenery.setDetail(this.graphicsLevel?.life ?? 1);
+        this.bayScenery.build(region, this.terrainMetadata, region.scenery);
+      }
       updateAirport();
       // The navigation map is drawn from the elevation grids, so it has to be
       // redrawn for the new frame.
@@ -2274,6 +2320,7 @@ class FlightWorld {
     this.nightLights?.clear();
     this.helipads?.clear();
     this.life?.clear();
+    this.bayScenery?.clear();
     this.airfieldGround = null;
     this.seam = null;
     this.terrains = [];
@@ -3872,6 +3919,8 @@ class FlightWorld {
     }
     this.nightLights.setDensity(level.nightLights);
     this.life.setDensity(level.life);
+    this.graphicsLevel = level;
+    this.bayScenery.setDetail(level.life);
     this.weather.setRainScale(level.rain);
     this.resize();
   }
@@ -5278,6 +5327,7 @@ class FlightWorld {
     this.updateCamera(dt);
     if (this.ghost.active) this.onGhost?.(this.ghost.update(this.recorder.time));
     this.life.update(this.paused ? 0 : dt);
+    this.bayScenery.update(this.clock?.elapsedTime ?? performance.now() / 1000);
     if (this.wingman.active) {
       if (!this.running) this.wingman.end();
       else if (!this.paused) this.wingman.update(dt);
