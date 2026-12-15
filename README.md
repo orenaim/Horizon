@@ -1078,6 +1078,35 @@ day, weather and goal. Screenshots are in `docs/daily/`.
 - The Angels Window hidden discovery moved onto the DEM's rim, after QA found it
   over the river corridor.
 
+### Graphics quality
+
+A **Graphics** row in flight setup, and a **Graphics · Auto** button in the pause
+menu, pick **Auto**, **High**, **Medium** or **Low**. **High is what the game has
+always drawn**; the others only trade cost for smoothness.
+
+| | High | Medium | Low |
+| --- | --- | --- | --- |
+| Pixel ratio cap | 1.75 | 1.25 | 1 |
+| Sun shadow map | 2048 | 1024 | off |
+| Photo texture size | full | 4096 px | 2048 px |
+| Anisotropy | 16 | 4 | 1 |
+| Clouds | High | High | Low |
+| Rain particles | 100% | 60% | 40% |
+| Night lights | 100% | 60% | 35% |
+| Draw distance | 200 km | 200 km | 120 km |
+
+**Auto** watches frame time. After about five seconds of flying under 45 fps it
+drops one notch (High to Medium to Low) and shows "Graphics set to Medium for
+smoother flight". It waits 20 s before it can drop again, ignores the first few
+seconds of a flight or area change (loading hitches), never steps back up, and
+remembers the notch per device. Choosing a fixed level overrides it. The setting
+is kept in `horizon.quality.v1`. The Clouds toggle still works on its own.
+
+**Perf overlay.** Open the game with `?perf=1` to show fps, frame time, CPU
+time, draw calls, triangles, texture memory and the five worst frames. It is
+never shown in normal play, and the render loop skips frames while the tab is
+hidden.
+
 ### Imagery, and why not Google Earth
 
 Google Earth and Google Maps imagery cannot be used here. Their terms permit it
