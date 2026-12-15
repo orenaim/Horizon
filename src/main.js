@@ -1409,9 +1409,10 @@ document.querySelector("#app").innerHTML = `
         <span class="metric metric--wind" id="windMetric" hidden><span class="metric-value"><span class="wind-arrow" id="windArrow" aria-hidden="true">↓</span> <span id="windValue">00</span></span><span class="metric-label" id="windLabel">Wind</span></span>
         <span class="metric metric--powered"><span class="metric-value" id="throttleValue">00</span><span class="metric-label"><span class="hint-plane">Throttle %</span><span class="hint-heli">Power %</span></span></span>
         <span class="metric metric--fuel metric--powered" id="fuelMetric"><span class="metric-value" id="fuelValue">100</span><span class="metric-label">Fuel %</span></span>
-        <span class="metric"><span class="metric-value" id="flapsValue">0</span><span class="metric-label">Flaps °</span></span>
-        <span class="metric"><span class="metric-value" id="gearValue">Down</span><span class="metric-label">Gear</span></span>
-        <span class="metric"><span class="metric-value" id="brakeValue">Off</span><span class="metric-label">Brakes</span></span>
+        <span class="metric hint-fixed"><span class="metric-value" id="flapsValue">0</span><span class="metric-label">Flaps °</span></span>
+        <span class="metric hint-fixed"><span class="metric-value" id="gearValue">Down</span><span class="metric-label">Gear</span></span>
+        <span class="metric hint-heli-metric"><span class="metric-value" id="rotorValue">100</span><span class="metric-label">Rotor %</span></span>
+        <span class="metric hint-fixed"><span class="metric-value" id="brakeValue">Off</span><span class="metric-label">Brakes</span></span>
       </div>
 
       <div class="touch touch--left" id="touchLeft" aria-label="Attitude controls">
@@ -5541,6 +5542,12 @@ function airStartPose(aircraftId) {
   }
   // A helicopter hovers low over the spot, close enough to see the detail.
   if (helicopter) {
+    // Where the spot is open water, hover over the nearest pad on the shore instead.
+    const pads = world.helipads?.pads ?? [];
+    if (world.surfaceAt(x, z) === "water" && pads.length) {
+      const pad = pads.reduce((a, b) => (Math.hypot(a.x - x, a.z - z) <= Math.hypot(b.x - x, b.z - z) ? a : b));
+      return { x: pad.x, z: pad.z, y: pad.y + HELI_SCENIC_AGL / FEET_PER_UNIT, heading: scenic.heading, speed };
+    }
     return { x, z, y: ground + HELI_SCENIC_AGL / FEET_PER_UNIT, heading: scenic.heading, speed };
   }
   const y = Math.max(scenic.altitudeFt, AIR_START_MIN_CLEARANCE_FT) / FEET_PER_UNIT;
@@ -5649,8 +5656,10 @@ function updateAirport() {
   // the way an unavailable one is dimmed reads as "no departure here" rather
   // than "this is the only one".
   const airportButton = document.querySelector("#airportButton");
-  airportButton.disabled = AIRPORTS.length < 2;
-  airportButton.classList.toggle("is-sole", AIRPORTS.length < 2);
+  // With a helipad start the button cycles pads, so a one-airfield area still has somewhere to go.
+  const cycles = padStart ? (world.helipads?.pads.length ?? 0) > 1 : AIRPORTS.length > 1;
+  airportButton.disabled = !cycles;
+  airportButton.classList.toggle("is-sole", !cycles);
   runwayButton.disabled = false;
   runwayButton.setAttribute(
     "aria-label",
@@ -7362,6 +7371,7 @@ setInterval(() => {
   const glider = Boolean(AIRCRAFT[world.aircraftId].glider);
   document.body.classList.toggle("is-glider", glider);
   document.body.classList.toggle("is-heli", Boolean(AIRCRAFT[world.aircraftId].helicopter));
+  if (AIRCRAFT[world.aircraftId].helicopter) document.querySelector("#rotorValue").textContent = Math.round(state.rotorRpm * 100).toString().padStart(2, "0");
   document.querySelector("#vario").hidden = !glider;
   if (glider) {
     const vario = world.vario;
