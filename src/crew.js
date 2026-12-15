@@ -70,19 +70,22 @@ export function boardRuns(key) {
 export function addRuns(key, runs) {
   const state = load();
   const board = state.boards[key] ?? [];
-  let added = 0;
+  const fresh = [];
   for (const run of runs.map(saneRun).filter(Boolean)) {
     if (board.some((have) => sameRun(have, run))) continue;
     board.push(run);
-    added += 1;
+    fresh.push(run);
   }
   board.sort(byTime);
   board.length = Math.min(board.length, BOARD_CAP);
+  // Only runs that survived the cap count as added; the rest were too slow.
+  const added = fresh.filter((run) => board.includes(run)).length;
+  const slow = fresh.length - added;
   state.boards[key] = board;
   state.order = [key, ...state.order.filter((k) => k !== key)];
   for (const old of state.order.splice(BOARD_KEYS)) delete state.boards[old];
   save(state);
-  return { added, total: board.length };
+  return { added, slow, total: board.length };
 }
 
 // ---------------------------------------------------------------------------

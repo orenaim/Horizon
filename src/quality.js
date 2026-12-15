@@ -26,6 +26,7 @@ export const LEVELS = {
     rain: 1,
     nightLights: 1,
     far: 20000,
+    life: 1,
   },
   medium: {
     label: "Medium",
@@ -38,6 +39,7 @@ export const LEVELS = {
     rain: 0.6,
     nightLights: 0.6,
     far: 20000,
+    life: 0.5,
   },
   low: {
     label: "Low",
@@ -50,6 +52,7 @@ export const LEVELS = {
     rain: 0.4,
     nightLights: 0.35,
     far: 12000,
+    life: 0.1,
   },
 };
 

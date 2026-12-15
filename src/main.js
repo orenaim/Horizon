@@ -11,6 +11,7 @@ import { FlightSchool, LESSONS, formatLessonTime, loadProgress } from "./school.
 import { buildGliderModel, TowTug } from "./glider.js";
 import { buildHelicopterModel, spinRotors } from "./helicopter.js";
 import { Helipads } from "./helipads.js";
+import { Life } from "./life.js";
 import { PerfOverlay, perfRequested } from "./perf.js";
 import { LEVELS, MODES, QualityManager } from "./quality.js";
 import { FrameLog, buildReport, copyText } from "./report.js";
@@ -1999,6 +2000,7 @@ class FlightWorld {
     this.nightLights = new NightLights(this);
     this.helipads = new Helipads(this);
     // Flights are recorded quietly; a ghost, when there is one, is replayed against the same clock.
+    this.life = new Life(this);
     this.recorder = new FlightRecorder();
     this.ghost = new GhostFlight(this, (id) => this.buildAircraft(AIRCRAFT[id]));
     // `?perf=1` only: a developer overlay of frame time and renderer counts.
@@ -2228,6 +2230,7 @@ class FlightWorld {
       }
       this.helipads.build(region, this.terrainMetadata);
       this.helipads.setLevel(this.nightLevel ?? 0);
+      this.life.build(region, airportData?.airports ?? []);
       updateAirport();
       // The navigation map is drawn from the elevation grids, so it has to be
       // redrawn for the new frame.
@@ -2264,6 +2267,7 @@ class FlightWorld {
     }
     this.nightLights?.clear();
     this.helipads?.clear();
+    this.life?.clear();
     this.airfieldGround = null;
     this.seam = null;
     this.terrains = [];
@@ -2832,6 +2836,21 @@ class FlightWorld {
    * and over an airfield this is the top of the pavement rather than the graded
    * earth underneath it.
    */
+  /**
+   * Open water at (x, z): the height of its surface, or null on land. The sea
+   * is level at zero; a lake sits at its surveyed height.
+   */
+  waterAt(x, z) {
+    const region = this.region;
+    if (!region || !this.terrains.length) return null;
+    const ground = this.getTerrainHeight(x, z);
+    if (region.sea) return ground <= WATER_SURFACE + 0.01 ? 0 : null;
+    if (!region.waterLevelM || !this.terrainMetadata) return null;
+    const scale = this.terrainMetadata.verticalScale;
+    const surface = drawnSurface(region.waterLevelM, scale);
+    return Math.abs(ground - surface) < 2 * scale ? surface : null;
+  }
+
   getTerrainHeight(x, z) {
     const ground = this.sampleTerrain(x, z, (metres, metadata) =>
       Math.max(drawnSurface(metres, metadata.verticalScale), WATER_SURFACE));
@@ -3846,6 +3865,7 @@ class FlightWorld {
       }
     }
     this.nightLights.setDensity(level.nightLights);
+    this.life.setDensity(level.life);
     this.weather.setRainScale(level.rain);
     this.resize();
   }
@@ -5251,6 +5271,7 @@ class FlightWorld {
     this.recorder.step(dt, this.state, this.running && !this.paused && !this.crashed);
     this.updateCamera(dt);
     if (this.ghost.active) this.onGhost?.(this.ghost.update(this.recorder.time));
+    this.life.update(this.paused ? 0 : dt);
     this.updateSun();
     this.updateClouds(dt);
     this.weather.update(dt);
@@ -7790,7 +7811,7 @@ async function openGhostLink() {
     showInvite({
       kicker: "Crew board",
       title: mission.title,
-      text: `${result.added ? `${result.added} new run${result.added === 1 ? "" : "s"} added` : "Nothing new in this one"}, ${result.total} on the board. Quickest: ${displayName(top.n)}, ${clockText(top.t)}.`,
+      text: `${result.added ? `${result.added} new run${result.added === 1 ? "" : "s"} added` : result.slow ? "Not quick enough to make the board" : "Nothing new in this one"}, ${result.total} on the board. Quickest: ${displayName(top.n)}, ${clockText(top.t)}.`,
       action: { label: "Open board", run: () => openCrew(mission) },
     });
     return;
@@ -7820,8 +7841,9 @@ async function ingestGhost(fragment) {
   const mission = ghost?.meta.mission ? missionFor(ghost.meta.mission) : null;
   if (!ghost || (ghost.meta.mission && (!mission || mission.area !== ghost.meta.area))) return { error: true };
   let added = 0;
-  if (mission) added = addRuns(mission.id, [{ n: ghost.meta.name, t: ghost.meta.seconds, s: ghost.meta.stars, f: fragment }]).added;
-  return { ghost, mission, added };
+  let slow = 0;
+  if (mission) ({ added, slow } = addRuns(mission.id, [{ n: ghost.meta.name, t: ghost.meta.seconds, s: ghost.meta.stars, f: fragment }]));
+  return { ghost, mission, added, slow };
 }
 
 /** Reads a board link's fragment and merges its runs into that challenge's board. */
@@ -7830,8 +7852,8 @@ async function ingestCrew(fragment) {
   if (crew.error) return { error: true };
   const mission = missionFor(crew.key);
   if (!mission || !REGIONS.some(({ id, built }) => id === mission.area && built)) return { error: true };
-  const { added, total } = addRuns(crew.key, crew.runs);
-  return { key: crew.key, added, total, top: [...crew.runs].sort(byTime)[0] };
+  const { added, slow, total } = addRuns(crew.key, crew.runs);
+  return { key: crew.key, added, slow, total, top: [...crew.runs].sort(byTime)[0] };
 }
 
 async function waitFor(test, ms) {
@@ -8084,13 +8106,13 @@ async function addFromPaste() {
     const result = await ingestCrew(match[2]);
     if (result.error) return crewMessage("That link did not open.");
     const other = result.key !== crewMission.id;
-    crewMessage(`${result.added} new run${result.added === 1 ? "" : "s"} added${other ? ` to the board for ${missionFor(result.key).title}` : ""}.`);
+    crewMessage(`${!result.added && result.slow ? "Not quick enough to make the board" : `${result.added} new run${result.added === 1 ? "" : "s"} added`}${other ? ` for ${missionFor(result.key).title}` : ""}.`);
   } else {
     const result = await ingestGhost(match[2]);
     if (result.error) return crewMessage("That link did not open.");
     if (!result.mission) return crewMessage("That is a free flight, not a mission run, so it has no board. Open it to fly beside it.");
     const other = result.mission.id !== crewMission.id;
-    crewMessage(`${result.added ? `Added ${displayName(result.ghost.meta.name)}'s run` : "Already on the board"}${other ? ` for ${result.mission.title}` : ""}.`);
+    crewMessage(`${result.added ? `Added ${displayName(result.ghost.meta.name)}'s run` : result.slow ? `${displayName(result.ghost.meta.name)}'s run is not quick enough to make the board` : "Already on the board"}${other ? ` for ${result.mission.title}` : ""}.`);
   }
   document.querySelector("#crewPaste").value = "";
   renderCrew();
