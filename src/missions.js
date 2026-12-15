@@ -870,8 +870,9 @@ class FollowGoal {
   }
 
   shares() {
-    const total = Math.max(this.leadTime, 1);
-    return { loose: this.looseTime / total, tight: this.tightTime / total };
+    // The first few seconds are settling in; show nothing rather than noise.
+    if (this.leadTime < 6) return { loose: 0, tight: 0, settling: true };
+    return { loose: this.looseTime / this.leadTime, tight: this.tightTime / this.leadTime };
   }
 
   update(dt, flight) {
@@ -902,7 +903,7 @@ class FollowGoal {
     else line = `Form up within ${this.tight} m of the lead's right wing.`;
     return {
       line,
-      label: `Formation · ${Math.round(share.tight * 100)}% tight`,
+      label: share.settling ? "Formation · joining" : `Formation · ${Math.round(share.tight * 100)}% tight`,
       value: `${Math.round(lead.metres)} m`,
       progress: lead.progress,
     };
