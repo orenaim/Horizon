@@ -188,6 +188,41 @@ const REGIONS = [
       },
     ],
   },
+  {
+    id: "sf-bay",
+    terrain: "sf-bay-terrain.json",
+    output: "sf-bay-airports.json",
+    airfields: [
+      {
+        code: "KSFO",
+        name: "San Francisco International",
+        elevationFt: 13,
+        bounds: [37.598, -122.405, 37.642, -122.348],
+        primaryRunway: "28L",
+      },
+      {
+        code: "KOAK",
+        name: "Oakland International",
+        elevationFt: 9,
+        bounds: [37.695, -122.25, 37.742, -122.19],
+        primaryRunway: "30",
+      },
+      {
+        code: "KSQL",
+        name: "San Carlos Airport",
+        elevationFt: 5,
+        bounds: [37.502, -122.262, 37.522, -122.235],
+        primaryRunway: "30",
+      },
+      {
+        code: "KDVO",
+        name: "Gnoss Field",
+        elevationFt: 3,
+        bounds: [38.135, -122.565, 38.152, -122.545],
+        primaryRunway: "31",
+      },
+    ],
+  },
 ];
 
 // One world unit is ten metres, matching the terrain and flight model.

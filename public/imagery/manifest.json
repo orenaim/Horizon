@@ -1,6 +1,6 @@
 {
   "source": "USGS NAIP Plus orthoimagery via The National Map (public domain)",
-  "generated": "2026-08-17",
+  "generated": "2026-12-15",
   "layers": [
     {
       "kind": "ground",
@@ -319,6 +319,72 @@
         3074.96,
         -2750.56,
         3258.17
+      ]
+    },
+    {
+      "kind": "ground",
+      "region": "sf-bay",
+      "name": "sf-bay",
+      "bounds": [
+        -3520.7825339666356,
+        -5009.4000000000315,
+        3520.7825339666356,
+        5009.4000000000315
+      ]
+    },
+    {
+      "kind": "ground",
+      "region": "sf-bay",
+      "name": "sf-bay-far",
+      "bounds": [
+        -10950,
+        -10950,
+        10950,
+        10950
+      ]
+    },
+    {
+      "kind": "airport",
+      "region": "sf-bay",
+      "name": "KSFO",
+      "bounds": [
+        -1406.82,
+        1204.62,
+        -853.22,
+        1689.3
+      ]
+    },
+    {
+      "kind": "airport",
+      "region": "sf-bay",
+      "name": "KOAK",
+      "bounds": [
+        -20.6,
+        9.05,
+        508.9,
+        629.98
+      ]
+    },
+    {
+      "kind": "airport",
+      "region": "sf-bay",
+      "name": "KSQL",
+      "bounds": [
+        -126.2,
+        2491.77,
+        120.57,
+        2778.58
+      ]
+    },
+    {
+      "kind": "airport",
+      "region": "sf-bay",
+      "name": "KDVO",
+      "bounds": [
+        -2818.49,
+        -4514.88,
+        -2555.96,
+        -4230.33
       ]
     }
   ]

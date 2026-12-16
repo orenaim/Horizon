@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 
 // Bakes georeferenced aerial imagery for every flyable area and airfield.
@@ -52,6 +53,12 @@ const REGIONS = [
     reference: "tahoe-terrain.json",
     airports: "tahoe-airports.json",
   },
+  {
+    id: "sf-bay",
+    terrains: ["sf-bay-terrain.json", "sf-bay-far-terrain.json"],
+    reference: "sf-bay-terrain.json",
+    airports: "sf-bay-airports.json",
+  },
 ];
 
 const outputDirectory = new URL("../public/imagery/", import.meta.url);
@@ -99,6 +106,11 @@ const fetchWithRetry = async (url, label) => {
 };
 
 async function exportImage(name, bounds, width, height) {
+  // The service times out now and then; RESUME=1 keeps what an earlier run already fetched.
+  if (process.env.RESUME && existsSync(new URL(`${name}.jpg`, outputDirectory))) {
+    console.log(`  ${name}.jpg already baked`);
+    return;
+  }
   const [west, south, east, north] = bounds;
   const parameters = new URLSearchParams({
     bbox: `${west},${south},${east},${north}`,

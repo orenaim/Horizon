@@ -49,6 +49,12 @@ export const HELIPADS = {
     { name: "Sunrise", kind: "lodge", lat: 46.9145, lon: -121.643, search: 300 },
     { name: "Longmire", kind: "lodge", lat: 46.75, lon: -121.81, search: 300 },
   ],
+  "sf-bay": [
+    { name: "SF General Hospital", kind: "hospital", lat: 37.7556, lon: -122.4062, search: 200 },
+    { name: "UCSF Medical Center", kind: "hospital", lat: 37.7627, lon: -122.4586, search: 200 },
+    { name: "Marin General Hospital", kind: "hospital", lat: 37.9627, lon: -122.534, search: 250 },
+    { name: "Crissy Field Overlook", kind: "viewpoint", lat: 37.8045, lon: -122.468, search: 300 },
+  ],
   moab: [
     { name: "Moab Hospital", kind: "hospital", lat: 38.558, lon: -109.539, search: 300 },
     { name: "Dead Horse Point", kind: "viewpoint", lat: 38.4706, lon: -109.7406, search: 300 },

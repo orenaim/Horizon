@@ -18,6 +18,22 @@ const elevationService =
 const outputDirectory = new URL("../public/terrain/", import.meta.url);
 
 const AREAS = {
+  "sf-bay": {
+    name: "San Francisco Bay",
+    farName: "Northern California",
+    // The Pacific coast out to the Farallon side, Palo Alto in the south to
+    // Gnoss Field in the north, and east past Mount Diablo. The bay, the Golden
+    // Gate and both bridges sit well inside it. 3DEP returns 0 m over salt water,
+    // which the sea areas draw as seabed under the ocean plane.
+    bounds: [-122.65, 37.3, -121.85, 38.2],
+    samplesX: 801,
+    airports: {
+      KSFO: [-122.375, 37.6188],
+      KOAK: [-122.2208, 37.7213],
+      KSQL: [-122.2495, 37.5119],
+      KDVO: [-122.5556, 38.1436],
+    },
+  },
   tahoe: {
     name: "Lake Tahoe",
     farName: "Sierra Nevada",

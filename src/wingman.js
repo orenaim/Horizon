@@ -60,8 +60,10 @@ export class Wingman {
    */
   formPose(path = this.path) {
     const h = path.heading0;
-    const back = 10;
-    const side = 6;
+    // A C172 sits 10 units back and 6 abeam; bigger aircraft need more room.
+    const grow = Math.max(1, (this.spanM ?? 0) / 53);
+    const back = 10 * grow;
+    const side = 6 * grow;
     return {
       x: path.xs[0] - Math.sin(h) * back + Math.cos(h) * side,
       z: path.zs[0] + Math.cos(h) * back + Math.sin(h) * side,
@@ -201,6 +203,8 @@ export class Wingman {
     const size = box.getSize(new THREE.Vector3());
     this.span = Math.max(0.3, size.x / (plane.scale.x || 1) / 2);
     this.tail = Math.max(0.3, size.z / (plane.scale.z || 1) / 2);
+    // Wingspan in metres: the slot and the "too close" line grow with the aircraft.
+    this.spanM = size.x * METRES_PER_UNIT;
     this.rotor = spec.helicopter ? controls : null;
   }
 
@@ -318,7 +322,7 @@ export class Wingman {
 
     // Formation: how close, for how long.
     const tight = metres <= this.formation.tight;
-    const close = metres < 35 * (this.path.spec.scale ?? 1);
+    const close = metres < Math.max(35, (this.spanM ?? 0) * 0.5);
     if (this.mode === "lead") {
       this.tightFor = tight ? this.tightFor + dt : 0;
       this.closeFor = close ? this.closeFor + dt : 0;

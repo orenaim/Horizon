@@ -52,8 +52,8 @@ tapped rather than gyro being on by default.
 ## Current scope
 
 The playable prototype includes five aircraft, from a Cessna 172 to an F-35A,
-six flyable areas — Hawaiʻi, the Grand Canyon, Lake Tahoe, Grand Teton, Moab
-and Mount Rainier — with seventeen airfields between them and every paved runway
+seven flyable areas — Hawaiʻi, the Grand Canyon, Lake Tahoe, Grand Teton, Moab,
+Mount Rainier and San Francisco Bay — with twenty-one airfields between them and every paved runway
 selectable
 as a departure, runway and airborne starts, selectable fuel loads with
 per-aircraft capacities and consumption, simplified assisted flight physics,
@@ -252,6 +252,29 @@ sample cannot follow the Kaibab escarpment, the two disagreed about the ground b
 up to three hundred metres at the boundary, so the overlap floated above the fine
 mesh as a grey shelf. Coarse vertices inside the fine mesh's box therefore take
 the fine mesh's height, which puts the seam on one surface.
+
+### San Francisco Bay
+
+The seventh area: the Golden Gate, Alcatraz, the Bay Bridge and a Financial
+District skyline, from the Marin Headlands to Mount Diablo. It is a sea area like
+Hawaiʻi (ocean plane, shore distance, seabed), with a far mesh of Northern
+California around a 70 × 100 km detail mesh at 88 m. Airports: KSFO (four
+runways), KOAK, KSQL and Gnoss Field (KDVO); hospital pads for rescues.
+
+The set pieces are not in the elevation data. `scripts/build-bay-scenery.mjs`
+bakes OpenStreetMap bridge lines, Alcatraz and about 700 downtown footprints to
+`public/scenery/sf-bay-scenery.json` (about 0.2 MB), and `src/bay-scenery.js`
+builds them as a few merged meshes: the Golden Gate and Bay Bridge from the real
+deck lines (towers, cables and suspenders, red tower beacons and deck lamps at
+night), extruded footprints for Alcatraz and the skyline, and hand-modelled
+Transamerica, Coit and Sutro towers. The skyline thins with Graphics quality,
+tallest blocks first. Rebuild with
+`node scripts/build-area-terrain.mjs sf-bay`, `node scripts/build-airports.mjs sf-bay`,
+`node scripts/build-imagery.mjs sf-bay` (set `RESUME=1` to skip images already
+baked after a service timeout) and `node scripts/build-bay-scenery.mjs`.
+Data: USGS 3DEP, NAIP, OurAirports and © OpenStreetMap contributors. The area adds
+about 20 MB (DEM 4.4, airports 0.9, imagery 15, scenery 0.2), loaded only when the
+area is chosen. Fog, missions and the Atlas discoveries follow in a second PR.
 
 ## Scenery data
 
