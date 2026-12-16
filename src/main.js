@@ -7108,7 +7108,7 @@ function updateMissionLaunch() {
     code.textContent = `${mission.from.code} → ${mission.to.code}`;
     name.textContent = `Runway ${mission.from.runway} to runway ${mission.to.runway}`;
   } else if (mission.type === "rescue") {
-    code.textContent = mission.start.pad ? `Helipad · ${mission.start.pad}` : "Hover start · Honolulu";
+    code.textContent = mission.start.pad ? `Helipad · ${mission.start.pad}` : `Hover start · ${REGIONS.find(({ id }) => id === mission.area)?.place ?? "air"}`;
     name.textContent = `${mission.stages.length} stages · ${mission.stages.at(-1).name}`;
   } else if (mission.type === "soar") {
     code.textContent = `Soaring start · ${AIRCRAFT[mission.aircraft].name}`;
