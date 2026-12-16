@@ -5840,8 +5840,25 @@ function showToast(message) {
 }
 
 /** Moves the whole setup screen — copy, preview and departure — to an area. */
+/** Area-only weather (Karl's fog) is offered in its own area and nowhere else. */
+function syncWeatherRow() {
+  for (const entry of WEATHER) {
+    if (!entry.areas) continue;
+    const label = document.querySelector(`input[name="weather"][value="${entry.id}"]`)?.closest("label");
+    if (!label) continue;
+    const here = entry.areas.includes(regionId);
+    label.hidden = !here;
+    const input = label.querySelector("input");
+    if (!here && input.checked) {
+      const clear = document.querySelector('input[name="weather"][value="clear"]');
+      clear.checked = true;
+    }
+  }
+}
+
 function selectRegion(id) {
   regionId = id;
+  syncWeatherRow();
   quality?.settling();
   padStart = false;
   padIndex = 0;
@@ -6324,6 +6341,7 @@ document.querySelector("[data-credits-close]").addEventListener("click", () => {
 for (const input of document.querySelectorAll('input[name="area"]')) {
   input.addEventListener("change", (event) => selectRegion(event.currentTarget.value));
 }
+syncWeatherRow();
 
 document.querySelector("#airportButton").addEventListener("click", () => {
   if (padStart && world.helipads?.pads.length) {
@@ -7090,7 +7108,7 @@ function updateMissionLaunch() {
     code.textContent = `${mission.from.code} → ${mission.to.code}`;
     name.textContent = `Runway ${mission.from.runway} to runway ${mission.to.runway}`;
   } else if (mission.type === "rescue") {
-    code.textContent = mission.start.pad ? `Helipad · ${mission.start.pad}` : "Hover start · Honolulu";
+    code.textContent = mission.start.pad ? `Helipad · ${mission.start.pad}` : `Hover start · ${REGIONS.find(({ id }) => id === mission.area)?.place ?? "air"}`;
     name.textContent = `${mission.stages.length} stages · ${mission.stages.at(-1).name}`;
   } else if (mission.type === "soar") {
     code.textContent = `Soaring start · ${AIRCRAFT[mission.aircraft].name}`;

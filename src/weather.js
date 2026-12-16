@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { landmarkToWorld } from "./landmarks.js";
 
 /**
  * Living weather: cloud decks, storm cells, rain, a steady wind with gusts, and
@@ -69,6 +70,29 @@ export const WEATHER = [
     grade: { sun: 0.14, hemi: 0.85, grey: 0.7, dim: 0.62, haze: 2.1, sky: 1 },
     fog: 0.0009,
   },
+  {
+    // Karl: San Francisco's marine layer. A thin, bright stratus bank pours
+    // through the Golden Gate and fills the strait; it has an edge, so there is
+    // clear air inland. The tops sit below the bridge towers.
+    id: "fog",
+    label: "Fog",
+    blurb: "Karl pours through the Gate",
+    areas: ["sf-bay"],
+    wind: { kt: 12, gust: 3, offset: 0 },
+    turb: 0.1,
+    deck: {
+      base: 0.6,
+      depth: 17,
+      lo: 0.3,
+      hi: 0.52,
+      layers: 6,
+      alpha: 0.7,
+      gold: true,
+      // Centred off the Gate, to the west; `inner`/`outer` are world units.
+      bank: { lat: 37.815, lon: -122.53, inner: 700, outer: 1700 },
+    },
+    grade: { sun: 0.9, hemi: 1, grey: 0.12, dim: 1, haze: 1.15, sky: 0.15 },
+  },
 ];
 
 const BY_ID = new Map(WEATHER.map((entry) => [entry.id, entry]));
@@ -116,6 +140,7 @@ const DECK_FRAGMENT = /* glsl */ `
   uniform vec3 underColor;
   uniform vec3 glowColor;
   uniform vec3 sunDir;
+  uniform vec4 bank;
 
   float hash(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
@@ -145,6 +170,12 @@ const DECK_FRAGMENT = /* glsl */ `
     vec2 p = (vWorld.xz + drift) * 0.0042 + seed;
     float n = fbm(p);
     float density = smoothstep(lo, hi, n);
+    if (bank.w > 0.0) {
+      // A fog bank has an edge: thick over the strait, thinning to clear air.
+      float d = distance(vWorld.xz, bank.xy);
+      density = mix(density, 1.0, 0.25 * (1.0 - smoothstep(bank.z * 0.5, bank.z, d)));
+      density *= 1.0 - smoothstep(bank.z, bank.w, d);
+    }
     float height = abs(cameraPosition.y - vWorld.y);
     // Fades out within a few metres, so passing through a layer is a soft veil
     // rather than a flat plane cutting the view.
@@ -317,8 +348,11 @@ export class Weather {
 
   /** Chooses a weather. `windFrom` overrides the area-derived wind direction. */
   set(id, { windFrom } = {}) {
-    this.id = weatherById(id).id;
-    this.preset = weatherById(id);
+    let preset = weatherById(id);
+    // Area-only weather (the San Francisco fog) is clear anywhere else.
+    if (preset.areas && !preset.areas.includes(this.world.region?.id)) preset = WEATHER[0];
+    this.id = preset.id;
+    this.preset = preset;
     this.windOverride = windFrom ?? null;
     this.updateWindDirection();
     this.rebuild();
@@ -392,6 +426,23 @@ export class Weather {
     if (preset.rain) this.buildRain();
   }
 
+  /** Where a fog bank sits in this area's world, or null when the area has no frame yet. */
+  bankCentre(deck) {
+    const metadata = this.world.terrainMetadata;
+    if (!deck.bank || !metadata) return null;
+    return landmarkToWorld(metadata, { lat: deck.bank.lat, lon: deck.bank.lon });
+  }
+
+  /** 0..1 how much of a fog bank covers a point (1 inside, falling to 0 at the edge). */
+  bankAt(x, z) {
+    const deck = this.preset.deck;
+    const centre = deck?.bank && this.bankCentre(deck);
+    if (!centre) return 1;
+    const d = Math.hypot(x - centre.x, z - centre.z);
+    const t = THREE.MathUtils.clamp((d - deck.bank.inner) / (deck.bank.outer - deck.bank.inner), 0, 1);
+    return 1 - t * t * (3 - 2 * t);
+  }
+
   buildDeck(deck) {
     const layers = this.quality === "low" ? Math.max(2, Math.ceil(deck.layers / 2.5)) : deck.layers;
     const octaves = this.quality === "low" ? 2 : 3;
@@ -416,6 +467,7 @@ export class Weather {
             underColor: { value: new THREE.Color(0.6, 0.65, 0.72) },
             glowColor: { value: new THREE.Color(0, 0, 0) },
             sunDir: { value: new THREE.Vector3(0, 1, 0) },
+            bank: { value: new THREE.Vector4(0, 0, 0, 0) },
           },
         ]),
         vertexShader: DECK_VERTEX,
@@ -428,6 +480,8 @@ export class Weather {
       const mesh = new THREE.Mesh(geometry.clone(), material);
       mesh.frustumCulled = false;
       mesh.userData.height = deck.base + deck.depth * t;
+      const bank = this.bankCentre(deck);
+      if (bank) material.uniforms.bank.value.set(bank.x, bank.z, deck.bank.inner, deck.bank.outer);
       this.layers.push(mesh);
       this.group.add(mesh);
     }
@@ -607,6 +661,12 @@ export class Weather {
     const under = new THREE.Color(tint.x, tint.y, tint.z)
       .multiply(sky.bottomColor.value.clone().lerp(new THREE.Color(0.6, 0.62, 0.68), 0.5))
       .multiplyScalar(0.55 * dark * (this.id === "storm" ? 0.55 : 1));
+    // Karl's tops take the colour of the low sun: gold at golden hour and dusk.
+    if (preset.deck?.gold) {
+      const sun = world.sun.color.clone();
+      const warm = THREE.MathUtils.clamp(1 - sky.sunDir.value.y * 1.6, 0, 1);
+      top.lerp(new THREE.Color(1.5, 0.95, 0.5).multiply(sun), warm * 0.75);
+    }
     const glow = new THREE.Color().setRGB(0, 0, 0);
     if (sky.glowStrength.value > 0) glow.copy(sky.glowColor.value).multiplyScalar(sky.glowStrength.value);
     const sunDir = sky.sunDir.value;
@@ -634,7 +694,8 @@ export class Weather {
       const y = camera.y;
       if (y > base - 6 && y < top + 6) {
         const edge = Math.min(y - base + 6, top + 6 - y) / 18;
-        inside = Math.max(inside, THREE.MathUtils.clamp(edge, 0, 1) * (this.id === "scattered" || this.id === "windy" ? 0.35 : 0.85));
+        const bank = preset.deck.bank ? this.bankAt(camera.x, camera.z) : 1;
+        inside = Math.max(inside, THREE.MathUtils.clamp(edge, 0, 1) * bank * (this.id === "scattered" || this.id === "windy" || this.id === "fog" ? 0.35 : 0.85));
       }
     }
     return inside;
