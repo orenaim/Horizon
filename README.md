@@ -94,8 +94,9 @@ lessons 5 to 7 start on final. The landing cue and the wind exist only inside
 lessons: free flight is unchanged and nothing is locked. Lesson definitions and
 goal checks live in `src/school.js`.
 
-**Missions** (the third tab) are flights with a reason to go somewhere: twelve in
-all, across Hawaiʻi, the Grand Canyon, Grand Teton, Tahoe, Rainier and Moab.
+**Missions** (the third tab) are flights with a reason to go somewhere: a few
+dozen across Hawaiʻi, the Grand Canyon, Grand Teton, Tahoe, Rainier, Moab and
+San Francisco Bay.
 Each card shows the pitch, area, aircraft, light setting and your best stars.
 Choosing one brings its area in, and the mission sets its own aircraft and
 time of day (a dusk delivery, two golden-hour flights, a TBM tour and
@@ -274,7 +275,18 @@ tallest blocks first. Rebuild with
 baked after a service timeout) and `node scripts/build-bay-scenery.mjs`.
 Data: USGS 3DEP, NAIP, OurAirports and © OpenStreetMap contributors. The area adds
 about 20 MB (DEM 4.4, airports 0.9, imagery 15, scenery 0.2), loaded only when the
-area is chosen. Fog, missions and the Atlas discoveries follow in a second PR.
+area is chosen. 
+**Karl, the fog.** San Francisco has a sixth weather, **Fog**, offered only in
+its own area (a preset with `areas: ["sf-bay"]`; anywhere else it is Clear). It
+is the same cloud-deck machinery as Overcast: six thin stratus layers just above
+the water, tops at about 170 m so the 227 m bridge towers and the Marin hills
+stand clear, with a `bank` that masks the deck to a circle off the Gate so there
+is clear air inland. The tops take the colour of the low sun, gold at golden
+hour. Six SF missions use the existing model: *Golden Gate to the Rock* (a tour
+in the fog at golden hour), *Mount Tam to Mount Diablo*, *Parcel to Gnoss
+Field*, a *Night arrival into San Francisco*, a helicopter rescue off Alcatraz
+and a *Follow the leader* across the Gate. The Sutro Tower, Lands End labyrinth
+and Hawk Hill discoveries are in the Atlas.
 
 ## Scenery data
 
@@ -979,7 +991,7 @@ touch devices the town lights are halved and the beam is marched more coarsely.
 ### Weather
 
 The setup screen's **Weather** row (free flight) picks the sky: Clear, Scattered,
-Overcast, Windy or Storm. Clear is the exact look and flight the game always had.
+Overcast, Windy or Storm (and Fog in San Francisco Bay). Clear is the exact look and flight the game always had.
 Missions can name a weather (an overcast Honolulu tour, a windy Driggs delivery,
 a scattered Grand Canyon crossing, a stormy Rainier tour), and Flight school
 always flies in clear air. Presets, clouds, wind and bumps live in
