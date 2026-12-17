@@ -1010,6 +1010,28 @@ it lights the photograph. Graphics scales it: High is everything; Medium drops t
 benchmark machine at 500 ft: High −8% to −19% fps (still over 100), Low within
 noise.
 
+### Trees
+
+`src/trees.js` stands trees and scrub on the ground. There is no new data: when an
+area's orthophoto loads, each pixel is classified by colour (dark and green-led is
+forest, olive is scrub, in the dry areas) into a density map that exists only in
+memory, so the source is the same public-domain USGS NAIP imagery and nothing
+extra is downloaded. It is a colour classifier standing in for surveyed land cover
+(NLCD does not cover Hawaiʻi and is a heavy download), so it will read some
+shadowed slopes as forest and some cropland as grass; each area has a small
+profile (conifer or tropical, treeline, density, scrub) in the file.
+
+Around the camera three rings of cells place instanced trees: single trees to
+800 m, clumps that read as stands to 2 km, larger clumps to 3.5 km. Three
+low-poly meshes (conifer, broadleaf, scrub) are drawn in three instanced calls
+and rebuilt twice a second at most, from a deterministic hash of each cell, so a
+tree does not move when the ring does. Trees take the colour of the photograph
+under them, stay off water, above the treeline and on cliffs, and are kept clear
+of runways, taxiways, aprons, airport buildings and helipads. They cast no shadow
+and are hidden from high up (nothing small is worth drawing above about 2,700 ft
+AGL). Graphics scales the count and reach: High 100% to 3.5 km, Medium 50% to
+2.6 km, Low 18% to 1.6 km. Fog, Light and Weather act on them as on the ground.
+
 ### Weather
 
 The setup screen's **Weather** row (free flight) picks the sky: Clear, Scattered,
@@ -1322,6 +1344,6 @@ Bing Maps Aerial (free tiers, attribution required), Mapbox or MapTiler satellit
 
 ## Next steps
 
-Trees from a land-cover map, roads and city buildings away from the airfields, and
-higher-detail streamed terrain tiles. (A ground detail texture and a land-cover
+Roads and city buildings away from the airfields, and higher-detail streamed
+terrain tiles. (A ground detail texture and a land-cover
 grade, below, already close the low-level smear.)
