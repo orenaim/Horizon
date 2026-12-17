@@ -299,6 +299,7 @@ runtime. Each build script is independent and safe to re-run.
 | `npm run terrain:grandcanyon` | USGS 3DEP seamless 1/3 arc-second DEM | Public domain | `public/terrain/` |
 | `npm run terrain:area <id>` | USGS 3DEP elevation image service | Public domain | `public/terrain/` |
 | `npm run airports:build` | OurAirports runways · OpenStreetMap structures | Public domain · ODbL 1.0 | `public/airports/` |
+| `node scripts/build-osm-land.mjs <area> [roads\|buildings\|all]` | OpenStreetMap roads, railways and building footprints (via Overpass) | ODbL 1.0 | `public/land/` |
 | `npm run imagery:build` | USGS NAIP Plus orthoimagery via The National Map | Public domain | `public/imagery/` |
 
 `terrain:build` needs four source GeoTIFFs in `data/raw/`: two for Oʻahu and two
@@ -1031,6 +1032,44 @@ of runways, taxiways, aprons, airport buildings and helipads. They cast no shado
 and are hidden from high up (nothing small is worth drawing above about 2,700 ft
 AGL). Graphics scales the count and reach: High 100% to 3.5 km, Medium 50% to
 2.6 km, Low 18% to 1.6 km. Fog, Light and Weather act on them as on the ground.
+
+### Roads and towns
+
+`scripts/build-osm-land.mjs` bakes each area's roads, railways and building
+footprints from OpenStreetMap (© OpenStreetMap contributors, ODbL 1.0) into
+`public/land/<area>-land.json`, in the area's terrain frame. The derived files are
+ODbL data and are credited here and in the in-game credits (share-alike: anything
+redistributing them must keep the licence and attribution). Hawaiʻi is Oʻahu only.
+Overpass is flaky, so the script retries across mirrors and `RESUME=1` reuses
+cached tiles.
+
+- **Roads** (`src/roads.js`): highways, primary to tertiary roads and railways
+  everywhere in an area, plus residential streets inside the town boxes in the
+  script. Lines are simplified and written as delta-coded integer metres, then
+  bucketed into 2 km tiles at load. Tiles within the Graphics reach are built on
+  demand as one merged ribbon mesh draped on the terrain, a dashed centre line
+  where the road is marked, and dropped behind the camera. Roads are cut where
+  they would cross water, runways or airport ground. Bridges are decks standing
+  clear of the water. At night streetlights are instanced points and a few
+  headlight and tail-light dots drive the highways (not on Low).
+- **Buildings** (`src/buildings.js`): each footprint is reduced to a rectangle, an
+  angle and a height, only inside the town boxes. 1 km tiles are built on demand
+  as one merged wall mesh (with lit windows at night) and one roof mesh (flat,
+  gabled or hipped, chosen from a hash), coloured from a small palette per area.
+  Buildings keep off airport ground and water. San Francisco's Financial District
+  towers and Alcatraz are excluded from the bake because `src/bay-scenery.js`
+  models them. Beyond the streamed range the orthophoto, which shows the
+  buildings, does the work.
+- **Graphics:** High streams roads to 5 km and buildings to 4 km; Medium 3.5 and
+  2.8 km at 70% of buildings; Low 2 km of major roads only, no markings, 1.5 km
+  and 30% of buildings (the large and tall ones are always kept).
+- **Size** (raw JSON, lazy-loaded with the area; the host gzips it to about a
+  quarter): Hawaiʻi 2.2 MB, San Francisco Bay 9.7 MB (2.9 MB gzipped), Tahoe 0.5,
+  Grand Teton 0.12, Rainier 0.13, Moab 0.1, Grand Canyon 0.04. San Francisco was
+  baked with `MIN_AREA=150` (square metres) to drop garages and sheds and stay
+  under 10 MB; the default is 24.
+- **Cosmetic only.** Roads, bridges, buildings and trees have no collision, so
+  flying low over a town is always safe; this is deliberate.
 
 ### Weather
 

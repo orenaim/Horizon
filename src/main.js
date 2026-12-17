@@ -15,6 +15,8 @@ import { Life } from "./life.js";
 import { BayScenery } from "./bay-scenery.js";
 import { GroundDetail } from "./ground-detail.js";
 import { Trees } from "./trees.js";
+import { Roads } from "./roads.js";
+import { Buildings } from "./buildings.js";
 import { Wingman } from "./wingman.js";
 import { PerfOverlay, perfRequested } from "./perf.js";
 import { LEVELS, MODES, QualityManager } from "./quality.js";
@@ -1405,6 +1407,13 @@ document.querySelector("#app").innerHTML = `
             contributors, licensed ODbL 1.0.
           </dd>
 
+          <dt>Roads and buildings</dt>
+          <dd>
+            Road, railway and building footprints from
+            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>
+            contributors, licensed ODbL 1.0. The derived data in <code>public/land</code> stays under that licence.
+          </dd>
+
           <dt>Cessna 172</dt>
           <dd>
             <a href="https://skfb.ly/pwATP" target="_blank" rel="noopener">“FREE Cessna 172SP”</a>
@@ -2052,6 +2061,8 @@ class FlightWorld {
     this.bayScenery = new BayScenery(this);
     this.groundDetail = new GroundDetail();
     this.trees = new Trees(this);
+    this.roads = new Roads(this);
+    this.buildings = new Buildings(this);
     this.wingman = new Wingman(this, (id) => this.buildAircraft(AIRCRAFT[id]));
     this.recorder = new FlightRecorder();
     this.ghost = new GhostFlight(this, (id) => this.buildAircraft(AIRCRAFT[id]));
@@ -2283,6 +2294,8 @@ class FlightWorld {
       this.helipads.build(region, this.terrainMetadata);
       this.helipads.setLevel(this.nightLevel ?? 0);
       this.trees.setBlockers(airportData?.airports, this.helipads.pads);
+      this.roads.load(asset(`/land/${region.id}-land.json`));
+      this.buildings.load(region, asset(`/land/${region.id}-land.json`));
       this.life.build(region, airportData?.airports ?? []);
       if (region.scenery) {
         this.bayScenery.setDetail(this.graphicsLevel?.life ?? 1);
@@ -2327,6 +2340,8 @@ class FlightWorld {
     this.life?.clear();
     this.bayScenery?.clear();
     this.trees?.clear();
+    this.roads?.clear();
+    this.buildings?.clear();
     this.airfieldGround = null;
     this.seam = null;
     this.terrains = [];
@@ -3929,6 +3944,8 @@ class FlightWorld {
     this.life.setDensity(level.life);
     this.groundDetail.setLevel(level.detail ?? 1);
     this.trees.setLevel(level.trees ?? 1, level.treeReach ?? 1);
+    this.buildings.setLevel({ reach: level.buildingReach ?? 400, keep: level.buildingKeep ?? 1 });
+    this.roads.setLevel({ reach: level.roadReach ?? 500, marks: level.roadMarks ?? true, lamps: level.roadLamps ?? 1, cars: level.roadCars ?? 1 });
     this.graphicsLevel = level;
     this.bayScenery.setDetail(level.life);
     this.weather.setRainScale(level.rain);
@@ -5339,6 +5356,8 @@ class FlightWorld {
     this.life.update(this.paused ? 0 : dt);
     this.bayScenery.update(this.clock?.elapsedTime ?? performance.now() / 1000);
     this.trees.update(this.paused ? 0 : dt);
+    this.roads.update(this.paused ? 0 : dt);
+    this.buildings.update(this.paused ? 0 : dt);
     if (this.wingman.active) {
       if (!this.running) this.wingman.end();
       else if (!this.paused) this.wingman.update(dt);
