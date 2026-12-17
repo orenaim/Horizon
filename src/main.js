@@ -13,6 +13,7 @@ import { buildHelicopterModel, spinRotors } from "./helicopter.js";
 import { Helipads } from "./helipads.js";
 import { Life } from "./life.js";
 import { BayScenery } from "./bay-scenery.js";
+import { GroundDetail } from "./ground-detail.js";
 import { Wingman } from "./wingman.js";
 import { PerfOverlay, perfRequested } from "./perf.js";
 import { LEVELS, MODES, QualityManager } from "./quality.js";
@@ -2048,6 +2049,7 @@ class FlightWorld {
     // Flights are recorded quietly; a ghost, when there is one, is replayed against the same clock.
     this.life = new Life(this);
     this.bayScenery = new BayScenery(this);
+    this.groundDetail = new GroundDetail();
     this.wingman = new Wingman(this, (id) => this.buildAircraft(AIRCRAFT[id]));
     this.recorder = new FlightRecorder();
     this.ghost = new GhostFlight(this, (id) => this.buildAircraft(AIRCRAFT[id]));
@@ -2443,6 +2445,7 @@ class FlightWorld {
           if (seam && !terrain?.far) this.seam = seam;
           this.shadeGround(ground.material, region, terrain, seam);
         }
+        this.groundDetail.apply(ground.material);
         ground.material.needsUpdate = true;
         continue;
       }
@@ -3919,6 +3922,7 @@ class FlightWorld {
     }
     this.nightLights.setDensity(level.nightLights);
     this.life.setDensity(level.life);
+    this.groundDetail.setLevel(level.detail ?? 1);
     this.graphicsLevel = level;
     this.bayScenery.setDetail(level.life);
     this.weather.setRainScale(level.rain);

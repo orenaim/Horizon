@@ -988,6 +988,28 @@ toggles it), so a night approach lights the runway you are aiming at. In the
 cockpit view a little ambient light keeps the instruments readable. On
 touch devices the town lights are halved and the beam is marched more coarsely.
 
+### Ground detail and land-cover grade
+
+The orthoimagery is about 2 m a pixel on an 88 m mesh, which smears below a few
+thousand feet. `src/ground-detail.js` adds, in the ground shader and from the
+photograph's own colour:
+
+- a **detail texture**, generated in code (256 px, tileable, no download), sampled
+  at two scales with the second turned 31° so the repeat never lines up, plus a
+  fine grain. It fades in below about 2.6 km from the camera and is gone from
+  altitude. On steep slopes it is projected from the side (triplanar), so cliffs
+  do not stretch;
+- a **land-cover grade**: dark green-led pixels are forest, red-led are rock,
+  bright warm are sand, bright and grey are snow, grey mid-tones are built-up.
+  Each gets a slight contrast and saturation lift so canopies, red rock, dunes
+  and towns separate. The grade is milder at distance.
+
+Both work on the albedo, so every Light and Weather preset lights them the way
+it lights the photograph. Graphics scales it: High is everything; Medium drops to
+0.8 strength; Low uses one scale and no triplanar. No data is added. Cost on the
+benchmark machine at 500 ft: High −8% to −19% fps (still over 100), Low within
+noise.
+
 ### Weather
 
 The setup screen's **Weather** row (free flight) picks the sky: Clear, Scattered,
@@ -1300,6 +1322,6 @@ Bing Maps Aerial (free tiers, attribution required), Mapbox or MapTiler satellit
 
 ## Next steps
 
-Land-cover-driven vegetation, roads and city buildings away from the airfields,
-higher-detail streamed terrain tiles, and a ground detail texture blended into
-the orthoimagery so surfaces hold up at low level.
+Trees from a land-cover map, roads and city buildings away from the airfields, and
+higher-detail streamed terrain tiles. (A ground detail texture and a land-cover
+grade, below, already close the low-level smear.)
