@@ -27,6 +27,9 @@ export const LEVELS = {
     nightLights: 1,
     far: 20000,
     life: 1,
+    detail: 1,
+    trees: 1,
+    treeReach: 1,
   },
   medium: {
     label: "Medium",
@@ -40,6 +43,9 @@ export const LEVELS = {
     nightLights: 0.6,
     far: 20000,
     life: 0.5,
+    detail: 0.8,
+    trees: 0.5,
+    treeReach: 0.75,
   },
   low: {
     label: "Low",
@@ -53,6 +59,9 @@ export const LEVELS = {
     nightLights: 0.35,
     far: 12000,
     life: 0.1,
+    detail: 0.5,
+    trees: 0.18,
+    treeReach: 0.45,
   },
 };
 
