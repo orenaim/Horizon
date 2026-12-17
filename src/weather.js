@@ -355,6 +355,7 @@ export class Weather {
     this.preset = preset;
     this.windOverride = windFrom ?? null;
     this.updateWindDirection();
+    this.world.applySeaState?.();
     this.rebuild();
     this.world.setLight(this.world.lightId);
     this.flash = 0;

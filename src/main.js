@@ -450,6 +450,7 @@ const SHORE_APRON_SAMPLES = 2;
  * long glitter path toward the horizon rather than letting far water shimmer.
  */
 const WATER_GLSL = /* glsl */ `
+  uniform float waveLayers;
   float waveHash(vec2 p) {
     return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
   }
@@ -492,6 +493,7 @@ const WATER_GLSL = /* glsl */ `
     variance = 0.0;
     for (int i = 0; i < 24; i++) {
       float fi = float(i);
+      if (fi >= waveLayers) break;
       // Directions fan out up to about 70° either side of the wind, more widely
       // for short waves. Golden-ratio steps keep neighbouring layers from lining
       // up into a single visible grain.
@@ -576,9 +578,18 @@ const WATER_GLSL = /* glsl */ `
       / (3.14159 * roughness * NoH2 * NoH2);
     float glintFresnel = 0.02 + 0.98 * pow(1.0 - max(dot(V, H), 0.0), 5.0);
     float glint = beckmann * glintFresnel / (4.0 * max(NoV, 0.08)) * step(0.0, dot(N, sun));
-    return color + min(glint * sunIntensity, 24.0) * vec3(1.0, 0.97, 0.9);
+    // Soft-clamped: linear while the glitter is faint, easing toward a ceiling
+    // so the sun's path stays bright without burning out to flat white.
+    float g = glint * sunIntensity;
+    g = g / (1.0 + g / 14.0);
+    return color + g * vec3(1.0, 0.97, 0.9);
   }
 `;
+
+/** How much the weather builds the sea on top of the area's own wind. */
+const SEA_STATE = { clear: 1, scattered: 1.05, overcast: 1.15, windy: 1.5, storm: 2, fog: 0.9 };
+/** Lakes sit calmer than open water: little fetch, so little sea. */
+const LAKE_CALM = 0.5;
 
 /**
  * Downwind direction and sea-state scale from an area's conditions line, so
@@ -1790,7 +1801,13 @@ class FlightWorld {
       waterSkyBottom: { value: new THREE.Color() },
       // Strength of the sun (or moon) glint on lakes; the ocean has its own.
       waterGlint: { value: 10 },
+      // How many wave trains the shader sums (the Graphics setting).
+      waveLayers: { value: 24 },
+      // Foam along lake shores (the Graphics setting; 0 turns it off).
+      waterFoam: { value: 1 },
     };
+    // Sea state follows the weather's wind; the area's own wind sets the base.
+    this.windScale = 1;
     // Lake sun direction and colours, shared by every lake material so a light
     // preset can regrade them without tracking the materials.
     this.lakeSun = { value: new THREE.Vector3(-45, 75, -30).normalize() };
@@ -2376,12 +2393,12 @@ class FlightWorld {
     water.waterSkyTop.value.setHex(top);
     water.waterSkyBottom.value.setHex(bottom);
     water.waterWind.value.copy(wind.direction);
-    water.waterState.value = wind.scale;
+    this.windScale = wind.scale;
     const ocean = this.ocean.material.uniforms;
     ocean.skyTop.value.setHex(top);
     ocean.skyBottom.value.setHex(bottom);
     ocean.windDirection.value.copy(wind.direction);
-    ocean.seaState.value = wind.scale;
+    this.applySeaState();
     this.ocean.visible = Boolean(region.sea);
     this.clouds.position.y = region.cloudBase ?? 0;
     if (this.weather.extra) this.weather.extra.position.y = (region.cloudBase ?? 0) + 40;
@@ -2521,6 +2538,8 @@ class FlightWorld {
           "#include <map_fragment>",
           `#include <map_fragment>
           {
+            // Wet sand: the strip of ground just above the waterline is darker.
+            diffuseColor.rgb *= mix(1.0, 0.7, smoothstep(1.2, 2.0, vElevation) * (1.0 - smoothstep(3.0, 6.0, vElevation)));
             // The thresholds below were read off the JPEG, so the comparison is
             // made on gamma-encoded values rather than the linear ones the rest
             // of the shader works in.
@@ -2682,6 +2701,7 @@ class FlightWorld {
           uniform float waterTime;
           uniform vec2 waterWind;
           uniform float waterState;
+          uniform float waterFoam;
           uniform vec3 waterSkyTop;
           uniform vec3 waterSkyBottom;
           varying float vElevation;
@@ -2729,8 +2749,17 @@ class FlightWorld {
                 * (0.9 + 0.2 * waveNoise(p * 0.004 + waterTime * 0.004));
               vec3 surface = waterLight(body, N, V, roughness,
                 waterSkyTop, waterSkyBottom, lakeSun, waterGlint);
+              // Gentle lapping where the lake meets the shore, only as lively
+              // as the lake is rough.
+              float edge = smoothstep(0.02, 0.3, water) * (1.0 - smoothstep(0.3, 0.8, water));
+              float lap = smoothstep(0.4, 0.8, waveNoise(p * 0.4 - vec2(0.0, waterTime * 0.12))
+                + 0.25 * sin(waterTime * 0.9 + p.x * 0.07 + p.y * 0.05));
+              surface = mix(surface, vec3(0.9, 0.94, 0.95), edge * lap * (0.3 + 0.3 * waterState) * waterFoam);
               outgoingLight = mix(outgoingLight, surface, water);
             }
+            // Wet sand: the strip of ground just above the waterline is darker.
+            float above = vElevation - lakeLevel;
+            outgoingLight *= mix(1.0, 0.72, smoothstep(2.6, 3.2, above) * (1.0 - smoothstep(4.0, 6.5, above)));
           }
           #include <opaque_fragment>`,
         );
@@ -2984,6 +3013,11 @@ class FlightWorld {
           skyTop: { value: new THREE.Color(0x4da8d5) },
           skyBottom: { value: new THREE.Color(0xa9d3df) },
           foamColor: { value: new THREE.Color(0xeaf5f6) },
+          waveLayers: { value: 24 },
+          waterFoam: { value: 1 },
+          // Lit towns that streak across the water at night: x, z, radius, strength.
+          cityLights: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) },
+          cityLevel: { value: 0 },
         },
       ]),
       vertexShader: `
@@ -3023,6 +3057,9 @@ class FlightWorld {
         uniform vec3 skyTop;
         uniform vec3 skyBottom;
         uniform vec3 foamColor;
+        uniform vec4 cityLights[6];
+        uniform float cityLevel;
+        uniform float waterFoam;
         varying vec3 vWorldPosition;
         ${WATER_GLSL}
 
@@ -3064,20 +3101,45 @@ class FlightWorld {
           vec3 color = waterLight(water, N, V, roughness, skyTop, skyBottom,
             sunDirection, sunIntensity);
 
+          // City-light streaks: a lit shore reflects as long, broken columns
+          // pointing at the viewer, stronger at a grazing look than from above.
+          if (cityLevel > 0.01) {
+            float grazing = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 2.0) * 0.8 + 0.2;
+            float streaks = 0.0;
+            for (int i = 0; i < 6; i++) {
+              vec4 c = cityLights[i];
+              if (c.w <= 0.0) continue;
+              vec2 d = p - c.xy;
+              vec2 toEye = normalize(eye.xz - c.xy + vec2(1e-3));
+              float eyeAlong = length(eye.xz - c.xy);
+              float along = dot(d, toEye);
+              float across = dot(d, vec2(-toEye.y, toEye.x));
+              float body = exp(-across * across / (c.z * c.z * 0.12))
+                * smoothstep(-0.25 * c.z, 0.1 * c.z, along)
+                * exp(-max(along, 0.0) / (c.z * 0.9))
+                * (1.0 - smoothstep(eyeAlong, eyeAlong + 0.3 * c.z, along));
+              // Ripples break the column into glints.
+              float ripple = smoothstep(0.35, 1.0, waveNoise(vec2(across * 0.06, along * 0.03) + time * 0.5)
+                + 0.5 * dot(N.xz, toEye) * 6.0);
+              streaks += body * ripple * c.w;
+            }
+            color += vec3(1.0, 0.72, 0.4) * streaks * grazing * cityLevel * 0.2;
+          }
+
           // Whitecaps: the tallest crests of the chop break where the gusts
           // are strongest. Six knots of trade wind only just breaks the odd
           // crest; once the chop is too fine to draw, the caps fade out.
           float capNoise = waveNoise(p * 1.3 + windDirection * time * 0.3);
           float caps = smoothstep(0.7, 0.85, crest * (0.55 + 0.3 * gust) * seaState + capNoise * 0.1);
           caps *= smoothstep(1.1, 1.4, gust * seaState);
-          color = mix(color, foamColor, caps * 0.8);
+          color = mix(color, foamColor, caps * 0.8 * waterFoam);
 
           // Surf: a broken band of white water along the shoreline.
           float surf = 1.0 - smoothstep(0.0, 0.055, depth);
           float breaking = waveNoise(p * 0.09 - time * 0.05) * 0.6
             + waveNoise(p * 0.32 + time * 0.08) * 0.4;
           float foam = smoothstep(0.5, 0.95, surf * (0.55 + breaking * 0.8));
-          color = mix(color, foamColor, clamp(foam, 0.0, 1.0));
+          color = mix(color, foamColor, clamp(foam, 0.0, 1.0) * mix(0.55, 1.0, waterFoam));
 
           gl_FragColor = vec4(color, 1.0);
           #include <tonemapping_fragment>
@@ -3160,6 +3222,17 @@ class FlightWorld {
     mapUniform.value = texture;
     boundsUniform.value.set(bounds[0], bounds[1], bounds[2], bounds[3]);
     uniforms.shoreCount.value = Math.max(uniforms.shoreCount.value, slot + 1);
+  }
+
+  /**
+   * Sea state from the area's wind and the weather on top of it: a lake stays
+   * glassy in clear air and only ripples up in Windy and Storm; open water
+   * builds a real sea.
+   */
+  applySeaState() {
+    const factor = SEA_STATE[this.weather?.id] ?? 1;
+    this.ocean.material.uniforms.seaState.value = this.windScale * factor;
+    this.waterUniforms.waterState.value = this.windScale * LAKE_CALM * Math.pow(factor, 1.3);
   }
 
   updateOcean(dt) {
@@ -3941,6 +4014,11 @@ class FlightWorld {
       }
     }
     this.nightLights.setDensity(level.nightLights);
+    this.nightLights.setStreaks(level.waterGlints ?? 1);
+    this.waterUniforms.waveLayers.value = level.waveLayers ?? 24;
+    this.waterUniforms.waterFoam.value = level.waterFoam ?? 1;
+    this.ocean.material.uniforms.waterFoam.value = level.waterFoam ?? 1;
+    this.ocean.material.uniforms.waveLayers.value = level.waveLayers ?? 24;
     this.life.setDensity(level.life);
     this.groundDetail.setLevel(level.detail ?? 1);
     this.trees.setLevel(level.trees ?? 1, level.treeReach ?? 1);
