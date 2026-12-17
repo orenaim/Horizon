@@ -30,6 +30,12 @@ export const LEVELS = {
     detail: 1,
     trees: 1,
     treeReach: 1,
+    roadReach: 500,
+    roadMarks: true,
+    roadLamps: 1,
+    roadCars: 1,
+    buildingReach: 400,
+    buildingKeep: 1,
   },
   medium: {
     label: "Medium",
@@ -46,6 +52,12 @@ export const LEVELS = {
     detail: 0.8,
     trees: 0.5,
     treeReach: 0.75,
+    roadReach: 350,
+    roadMarks: true,
+    roadLamps: 0.6,
+    roadCars: 0.5,
+    buildingReach: 280,
+    buildingKeep: 0.7,
   },
   low: {
     label: "Low",
@@ -62,6 +74,12 @@ export const LEVELS = {
     detail: 0.5,
     trees: 0.18,
     treeReach: 0.45,
+    roadReach: 200,
+    roadMarks: false,
+    roadLamps: 0.3,
+    roadCars: 0,
+    buildingReach: 150,
+    buildingKeep: 0.3,
   },
 };
 
