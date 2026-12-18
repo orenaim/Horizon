@@ -818,6 +818,7 @@ export class AirportScenery {
     this.group = new THREE.Group();
     this.group.name = "airports";
     this.windsocks = [];
+    this.clutter = [];
     this.lightTexture = createLightTexture();
     this.buildingTextures = new BuildingTextures();
     // One atlas and one pair of meshes for every sign on every field.
@@ -868,6 +869,7 @@ export class AirportScenery {
     this.buildLights(airport, base, group);
     this.buildSigns(airport, base, group);
     this.buildWindsocks(airport, base, group);
+    this.buildApronClutter(airport, base, group);
 
     this.group.add(group);
   }
@@ -1238,6 +1240,102 @@ export class AirportScenery {
       mesh.name = "hold-markings";
       group.add(mesh);
     }
+  }
+
+  // -- Parked aircraft and ground vehicles -------------------------------------
+
+  /** Low drops the clutter: `on` false hides every apron aircraft and vehicle. */
+  setClutter(on) {
+    this.clutterOn = on;
+    for (const mesh of this.clutter) mesh.visible = on;
+  }
+
+  /**
+   * A few parked light aircraft and service vehicles on the aprons, one
+   * instanced mesh each per field. Placement is a deterministic scatter over
+   * each apron polygon, kept clear of its edges, so a field looks the same on
+   * every visit.
+   */
+  buildApronClutter(airport, base, group) {
+    const planes = [];
+    const vehicles = [];
+    let seed = 0;
+    for (const ch of airport.code) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+    const random = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    const inside = (ring, x, z) => {
+      let hit = false;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+        const [xi, zi] = ring[i];
+        const [xj, zj] = ring[j];
+        if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) hit = !hit;
+      }
+      return hit;
+    };
+    for (const pavement of airport.pavements) {
+      const ring = pavement.polygon;
+      if (ring.length < 3) continue;
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minZ = Infinity;
+      let maxZ = -Infinity;
+      for (const [x, z] of ring) {
+        minX = Math.min(minX, x);
+        maxX = Math.max(maxX, x);
+        minZ = Math.min(minZ, z);
+        maxZ = Math.max(maxZ, z);
+      }
+      // Only the larger aprons: 60 m across at least in both directions.
+      if (maxX - minX < m(60) || maxZ - minZ < m(60)) continue;
+      const step = m(26);
+      const clear = m(13);
+      for (let x = minX + step / 2; x < maxX; x += step) {
+        for (let z = minZ + step / 2; z < maxZ; z += step) {
+          const jx = x + (random() - 0.5) * m(5);
+          const jz = z + (random() - 0.5) * m(5);
+          if (![[0, 0], [clear, 0], [-clear, 0], [0, clear], [0, -clear]].every(([dx, dz]) => inside(ring, jx + dx, jz + dz))) continue;
+          const pick = random();
+          if (pick < 0.3 && planes.length < 16) planes.push([jx, jz, random() * Math.PI * 2, random()]);
+          else if (pick < 0.38 && vehicles.length < 10) vehicles.push([jx, jz, random() * Math.PI * 2, random()]);
+        }
+      }
+    }
+    const make = (geometry, list, palette, name) => {
+      if (!list.length) return;
+      const mesh = new THREE.InstancedMesh(
+        geometry,
+        new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.1, color: 0xffffff }),
+        list.length,
+      );
+      const matrix = new THREE.Matrix4();
+      const quaternion = new THREE.Quaternion();
+      const colour = new THREE.Color();
+      list.forEach(([x, z, yaw, tone], i) => {
+        quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+        matrix.compose(new THREE.Vector3(x, base + LAYER.apron, z), quaternion, new THREE.Vector3(1, 1, 1));
+        mesh.setMatrixAt(i, matrix);
+        mesh.setColorAt(i, colour.set(palette[Math.floor(tone * palette.length) % palette.length]));
+      });
+      mesh.name = name;
+      mesh.visible = this.clutterOn !== false;
+      group.add(mesh);
+      this.clutter.push(mesh);
+    };
+    // A high-wing single, about 8 m long with an 11 m wing, built from three boxes.
+    const plane = mergeAll([
+      new THREE.BoxGeometry(m(1.2), m(1.3), m(8)).translate(0, m(1.3), 0),
+      new THREE.BoxGeometry(m(11), m(0.12), m(1.6)).translate(0, m(2.1), -m(0.6)),
+      new THREE.BoxGeometry(m(3.4), m(0.1), m(1.0)).translate(0, m(1.5), m(3.7)),
+      new THREE.BoxGeometry(m(0.1), m(1.2), m(1.0)).translate(0, m(2.0), m(3.7)),
+    ]);
+    if (plane) make(plane, planes, [0xb8c4d0, 0xc9a87a, 0x8fa6b8, 0xcfd2cc, 0xb4543c], "apron-aircraft");
+    const vehicle = mergeAll([
+      new THREE.BoxGeometry(m(2), m(1.3), m(4.6)).translate(0, m(0.9), 0),
+      new THREE.BoxGeometry(m(1.8), m(0.7), m(2.2)).translate(0, m(1.9), -m(0.4)),
+    ]);
+    if (vehicle) make(vehicle, vehicles, [0xe8b020, 0xf0f0f0, 0x2f5fa8, 0xc0392b], "apron-vehicles");
   }
 
   // -- Windsocks ------------------------------------------------------------

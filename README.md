@@ -1443,3 +1443,10 @@ grade, below, already close the low-level smear.)
 - Ground detail adds strata banding on steep rock faces (Grand Canyon, Moab), sastrugi ridges and sparkle on snow (Rainier, Teton) and faint ripples on beach sand. These ride on the existing detail shader and scale with the Graphics level (Low runs them at reduced strength; Off removes them).
 - Before/after screenshots are in `docs/realism-5/` (KSFO approach, KGCN takeoff, PHNL rollout, Moab wall, Rainier snowfield, Hawaii beach).
 - Not in this pass: new instanced apron vehicles and parked aircraft, perimeter fences, mown grass patterns and crop-field patches. Hold-short lines, taxiway centrelines and lit signs were already in place from earlier airport work.
+
+
+### Auto graphics and apron clutter (Realism 5C)
+
+- Auto now ignores hitches for the first 4 s of a flight (was 6 s) and steps down after 5 s of sustained slow frames, so a bad device reaches Medium about 9 s in (simulated: 20 fps and 40 fps both High to Medium at about 9 s, then Medium to Low about 25 s later; 44-50 fps, 60 fps and one-in-30 hitching never change). It only ever steps down, so it cannot flip-flop.
+- "Copy performance report" now says what Auto did: the starting level and each step-down with the seconds of flying at which it happened.
+- Up to 16 parked light aircraft and 10 service vehicles per field are scattered over the larger aprons as one instanced mesh each. Low hides them.
