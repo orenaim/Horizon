@@ -85,6 +85,9 @@ export function buildReport({ world, quality, frames, build, area, aircraft }) {
     "Horizon performance report",
     `Build: ${build}`,
     `Graphics: ${choice}, drawing at ${world.qualityLevel}`,
+    quality.mode === "auto"
+      ? `Auto: started at ${quality.history[0]?.from ?? quality.auto}, ${quality.history.length ? `stepped down ${quality.history.map((h) => `${h.from} to ${h.to} after ${h.atSeconds} s of flying`).join("; ")}` : "no step-downs this visit"}`
+      : "Auto: off (level chosen by the player)",
     `Screen: ${window.innerWidth}x${window.innerHeight} CSS px, devicePixelRatio ${f(window.devicePixelRatio, 2)}, canvas ${canvas.width}x${canvas.height} (render ratio ${f(renderer.getPixelRatio(), 2)})`,
     `GPU: ${gpuName(renderer)}`,
     `Browser: ${navigator.userAgent}`,

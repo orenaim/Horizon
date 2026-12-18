@@ -121,7 +121,7 @@ const SLOW_FRAME = 1 / 45;
 /** Seconds of sustained slow frames before a drop. */
 const SUSTAIN = 5;
 /** Seconds after a flight or area starts when hitches are ignored, and after a drop before the next. */
-const SETTLE = 6;
+const SETTLE = 4;
 const COOLDOWN = 20;
 
 function load() {
@@ -159,6 +159,9 @@ export class QualityManager {
     this.slow = 0;
     this.settle = SETTLE;
     this.cooldown = 0;
+    // What Auto did this visit, for the performance report: [{ from, to, atSeconds }].
+    this.history = [];
+    this.flown = 0;
     this.listeners = new Set();
     this.push();
   }
@@ -205,6 +208,7 @@ export class QualityManager {
    * flying. Only Auto ever acts on it.
    */
   sample(dt) {
+    this.flown += Math.min(dt, 0.5);
     if (this.mode !== "auto") return;
     // Not a frame rate: a hidden tab, a long pause, a scene load.
     if (dt > 0.5) {
@@ -224,6 +228,7 @@ export class QualityManager {
     this.slow = 0;
     const next = ORDER[ORDER.indexOf(this.auto) + 1];
     if (!next) return;
+    this.history.push({ from: this.auto, to: next, atSeconds: Math.round(this.flown) });
     this.auto = next;
     this.cooldown = COOLDOWN;
     this.save();
