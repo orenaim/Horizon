@@ -130,6 +130,34 @@ class TakeoffGoal {
   }
 }
 
+/** Optional lesson: cold and dark to ready for takeoff, then the checklist. */
+class StartupGoal {
+  update(dt, flight) {
+    const touch = coarsePointer();
+    if (flight.startupStep < 3) {
+      const lines = [
+        "Battery on first: everything is dark until you do.",
+        "Magnetos to BOTH.",
+        "Clear the prop and start the engine.",
+      ];
+      return {
+        line: `${lines[flight.startupStep]} ${touch ? "Tap the button on the card." : "Press Enter, or use the card."}`,
+        label: "Start-up",
+        value: `${flight.startupStep + 1} of 3`,
+        progress: flight.startupStep / 3,
+      };
+    }
+    const { done, count, total, next } = flight.checklist;
+    if (done) return { pass: true };
+    return {
+      line: `Engine running. Next check: ${next.toLowerCase()}. ${touch ? "Open Checklist from the pause menu." : "K opens the checklist."}`,
+      label: "Checks",
+      value: `${count} of ${total}`,
+      progress: 0.5 + (count / total) * 0.5,
+    };
+  }
+}
+
 /** Lesson 2: climb to 3,000 ft, then hold it for fifteen seconds. */
 class LevelOffGoal {
   constructor({ cruisePower }) {
@@ -618,6 +646,15 @@ export const LESSONS = [
     wings: true,
     goal: (setup) => new CheckrideGoal(setup),
   },
+  {
+    id: "startup",
+    number: 9,
+    title: "Start-up and checks",
+    summary: "Optional: cold and dark to ready for takeoff. Battery, magnetos, start, then the checklist.",
+    start: { kind: "runway", coldStart: true },
+    optional: true,
+    goal: () => new StartupGoal(),
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -759,7 +796,7 @@ export class FlightSchool {
 
   /** The first lesson not yet passed, or the first one once all are done. */
   nextUp() {
-    return LESSONS.find(({ id }) => !this.passed(id)) ?? LESSONS[0];
+    return LESSONS.find(({ id, optional }) => !optional && !this.passed(id)) ?? LESSONS[0];
   }
 
   record(lesson, seconds) {
@@ -816,6 +853,8 @@ export class FlightSchool {
       bank: state.roll * degrees,
       throttle: state.throttle,
       airborne: this.world.airborne,
+      startupStep: this.world.startup ? this.world.startup.step : 3,
+      checklist: this.world.checklistSummary(),
     };
   }
 

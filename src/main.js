@@ -1518,6 +1518,18 @@ document.querySelector("#app").innerHTML = `
     </main>
 
     <section id="hud" class="hud" aria-label="Flight information">
+      <div class="startup-card" id="startupCard" hidden role="group" aria-label="Start-up">
+        <p class="startup-kicker">Cold and dark</p>
+        <p class="startup-line" id="startupLine"></p>
+        <div class="startup-actions">
+          <button id="startupNext" type="button">Battery on</button>
+          <button id="startupSkip" type="button" class="is-quiet">Skip start-up</button>
+        </div>
+      </div>
+      <div class="checklist-card" id="checklistCard" hidden role="dialog" aria-label="Checklist">
+        <div class="checklist-head"><strong>Checklist</strong><button id="checklistClose" type="button" class="is-quiet">Close (K)</button></div>
+        <ul id="checklistItems"></ul>
+      </div>
       <div class="wind-cue" id="windCue" hidden aria-live="off"><span class="wind-cue-arrow" id="windCueArrow" aria-hidden="true">↓</span><span id="windCueText"></span></div>
       <div class="hud-top">
         <div class="flight-brand">
@@ -1640,6 +1652,8 @@ document.querySelector("#app").innerHTML = `
         <button id="cloudsButton" type="button">Clouds · High</button>
         <button id="windCueButton" type="button">Wind cue · Lessons</button>
         <button id="headMotionButton" type="button" aria-pressed="false">Camera feel · Off</button>
+        <button id="startupModeButton" type="button" aria-pressed="false">Start-up · Skip</button>
+        <button id="checklistButton" type="button">Checklist (K)</button>
         <button id="reportButton" type="button">Copy performance report</button>
         <button id="shareButton" type="button">Share flight</button>
         <button id="heliModeButton" class="heli-only" type="button" aria-pressed="false">Handling · Stabilised</button>
@@ -1919,6 +1933,14 @@ class FlightWorld {
     this.navMap = null;
     this.padSeen = false;
     this.hud = null;
+    this.startup = null;
+    this.avionics = 1;
+    this.avionicsTarget = 1;
+    this.rpmShown = 0;
+    this.checkItems = [];
+    this.checkSummary = { done: true, count: 0, total: 0, next: "" };
+    this.wantsColdStart = null;
+    this.onStartupChange = null;
     this.reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     this.aircraftId = "c172";
     this.airportIndex = 0;
@@ -4218,6 +4240,8 @@ class FlightWorld {
       if (event.key.toLowerCase() === "b") this.toggleBrakes();
       if (event.key.toLowerCase() === "t" && this.running) this.releaseTow();
       if (event.key.toLowerCase() === "r" && this.running) rewind();
+      if (event.key === "Enter" && this.running && this.startup && !event.target.closest?.("button")) this.advanceStartup();
+      if (event.key.toLowerCase() === "k" && this.running) toggleChecklist();
       if (event.key.toLowerCase() === "x" && this.running && this.cameraMode === "cockpit") {
         this.cockpitView.targetYaw = 0;
         this.cockpitView.targetPitch = 0;
@@ -4600,7 +4624,116 @@ class FlightWorld {
       this.hoverDone = false;
     }
     this.history = [];
+    this.startup = null;
+    this.avionics = 1;
+    this.avionicsTarget = 1;
+    if (!airStart && !spec.glider && !spec.helicopter && this.state.engineRunning && this.wantsColdStart?.()) this.beginColdStart();
+    else this.onStartupChange?.();
     this.placeChaseCamera();
+  }
+
+  /**
+   * Optional cold-and-dark start. The only things it changes are the engine
+   * flag (off until the start sequence finishes), the parking brake and how
+   * much of the cockpit is powered; flight physics are untouched.
+   */
+  beginColdStart() {
+    this.startup = { step: 0, crank: 0, spool: 0 };
+    this.state.engineRunning = false;
+    this.state.throttle = 0;
+    this.state.airbrake = true;
+    this.avionics = 0;
+    this.avionicsTarget = 0;
+    this.rpmShown = 0;
+    this.onStartupChange?.();
+  }
+
+  advanceStartup() {
+    const up = this.startup;
+    if (!up || up.step >= 3 || up.crank > 0) return;
+    if (up.step === 0) {
+      this.avionicsTarget = 1;
+      up.step = 1;
+    } else if (up.step === 1) {
+      up.step = 2;
+    } else {
+      up.crank = 2.2;
+    }
+    this.onStartupChange?.();
+  }
+
+  skipStartup() {
+    if (!this.startup) return;
+    this.avionicsTarget = 1;
+    this.avionics = 1;
+    this.state.engineRunning = this.state.fuel > 0;
+    this.startup = null;
+    this.onStartupChange?.();
+  }
+
+  updateStartup(dt) {
+    this.avionics += (this.avionicsTarget - this.avionics) * Math.min(1, dt * 3);
+    const up = this.startup;
+    if (!up) return;
+    if (up.crank > 0) {
+      up.crank -= dt;
+      if (up.crank <= 0) {
+        up.crank = 0;
+        up.step = 3;
+        up.spool = 4;
+        this.state.engineRunning = this.state.fuel > 0;
+        this.onStartupChange?.();
+      }
+    } else if (up.step === 3) {
+      up.spool -= dt;
+      if (up.spool <= 0) {
+        this.startup = null;
+        this.onStartupChange?.();
+      }
+    }
+  }
+
+  /** The short pre-flight list for this aircraft, each item read from the real state. */
+  checklist() {
+    const state = this.state;
+    const spec = AIRCRAFT[this.aircraftId];
+    const items = this.checkItems;
+    items.length = 0;
+    const add = (label, done) => items.push({ label, done });
+    if (spec.glider) {
+      add("Airbrakes closed", !state.airbrake);
+      add("Wheel down and locked", true);
+      add("Release handle ready (T)", true);
+    } else if (spec.helicopter) {
+      add("Engine running", Boolean(state.engineRunning));
+      add("Rotor at flight speed", state.rotorRpm > 0.95);
+      add("Brakes released", !state.airbrake);
+    } else {
+      add("Battery on, instruments alive", this.avionics > 0.9);
+      add("Engine running", Boolean(state.engineRunning));
+      add("Fuel above a quarter", state.fuel > spec.fuelCapacity * 0.25);
+      add("Flaps 10° or less for takeoff", state.flaps <= 10);
+      add(this.airborne ? "Speedbrake in" : "Brakes released", !state.airbrake);
+      if (!spec.fixedGear && spec.code !== "C172") add("Gear down", state.gear);
+      else add("Pitch trim near neutral", Math.abs(state.pitchTrim) < 0.02);
+      if ((this.nightLevel ?? 0) > 0.3 && !spec.glider) add("Landing light on (L)", Boolean(this.landingLight?.on));
+    }
+    return items;
+  }
+
+  /** Allocation-light digest of the checklist for the lesson and the HUD. */
+  checklistSummary() {
+    const items = this.checklist();
+    const summary = this.checkSummary;
+    summary.total = items.length;
+    summary.count = 0;
+    summary.next = "";
+    for (const item of items) {
+      if (item.done) summary.count += 1;
+      else if (!summary.next) summary.next = item.label;
+    }
+    summary.done = summary.count === summary.total;
+    return summary;
   }
 
   /**
@@ -4729,6 +4862,7 @@ class FlightWorld {
     if (panel && this.cameraMode === "cockpit" && this.running) {
       panel.update(performance.now() / 1000, state.velocity, Math.max(0, state.position.y) * 32.8084, this.vario);
     }
+    if (this.running && !this.paused) this.updateStartup(dt);
     if (this.cameraMode === "cockpit" && this.running && !this.paused) this.driveInstruments(dt);
     this.updateHud(dt);
   }
@@ -5841,7 +5975,7 @@ class FlightWorld {
 
   /** The F-35's head-up display: shown in its cockpit view only. */
   updateHud(dt) {
-    const wanted = this.running && !this.paused && this.cameraMode === "cockpit" && AIRCRAFT[this.aircraftId].code === "F-35";
+    const wanted = this.running && !this.paused && this.cameraMode === "cockpit" && AIRCRAFT[this.aircraftId].code === "F-35" && this.avionics > 0.5;
     if (!wanted) {
       this.hud?.show(false);
       return;
@@ -5888,7 +6022,11 @@ class FlightWorld {
     const throttle = THREE.MathUtils.clamp(state.throttle, 0, 1);
     d.throttle = throttle;
     d.engineOn = Boolean(state.engineRunning) && !spec.glider;
-    d.rpm = d.engineOn ? 800 + 1900 * Math.pow(throttle, 0.8) : 0;
+    const up = this.startup;
+    const rpmTarget = up && up.crank > 0 ? 210 : d.engineOn ? 800 + 1900 * Math.pow(throttle, 0.8) : 0;
+    this.rpmShown += (rpmTarget - this.rpmShown) * Math.min(1, dt * (up ? 1.1 : 8));
+    d.rpm = this.rpmShown;
+    d.power = this.avionics;
     d.fuelFrac = spec.fuelCapacity ? THREE.MathUtils.clamp(state.fuel / spec.fuelCapacity, 0, 1) : 0;
     d.oilPsi = d.engineOn ? 38 + 52 * THREE.MathUtils.clamp(d.rpm / 2700, 0, 1) : 0;
     d.night = this.nightLevel ?? 0;
@@ -7032,6 +7170,76 @@ headMotionButton.addEventListener("click", () => {
   world.saveHeadFeel();
   updateHeadMotionButton();
 });
+const STARTUP_KEY = "horizon.startup.v1";
+let coldStartPref = (() => {
+  try { return localStorage.getItem(STARTUP_KEY) === "cold"; } catch { return false; }
+})();
+let lessonColdStart = false;
+// Cold start applies to Free flight only when asked for (Skip is the default),
+// and always to its own lesson. Missions, challenges and replays never get it.
+let lessonStarting = false;
+world.wantsColdStart = () => lessonStarting
+  ? lessonColdStart
+  : currentLesson
+    ? currentLesson.start.coldStart === true
+    : coldStartPref && !currentMission && !(typeof challenge !== "undefined" && challenge);
+const startupCard = document.querySelector("#startupCard");
+const startupNext = document.querySelector("#startupNext");
+const startupModeButton = document.querySelector("#startupModeButton");
+function updateStartupModeButton() {
+  startupModeButton.textContent = `Start-up · ${coldStartPref ? "Cold start" : "Skip"}`;
+  startupModeButton.setAttribute("aria-pressed", String(coldStartPref));
+}
+updateStartupModeButton();
+startupModeButton.addEventListener("click", () => {
+  coldStartPref = !coldStartPref;
+  try { localStorage.setItem(STARTUP_KEY, coldStartPref ? "cold" : "skip"); } catch { /* still applies this visit */ }
+  updateStartupModeButton();
+  showToast(coldStartPref ? "Next ground start begins cold and dark" : "Start-up skipped on the next start");
+});
+function renderStartup() {
+  const up = world.startup;
+  startupCard.hidden = !up || up.step >= 3;
+  if (startupCard.hidden) return;
+  const spec = AIRCRAFT[world.aircraftId];
+  const piston = spec.code === "C172";
+  const lines = [
+    "Everything is dark. Switch the battery on.",
+    piston ? "Set the magnetos to BOTH." : "Switch fuel and ignition on.",
+    "Clear the prop, then start the engine.",
+  ];
+  const buttons = ["Battery on", piston ? "Magnetos both" : "Ignition on", "Start engine"];
+  const cranking = up.crank > 0;
+  document.querySelector("#startupLine").textContent = cranking ? "Cranking…" : lines[up.step];
+  startupNext.textContent = cranking ? "Cranking…" : buttons[up.step];
+  startupNext.disabled = cranking;
+}
+world.onStartupChange = renderStartup;
+startupNext.addEventListener("click", () => world.advanceStartup());
+document.querySelector("#startupSkip").addEventListener("click", () => world.skipStartup());
+
+const checklistCard = document.querySelector("#checklistCard");
+function renderChecklist() {
+  const list = document.querySelector("#checklistItems");
+  const items = world.checklist();
+  list.replaceChildren(...items.map((item) => {
+    const li = document.createElement("li");
+    li.className = item.done ? "is-done" : "";
+    li.textContent = `${item.done ? "✓" : "○"} ${item.label}`;
+    return li;
+  }));
+}
+function toggleChecklist(open = checklistCard.hidden) {
+  checklistCard.hidden = !open;
+  if (open) renderChecklist();
+}
+document.querySelector("#checklistClose").addEventListener("click", () => toggleChecklist(false));
+document.querySelector("#checklistButton").addEventListener("click", () => {
+  pausePanel.classList.remove("is-visible");
+  if (world.paused) togglePause();
+  toggleChecklist(true);
+});
+setInterval(() => { if (!checklistCard.hidden) renderChecklist(); }, 400);
 const windCueButton = document.querySelector("#windCueButton");
 function updateWindCueButton() {
   windCueButton.textContent = `Wind cue · ${{ lessons: "Lessons", on: "On", off: "Off" }[windCueMode]}`;
@@ -7444,7 +7652,11 @@ function startLesson(lesson) {
       targetSpeed: world.state.velocity,
     };
   } else {
+    lessonColdStart = Boolean(lesson.start.coldStart);
+    lessonStarting = true;
     world.start(index, false, 1);
+    lessonStarting = false;
+    lessonColdStart = false;
     if (lesson.wings) {
       // The checkride ends at Honolulu, wherever it began.
       const destination = lessonAirport("PHNL");
@@ -7528,7 +7740,8 @@ function updateWings() {
 function showLessonPassed(lesson, { time, best, newBest, detail }) {
   const rankUp = career.lessonPassed(lesson, { time });
   refreshCareer();
-  const next = LESSONS[LESSONS.indexOf(lesson) + 1];
+  const following = LESSONS[LESSONS.indexOf(lesson) + 1];
+  const next = following?.optional ? undefined : following;
   const actions = [];
   if (next) actions.push(["Next lesson", () => startLesson(next)]);
   actions.push(["Fly again", () => startLesson(lesson)]);

@@ -34,6 +34,7 @@ export function makeFlightData() {
     oilPsi: 0,
     engineOn: true,
     night: 0,
+    power: 1,
     kollsman: 29.92,
   };
 }
@@ -588,7 +589,8 @@ export class InstrumentPanel {
     const gauges = this.gauges;
     // Cockpit lamps: dim and warm at night so the dials read without glaring.
     const night = data.night;
-    this.tint.setRGB(1 - 0.42 * night, 1 - 0.52 * night, 1 - 0.62 * night);
+    const power = data.power;
+    this.tint.setRGB((1 - 0.42 * night) * power, (1 - 0.52 * night) * power, (1 - 0.62 * night) * power);
     for (let i = 0; i < gauges.length; i += 1) {
       const gauge = gauges[i];
       gauge.step(step, data, options.interval, options.reflections);
