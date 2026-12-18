@@ -4,7 +4,7 @@
  * streak back as airspeed rises, then run off. It is a picture on the glass
  * and changes nothing about the flight.
  */
-const MAX_DROPS = 70;
+const MAX_DROPS = 110;
 
 export class CanopyDrops {
   constructor() {
@@ -17,6 +17,8 @@ export class CanopyDrops {
     this.drops = [];
     this.fade = 0;
     this.carry = 0;
+    this.wipe = 0;
+    this.wipeAngle = -1;
     this.width = 0;
     this.height = 0;
   }
@@ -38,7 +40,7 @@ export class CanopyDrops {
    * @param {number} speed 0..1 airspeed as a share of cruise
    * @param {boolean} show cockpit view only
    */
-  update(dt, wet, speed, show) {
+  update(dt, wet, speed, show, wiper = false) {
     const target = show ? wet : 0;
     this.fade += (target - this.fade) * Math.min(1, dt * 2);
     if (this.fade < 0.02 && !this.drops.length) {
@@ -51,20 +53,46 @@ export class CanopyDrops {
     ctx.clearRect(0, 0, this.width, this.height);
 
     // New beads: more in heavier rain.
-    this.carry += dt * this.fade * 22;
+    this.carry += dt * this.fade * (14 + 30 * this.fade);
     while (this.carry >= 1 && this.drops.length < MAX_DROPS) {
       this.carry -= 1;
       this.drops.push({
         x: Math.random() * this.width,
         y: Math.random() * this.height * 0.85,
-        r: (2 + Math.random() * 5) * this.scale,
+        r: (2 + Math.random() * (4 + 5 * this.fade)) * this.scale,
         life: 1,
         slide: Math.random() < 0.4,
       });
     }
     this.carry = Math.min(this.carry, 1);
 
-    const streak = 10 + speed * 50;
+    const streak = 14 + speed * 90;
+
+    // Wiper: in heavy rain a blade sweeps an arc from the bottom of the glass and clears what it passes.
+    let blade = null;
+    if (wiper && this.fade > 0.6) {
+      this.wipe += dt * 3.2;
+      const sweep = Math.sin(this.wipe);
+      const angle = sweep * 1.0;
+      const px = this.width * 0.5;
+      const py = this.height * 1.08;
+      const reach = this.height * 1.0;
+      const lo = Math.min(this.wipeAngle, angle);
+      const hi = Math.max(this.wipeAngle, angle);
+      if (this.wipeAngle > -1.01) {
+        for (let i = this.drops.length - 1; i >= 0; i -= 1) {
+          const d = this.drops[i];
+          const dx = d.x - px;
+          const dy = py - d.y;
+          const theta = Math.atan2(dx, dy);
+          if (theta >= lo - 0.04 && theta <= hi + 0.04 && Math.hypot(dx, dy) < reach) this.drops.splice(i, 1);
+        }
+      }
+      this.wipeAngle = angle;
+      blade = { px, py, reach, angle };
+    } else {
+      this.wipeAngle = -2;
+    }
     for (let i = this.drops.length - 1; i >= 0; i -= 1) {
       const d = this.drops[i];
       // Airflow drags a bead up and across the glass; some run down first.
@@ -91,6 +119,15 @@ export class CanopyDrops {
         ctx.strokeStyle = `rgba(235, 245, 255, ${(a * 0.35).toFixed(3)})`;
         ctx.stroke();
       }
+    }
+    if (blade) {
+      ctx.beginPath();
+      ctx.moveTo(blade.px, blade.py);
+      ctx.lineTo(blade.px + Math.sin(blade.angle) * blade.reach, blade.py - Math.cos(blade.angle) * blade.reach);
+      ctx.lineWidth = 5 * this.scale;
+      ctx.strokeStyle = "rgba(12, 12, 14, 0.6)";
+      ctx.stroke();
+      ctx.lineWidth = 1;
     }
   }
 }

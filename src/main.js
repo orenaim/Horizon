@@ -3668,15 +3668,15 @@ class FlightWorld {
     const caps = 3;
     for (let c = 0; c < caps; c += 1) {
       const height = top + 16 + c * 14;
-      const width = 120 - c * 26;
-      const puffs = 36;
+      const width = 130 - c * 28;
+      const puffs = 15;
       for (let p = 0; p < puffs; p += 1) {
         const angle = Math.random() * Math.PI * 2;
         const radial = Math.sqrt(Math.random()) * width * 0.5;
         centres.push(at.x, height, at.z);
         offsets.push(Math.cos(angle) * radial, (Math.random() - 0.5) * 3, Math.sin(angle) * radial * 0.7);
-        const size = width * (0.32 + Math.random() * 0.2);
-        scales.push(size, size * 0.26);
+        const size = width * (0.5 + Math.random() * 0.25);
+        scales.push(size, size * 0.3);
         tints.push(1, 1, 1);
         normals.push(0, 1, 0);
         rises.push(0.55 + Math.random() * 0.3);
@@ -5802,6 +5802,7 @@ class FlightWorld {
       Math.min(1, Math.max(this.weather.rain, this.weather.inCloud * 0.7, this.weather.id === "overcast" && this.state.position.y > 0 ? 0.3 : 0)),
       Math.min(1, this.state.velocity / 60),
       this.cameraMode === "cockpit" && this.running && !this.paused && this.weather.active,
+      this.weather.rain > 0.6 && this.qualityLevel !== "low" && !AIRCRAFT[this.aircraftId]?.glider,
     );
     this.updateTow(dt);
     this.updateSoaring(dt);
