@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { InstrumentPanel } from "./instruments.js";
 
 /**
  * The light utility helicopter: a bubble cabin, a tapered tail boom with a fin
@@ -147,6 +148,26 @@ export function buildHelicopterModel(scale = 0.1) {
   cyclicStick.position.y = 0.3;
   cyclic.add(cyclicStick);
   cockpit.add(cyclic);
+  // A tilted instrument face on the dash with five live, backlit dials: airspeed,
+  // altitude, rotor speed, torque and vertical speed (the same Gauge as the airplanes').
+  const instruments = new InstrumentPanel();
+  const face = new THREE.Group();
+  face.position.set(0, 0.3, -1.25);
+  face.rotation.x = -0.35;
+  const faceBase = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.2, 0.03), dark);
+  faceBase.position.z = -0.02;
+  face.add(faceBase);
+  [["AIRSPEED", -0.38], ["ALT", -0.19], ["ROTOR", 0], ["TORQUE", 0.19], ["VSI", 0.38]].forEach(([kind, x]) => {
+    const gauge = instruments.add(kind, 128);
+    const bezel = new THREE.Mesh(new THREE.CircleGeometry(0.088, 20), new THREE.MeshBasicMaterial({ color: 0x2a2f31 }));
+    bezel.position.set(x, 0, 0.0);
+    face.add(bezel);
+    const dial = new THREE.Mesh(new THREE.CircleGeometry(0.078, 24), gauge.material);
+    dial.position.set(x, 0, 0.002);
+    face.add(dial);
+  });
+  cockpit.add(face);
+  heli.userData.instruments = instruments;
   const seat = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.12, 0.6), dark);
   seat.position.set(0, -0.28, 0.15);
   cockpit.add(seat);

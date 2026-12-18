@@ -2377,6 +2377,7 @@ class FlightWorld {
     this.sceneryToken = token;
     this.releaseScenery();
     this.region = region;
+    this.groundDetail.setUrban(region.id === "new-york" || region.id === "sf-bay", region.id === "new-york" ? 29 : 0);
     this.groundDetail.setShoreRock(region.id === "hawaii" || region.id === "sf-bay" || region.id === "new-york");
     this.groundDetail.setFarmland(region.id === "grand-teton" || region.id === "moab" || region.id === "hawaii");
     this.applyAtmosphere(region);
@@ -6109,6 +6110,8 @@ class FlightWorld {
     const rpmTarget = up && up.crank > 0 ? 210 : d.engineOn ? 800 + 1900 * Math.pow(throttle, 0.8) : 0;
     this.rpmShown += (rpmTarget - this.rpmShown) * Math.min(1, dt * (up ? 1.1 : 8));
     d.rpm = this.rpmShown;
+    d.rotorPct = (state.rotorRpm ?? 1) * 100;
+    d.torquePct = throttle * 100;
     d.power = this.avionics;
     d.fuelFrac = spec.fuelCapacity ? THREE.MathUtils.clamp(state.fuel / spec.fuelCapacity, 0, 1) : 0;
     d.oilPsi = d.engineOn ? 38 + 52 * THREE.MathUtils.clamp(d.rpm / 2700, 0, 1) : 0;
@@ -6158,6 +6161,7 @@ class FlightWorld {
       }
       const knots = (Math.hypot(vx, vz) * 10) / 0.5144;
       const toward = Math.atan2(vx, -vz);
+      if (this.region?.id === "new-york") this.airports.cull(this.camera.position.x, this.camera.position.z, 1300);
       this.airports.setWind(THREE.MathUtils.radToDeg(toward) + 180, knots, this.waterUniforms.waterTime.value);
     }
     // The haze leans toward wherever the light is: the glow's own direction

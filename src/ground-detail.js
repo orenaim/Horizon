@@ -80,7 +80,16 @@ export class GroundDetail {
       shoreRock: { value: 0 },
       // 1 in areas whose valley floors are farmed (Teton, Moab, Oahu), 0 elsewhere.
       farmland: { value: 0 },
+      // 1 in cities whose photograph is too coarse to show blocks: a lot and street pattern is
+      // laid over the built-up pixels. `urbanAngle` turns the street grid, in radians.
+      urban: { value: 0 },
+      urbanAngle: { value: 0 },
     };
+  }
+
+  setUrban(on, angleDeg = 0) {
+    this.uniforms.urban.value = on ? 1 : 0;
+    this.uniforms.urbanAngle.value = (angleDeg * Math.PI) / 180;
   }
 
   setFarmland(on) {
@@ -128,6 +137,8 @@ export class GroundDetail {
           uniform float detailLevel;
           uniform float shoreRock;
           uniform float farmland;
+          uniform float urban;
+          uniform float urbanAngle;
           varying vec3 vDetailWorld;
           varying vec3 vDetailNormal;`,
         )
@@ -241,6 +252,32 @@ const DETAIL_GLSL = /* glsl */ `
       float rockNoise = texture2D(detailMap, vDetailWorld.xz * 0.45).r * 0.6 + texture2D(detailMap, vDetailWorld.xz * 0.09).r * 0.4;
       float boulders = smoothstep(0.62, 0.7, rockNoise) * sand * (1.0 - smoothstep(60.0, 220.0, reach));
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.04, 0.036) * (0.8 + 0.6 * texture2D(detailMap, vDetailWorld.xz * 2.0).r), boulders * 0.85);
+    }
+    // Cities: the photograph is a grey wash at this distance, so built-up ground gets
+    // blocks and lots. Streets are dark asphalt between blocks, each lot its own roof
+    // or yard tone, the way a real city fabric reads from a few hundred metres up.
+    if (urban > 0.5 && detailLevel > 0.3) {
+      float cityReach = 1.0 - smoothstep(300.0, 1900.0, reach);
+      float fabric = built * (1.0 - forest) * cityReach * smoothstep(0.9, 0.98, n.y);
+      if (fabric > 0.02) {
+        float ca = cos(urbanAngle);
+        float sa = sin(urbanAngle);
+        vec2 grid = vec2(ca * vDetailWorld.x + sa * vDetailWorld.z, -sa * vDetailWorld.x + ca * vDetailWorld.z);
+        vec2 blockSize = vec2(8.0, 26.0);
+        vec2 cell = grid / blockSize;
+        vec2 inBlock = fract(cell) * blockSize;
+        vec2 edgeDist = min(inBlock, blockSize - inBlock) * 10.0;
+        float street = 1.0 - smoothstep(4.0, 9.5, min(edgeDist.x, edgeDist.y));
+        vec2 lotCell = floor(grid / vec2(2.2, 3.4) + floor(cell) * 7.31);
+        float h = fract(sin(dot(lotCell, vec2(127.1, 311.7))) * 43758.5453);
+        float h2 = fract(sin(dot(lotCell, vec2(269.5, 183.3))) * 43758.5453);
+        vec3 tone = h2 < 0.45 ? vec3(0.62, 0.6, 0.58) : (h2 < 0.75 ? vec3(0.78, 0.7, 0.6) : vec3(0.5, 0.52, 0.56));
+        float lotLevel = 0.72 + 0.5 * h;
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * tone * lotLevel * 1.5, fabric * 0.62);
+        diffuseColor.rgb *= 1.0 - street * fabric * 0.38;
+        float soot = texture2D(detailMap, vDetailWorld.xz * 0.12).r;
+        diffuseColor.rgb *= 0.86 + (soot - 0.5) * 0.4 * fabric;
+      }
     }
     diffuseColor.rgb += extra * min(detailLevel, 1.0);
   }

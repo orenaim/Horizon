@@ -175,6 +175,8 @@ export class Buildings {
   async load(region, url) {
     const token = (this.token += 1);
     this.palette = PALETTES[region.id] ?? DEFAULT_PALETTE;
+    // Dense cities draw the far half of the reach as a thinner, flat-roofed set.
+    this.farLod = region.id === "new-york";
     let data;
     try {
       data = await landData(url);
@@ -224,8 +226,9 @@ export class Buildings {
     this.roofMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
   }
 
-  buildTile(tile) {
+  buildTile(tile, far = false) {
     this.materials();
+    tile.far = far;
     const world = this.world;
     const walls = new Mesher();
     const roofs = new Mesher();
@@ -237,6 +240,8 @@ export class Buildings {
       // Low keeps the tall and the large, and a share of the rest.
       const big = b.h > 1.2 || b.w * b.d > 0.6;
       if (!big && keep > this.keep) continue;
+      // Far tiles: low and small buildings mostly go, what stays gets a flat roof.
+      if (far && b.h < 2.4 && b.w * b.d < 1.6 && keep > 0.22) continue;
       if (world.trees?.blocked?.(b.x, b.z)) continue;
       const a = (b.deg * Math.PI) / 180;
       const cos = Math.cos(a);
@@ -269,7 +274,7 @@ export class Buildings {
         walls.quad(lift(q, bottom), lift(p, bottom), lift(p, top), lift(q, top), colour, 0.415, 0.835,
           Math.floor(hash(b.x, b.z, 10 + i) * 4) / 4, Math.floor(hash(b.x, b.z, 20 + i) * 4) / 4);
       }
-      const shape = b.h > 1.2 ? 0 : hash(b.x, b.z, 4) < 0.25 ? 0 : b.w / b.d > 1.5 || b.d / b.w > 1.5 ? 1 : 2;
+      const shape = b.h > 1.2 || far ? 0 : hash(b.x, b.z, 4) < 0.25 ? 0 : b.w / b.d > 1.5 || b.d / b.w > 1.5 ? 1 : 2;
       if (shape === 0) {
         roofs.quad(lift(pts[0], top), lift(pts[3], top), lift(pts[2], top), lift(pts[1], top), roofColour);
       } else if (shape === 1) {
@@ -323,12 +328,20 @@ export class Buildings {
       for (const tile of this.tiles.values()) {
         const d = Math.hypot((tile.tx + 0.5) * TILE - camera.x, (tile.tz + 0.5) * TILE - camera.z) - TILE * 0.7;
         if (d < this.reach) {
-          if (!tile.built) this.pending.push({ tile, d });
+          if (!tile.built) this.pending.push({ tile, d, far: this.farLod && d > this.reach * 0.4 });
+          else if (this.farLod && (tile.far ? d < this.reach * 0.32 : d > this.reach * 0.5)) {
+            // Crossed into the other detail band: rebuild it there.
+            this.pending.push({ tile, d, far: !tile.far, rebuild: true });
+          }
         } else if (tile.built && d > this.reach * 1.3) this.dropTile(tile);
       }
       this.pending.sort((a, b) => a.d - b.d);
     }
-    for (let n = 0; n < 1 && this.pending.length; n += 1) this.buildTile(this.pending.shift().tile);
+    for (let n = 0; n < 1 && this.pending.length; n += 1) {
+      const job = this.pending.shift();
+      if (job.rebuild) this.dropTile(job.tile);
+      this.buildTile(job.tile, Boolean(job.far));
+    }
     if (this.wallMaterial) {
       // Windows come on with the dark.
       const night = this.world.nightLevel ?? 0;

@@ -832,6 +832,26 @@ export class AirportScenery {
   }
 
   /**
+   * Hides a field's meshes (its lights stay, they are what you see from far away at
+   * night) once the camera is more than `range` world units from it. Cities with
+   * several big fields use it; `Infinity` leaves everything on.
+   */
+  cull(x, z, range) {
+    this.cullState ??= new Map();
+    for (const airport of this.data.airports) {
+      const group = this.group.getObjectByName(airport.code);
+      if (!group) continue;
+      const far = Math.hypot(airport.centre[0] - x, airport.centre[1] - z) > range;
+      if (this.cullState.get(airport.code) === far) continue;
+      this.cullState.set(airport.code, far);
+      for (const child of group.children) {
+        if (child.name === "lights") continue;
+        child.visible = !far && !(this.clutterOn === false && this.clutter.includes(child));
+      }
+    }
+  }
+
+  /**
    * Releases every buffer and texture the fields allocated. Areas are swapped
    * rather than accumulated, so an undisposed set of airfields is a leak of a
    * few hundred meshes and a handful of canvas atlases per switch.
