@@ -36,6 +36,10 @@ export const LEVELS = {
     roadCars: 1,
     buildingReach: 400,
     buildingKeep: 1,
+    waveLayers: 24,
+    waterFoam: 1,
+    waterWakes: 1,
+    waterGlints: 1,
   },
   medium: {
     label: "Medium",
@@ -58,6 +62,10 @@ export const LEVELS = {
     roadCars: 0.5,
     buildingReach: 280,
     buildingKeep: 0.7,
+    waveLayers: 18,
+    waterFoam: 0.6,
+    waterWakes: 0.5,
+    waterGlints: 0.6,
   },
   low: {
     label: "Low",
@@ -80,6 +88,10 @@ export const LEVELS = {
     roadCars: 0,
     buildingReach: 150,
     buildingKeep: 0.3,
+    waveLayers: 12,
+    waterFoam: 0,
+    waterWakes: 0,
+    waterGlints: 0,
   },
 };
 

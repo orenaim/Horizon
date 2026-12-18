@@ -407,6 +407,8 @@ export class NightLights {
     this.points = null;
     // How many of the town lights to draw: the Graphics setting.
     this.density = 1;
+    // Strength of the city-light streaks on the sea (the Graphics setting).
+    this.streaks = 1;
     world.scene.add(this.group);
   }
 
@@ -416,10 +418,28 @@ export class NightLights {
     if (this.lastBuild && this.points) this.build(...this.lastBuild);
   }
 
+  setStreaks(amount) {
+    this.streaks = amount;
+    this.applyStreaks();
+  }
+
+  /** Hands the biggest towns to the ocean shader, which reflects them at night. */
+  applyStreaks() {
+    const uniforms = this.world.ocean?.material.uniforms;
+    if (!uniforms) return;
+    uniforms.cityLevel.value = this.level * this.streaks;
+    uniforms.cityLights.value.forEach((v, i) => {
+      const c = this.clusters?.[i];
+      if (c) v.set(c.x, c.z, c.r, c.w);
+      else v.set(0, 0, 1, 0);
+    });
+  }
+
   /** Lays the area's towns and airport beacons on its terrain. */
   build(region, metadata, airports) {
     this.lastBuild = [region, metadata, airports];
     this.clear();
+    this.clusters = [];
     const positions = [];
     const colors = [];
     const sizes = [];
@@ -439,9 +459,11 @@ export class NightLights {
       z: ((north - lat) / (north - south) - 0.5) * depth,
     });
 
+    this.clusters = [];
     for (const town of TOWNS[region.id] ?? []) {
       const centre = toWorld(town);
       const radius = town.radius * WORLD_PER_METRE;
+      this.clusters.push({ x: centre.x, z: centre.z, r: radius * town.stretch * 0.8, w: Math.min(1, town.count / 500) * 0.55 });
       const angle = THREE.MathUtils.degToRad(town.angle);
       // Long axis along `angle`; the short axis is the cluster's own radius.
       const along = new THREE.Vector2(Math.sin(angle), -Math.cos(angle));
@@ -503,6 +525,7 @@ export class NightLights {
     this.points = new THREE.Points(geometry, this.material);
     this.points.frustumCulled = false;
     this.group.add(this.points);
+    this.clusters.sort((a, b) => b.w - a.w);
     this.setLevel(this.level);
   }
 
@@ -517,6 +540,7 @@ export class NightLights {
     this.level = level;
     this.material.uniforms.level.value = level;
     this.group.visible = level > 0.01 && Boolean(this.points);
+    this.applyStreaks();
   }
 
   update(dt) {

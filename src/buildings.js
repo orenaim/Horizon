@@ -45,25 +45,31 @@ function facadeTextures() {
     texture.anisotropy = 4;
     return texture;
   };
-  // Two floors by two bays: a pale wall with darker window panes.
-  const lit = [
-    [1, 1],
-    [0, 1],
-    [1, 0],
-    [1, 1],
-  ];
+  // Four floors by four bays: a pale wall with darker window panes. At night a
+  // minority are lit, each its own warmth and brightness, so a facade reads as
+  // scattered windows rather than one even glow.
+  const cell = size / 4;
   const map = make((c) => {
     c.fillStyle = "#ffffff";
     c.fillRect(0, 0, size, size);
     c.fillStyle = "#8d9aa6";
-    for (let row = 0; row < 2; row += 1) for (let col = 0; col < 2; col += 1) c.fillRect(col * 32 + 7, row * 32 + 8, 18, 14);
+    for (let row = 0; row < 4; row += 1) for (let col = 0; col < 4; col += 1) c.fillRect(col * cell + 3, row * cell + 4, 10, 8);
   });
   const glow = make((c) => {
     c.fillStyle = "#000";
     c.fillRect(0, 0, size, size);
-    c.fillStyle = "#ffd58a";
-    for (let row = 0; row < 2; row += 1) {
-      for (let col = 0; col < 2; col += 1) if (lit[row * 2 + col][0] || (row + col) % 2) c.fillRect(col * 32 + 7, row * 32 + 8, 18, 14);
+    for (let row = 0; row < 4; row += 1) {
+      for (let col = 0; col < 4; col += 1) {
+        const roll = hash(col, row, 91);
+        if (roll > 0.38) continue;
+        const warm = hash(col, row, 92);
+        const level = 0.45 + 0.55 * hash(col, row, 93);
+        const r = Math.round(255 * level);
+        const g = Math.round((warm < 0.75 ? 205 : 225) * level);
+        const bl = Math.round((warm < 0.75 ? 130 : 215) * level);
+        c.fillStyle = `rgb(${r},${g},${bl})`;
+        c.fillRect(col * cell + 3, row * cell + 4, 10, 8);
+      }
     }
   });
   return { map, glow };
@@ -108,11 +114,11 @@ class Mesher {
   }
 
   /** A quad a-b-c-d (counter-clockwise seen from outside), with u along a-b and v along a-d. */
-  quad(a, b, c, d, colour, uScale = 0, vScale = 0) {
-    const along = Math.hypot(b[0] - a[0], b[2] - a[2]) * uScale;
-    const up = Math.hypot(d[1] - a[1], d[0] - a[0], d[2] - a[2]) * vScale;
-    this.tri(a, b, c, colour, [0, 0], [along, 0], [along, up]);
-    this.tri(a, c, d, colour, [0, 0], [along, up], [0, up]);
+  quad(a, b, c, d, colour, uScale = 0, vScale = 0, u0 = 0, v0 = 0) {
+    const along = Math.hypot(b[0] - a[0], b[2] - a[2]) * uScale + u0;
+    const up = Math.hypot(d[1] - a[1], d[0] - a[0], d[2] - a[2]) * vScale + v0;
+    this.tri(a, b, c, colour, [u0, v0], [along, v0], [along, up]);
+    this.tri(a, c, d, colour, [u0, v0], [along, up], [u0, up]);
   }
 
   geometry() {
@@ -259,7 +265,8 @@ export class Buildings {
       for (let i = 0; i < 4; i += 1) {
         const p = pts[i];
         const q = pts[(i + 1) % 4];
-        walls.quad(lift(q, bottom), lift(p, bottom), lift(p, top), lift(q, top), colour, 0.83, 1.67);
+        walls.quad(lift(q, bottom), lift(p, bottom), lift(p, top), lift(q, top), colour, 0.415, 0.835,
+          Math.floor(hash(b.x, b.z, 10 + i) * 4) / 4, Math.floor(hash(b.x, b.z, 20 + i) * 4) / 4);
       }
       const shape = b.h > 1.2 ? 0 : hash(b.x, b.z, 4) < 0.25 ? 0 : b.w / b.d > 1.5 || b.d / b.w > 1.5 ? 1 : 2;
       if (shape === 0) {
@@ -324,7 +331,7 @@ export class Buildings {
     if (this.wallMaterial) {
       // Windows come on with the dark.
       const night = this.world.nightLevel ?? 0;
-      this.wallMaterial.emissiveIntensity = night > 0.05 ? Math.min(1, night * 1.1) * 0.5 : 0;
+      this.wallMaterial.emissiveIntensity = night > 0.05 ? Math.min(1, night * 1.1) * 0.9 : 0;
     }
     void dt;
   }
