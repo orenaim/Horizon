@@ -2390,6 +2390,7 @@ class FlightWorld {
       if (airportData) {
         this.airports = new AirportScenery(airportData);
         this.scene.add(this.airports.group);
+        this.airports.setClutter(this.graphicsLevel?.apronClutter ?? true);
         this.publishRunways(airportData);
         this.nightLights.build(region, this.terrainMetadata, airportData.airports);
         this.setRunwayLightBoost(this.nightLevel ?? 0);
@@ -4121,6 +4122,7 @@ class FlightWorld {
     this.roads.setLevel({ reach: level.roadReach ?? 500, marks: level.roadMarks ?? true, lamps: level.roadLamps ?? 1, cars: level.roadCars ?? 1 });
     this.rivers.setLevel({ reach: level.riverReach ?? 1500, banks: level.riverBanks ?? true });
     this.graphicsLevel = level;
+    this.airports?.setClutter(level.apronClutter ?? true);
     this.bayScenery.setDetail(level.life);
     this.weather.setRainScale(level.rain);
     this.resize();
