@@ -7726,6 +7726,8 @@ function startLesson(lesson) {
   school.begin(lesson, lessonSetup);
   updatePauseLabels();
   enterFlight("c172", "FLIGHT SCHOOL");
+  // The instrument-scan lesson is flown from the seat, reading the PFD.
+  if (lesson.start.cockpit && world.cameraMode !== "cockpit") toggleCamera();
 }
 
 /** Leaves the lesson but keeps flying: the aircraft is yours now. */

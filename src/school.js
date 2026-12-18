@@ -158,6 +158,49 @@ class StartupGoal {
   }
 }
 
+/** Optional lesson: fly by the instruments, in the cockpit view, to hold 3,000 ft and heading 090. */
+class ScanGoal {
+  constructor() {
+    this.targetAlt = 3000;
+    this.targetHeading = 90;
+    this.held = 0;
+    this.captured = false;
+  }
+
+  update(dt, flight) {
+    const keys = controlNames();
+    const altOff = flight.altitude - this.targetAlt;
+    const headOff = turnBetween(flight.heading, this.targetHeading);
+    if (Math.abs(flight.bank) > 45) return { fail: "That bank went past 45°. Keep turns gentle: watch the attitude indicator and stay near 20°." };
+    if (Math.abs(altOff) > 700) return { fail: "Altitude got away from you. Scan the altitude tape and the vertical speed, and make small corrections." };
+
+    const altOk = Math.abs(altOff) <= (this.captured ? 100 : 150);
+    const headOk = Math.abs(headOff) <= (this.captured ? 5 : 8);
+    if (altOk && headOk) this.held += dt;
+    else this.held = 0;
+    if (this.held >= 20) return { pass: true };
+    if (this.held > 0) this.captured = true;
+
+    let line;
+    if (!altOk) {
+      line = altOff < 0
+        ? `Altitude ${feet(flight.altitude)} ft on the right-hand tape: ease back (${keys.back}) and climb to 3,000.`
+        : `Altitude ${feet(flight.altitude)} ft: ease the nose down (${keys.forward}) and settle at 3,000.`;
+    } else if (!headOk) {
+      const side = headOff > 0 ? "right" : "left";
+      line = `Heading ${pad3(flight.heading)} on the strip along the bottom: turn ${side} (${side === "left" ? keys.left : keys.right}) to 090, then roll level.`;
+    } else {
+      line = "On the numbers: 3,000 ft and 090. Keep scanning attitude, altitude and heading, and hold them.";
+    }
+    return {
+      line,
+      label: "Hold 3,000 ft and 090 · seconds",
+      value: `${Math.floor(this.held)} / 20`,
+      progress: this.held / 20,
+    };
+  }
+}
+
 /** Lesson 2: climb to 3,000 ft, then hold it for fifteen seconds. */
 class LevelOffGoal {
   constructor({ cruisePower }) {
@@ -654,6 +697,15 @@ export const LESSONS = [
     start: { kind: "runway", coldStart: true },
     optional: true,
     goal: () => new StartupGoal(),
+  },
+  {
+    id: "instrument-scan",
+    number: 10,
+    title: "Fly by the instruments",
+    summary: "Optional: in the cockpit view, use the PFD to hold 3,000 ft and heading 090 for 20 seconds.",
+    start: { kind: "air", east: 2000, south: 9000, altitudeFt: 2650, heading: 130, speed: 100, cockpit: true },
+    optional: true,
+    goal: () => new ScanGoal(),
   },
 ];
 

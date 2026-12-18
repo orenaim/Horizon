@@ -81,7 +81,7 @@ export const WEATHER = [
     // Where the mist sits differs by valley: the lake, the Jackson Hole floor, the Colorado river bottom.
     deckByArea: {
       "grand-teton": { base: -138, depth: 16, bank: { lat: 43.65, lon: -110.72, inner: 600, outer: 1500 } },
-      moab: { base: -128, depth: 14, bank: { lat: 38.58, lon: -109.55, inner: 350, outer: 900 } },
+      moab: { base: -128, depth: 14, layers: 10, alpha: 0.5, bank: { lat: 38.58, lon: -109.55, inner: 350, outer: 900 } },
     },
     wind: { kt: 3, gust: 1, offset: 0 },
     turb: 0.08,
@@ -210,6 +210,11 @@ const DECK_FRAGMENT = /* glsl */ `
     float reach = distance(vWorld.xz, cameraPosition.xz);
     float rim = 1.0 - smoothstep(5200.0, 9800.0, reach);
     float a = density * alpha * soft * rim;
+    if (bank.w > 0.0) {
+      // Where a flat layer meets sloping ground it leaves a hard contour. Patchy
+      // density breaks those lines up, so stacked layers read as mist, not terraces.
+      a *= mix(0.45, 1.0, smoothstep(0.2, 0.8, vnoise(vWorld.xz * 0.012 + seed * 5.0)));
+    }
     if (a < 0.004) discard;
 
     bool above = cameraPosition.y > vWorld.y;
