@@ -76,7 +76,13 @@ export class GroundDetail {
       detailMap: { value: tileableNoise() },
       // 0 off, ~0.5 Low (one scale, no triplanar), 1 full.
       detailLevel: { value: 1 },
+      // 1 in coasts with rock-strewn shores (Hawaii, SF), 0 elsewhere.
+      shoreRock: { value: 0 },
     };
+  }
+
+  setShoreRock(on) {
+    this.uniforms.shoreRock.value = on ? 1 : 0;
   }
 
   setLevel(level) {
@@ -114,6 +120,7 @@ export class GroundDetail {
           `#include <common>
           uniform sampler2D detailMap;
           uniform float detailLevel;
+          uniform float shoreRock;
           varying vec3 vDetailWorld;
           varying vec3 vDetailNormal;`,
         )
@@ -200,6 +207,32 @@ const DETAIL_GLSL = /* glsl */ `
       // Beach sand and dunes: faint wind ripples.
       float ripple = sin(dot(vDetailWorld.xz, vec2(0.8, 0.6)) * 22.0 + texture2D(detailMap, vDetailWorld.xz * 0.05).r * 6.0);
       diffuseColor.rgb *= 1.0 + ripple * 0.03 * near * sand;
+    }
+    // Farmland: flat, green-to-tan ground that is not forest, rock or town breaks into
+    // field-sized patches of crop, stubble and tilled earth, with faint rows.
+    float levelGround = smoothstep(0.93, 0.985, n.y);
+    float grassy = smoothstep(-0.02, 0.03, g.g - g.r + 0.02) * smoothstep(0.22, 0.4, l) * (1.0 - smoothstep(0.62, 0.8, l));
+    float farm = levelGround * grassy * (1.0 - forest) * (1.0 - snow) * (1.0 - rock) * (1.0 - built) * (1.0 - smoothstep(250.0, 700.0, reach)) * min(detailLevel * 1.5, 1.0);
+    if (farm > 0.02) {
+      mat2 fieldTurn = mat2(0.94, -0.34, 0.34, 0.94);
+      vec2 fieldUv = fieldTurn * vDetailWorld.xz / 16.0;
+      vec2 fieldCell = floor(fieldUv);
+      float h1 = fract(sin(dot(fieldCell, vec2(127.1, 311.7))) * 43758.5453);
+      float h2 = fract(sin(dot(fieldCell, vec2(269.5, 183.3))) * 43758.5453);
+      if (h1 > 0.45) {
+        vec3 crop = h2 < 0.4 ? vec3(0.12, 0.3, 0.07) : (h2 < 0.7 ? vec3(0.36, 0.3, 0.12) : vec3(0.2, 0.12, 0.07));
+        float rows = 0.5 + 0.5 * sin(dot(fieldTurn * vDetailWorld.xz, vec2(0.0, 1.0)) * 24.0);
+        crop *= 0.88 + 0.24 * rows * near;
+        vec2 edge = abs(fract(fieldUv) - 0.5);
+        float inside = 1.0 - smoothstep(0.46, 0.5, max(edge.x, edge.y));
+        diffuseColor.rgb = mix(diffuseColor.rgb, crop, farm * inside * 0.55);
+      }
+    }
+    // Rocky shores: dark boulders scattered over beach sand on the coasts that have them.
+    if (shoreRock > 0.5 && sand > 0.2) {
+      float rockNoise = texture2D(detailMap, vDetailWorld.xz * 0.45).r * 0.6 + texture2D(detailMap, vDetailWorld.xz * 0.09).r * 0.4;
+      float boulders = smoothstep(0.62, 0.7, rockNoise) * sand * (1.0 - smoothstep(60.0, 220.0, reach));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.04, 0.036) * (0.8 + 0.6 * texture2D(detailMap, vDetailWorld.xz * 2.0).r), boulders * 0.85);
     }
     diffuseColor.rgb += extra * min(detailLevel, 1.0);
   }

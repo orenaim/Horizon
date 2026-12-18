@@ -1456,3 +1456,8 @@ grade, below, already close the low-level smear.)
 - Approach wind cue: a small chip above the HUD shows the runway you are lined up on with its head/tailwind and crosswind (from left or right) with an arrow relative to the nose. It appears within 6 km of the threshold, lined up within about 20 degrees, below about 700 m above ground. Pause menu "Wind cue" cycles Lessons (default: Flight school only), On, Off, and is remembered. It reads the same wind the weather uses and changes no physics.
 - Apron clutter keeps clear of taxiways and runways.
 - Ground detail: strata follow any rock slope rather than only cliffs, snow ridges are darker and glints larger, dark specks on rock are softened.
+
+- Perimeter fence (posts plus one rail) along the apron edges of small fields (one or two runways), left open where an apron meets a taxiway or runway. Low hides it with the other clutter.
+- Farmland: flat, green-to-tan ground that is not forest, rock, snow or town breaks into field-sized patches of crop, stubble and tilled earth with faint rows, fading out by about 7 km.
+- Rocky shores: dark boulders over beach sand on the Hawaii and SF coasts.
+- Not built: mown-grass stripes. The airport data has no grass runways to put them on, and the infield grass comes from the photograph.

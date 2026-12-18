@@ -2255,6 +2255,7 @@ class FlightWorld {
     this.sceneryToken = token;
     this.releaseScenery();
     this.region = region;
+    this.groundDetail.setShoreRock(region.id === "hawaii" || region.id === "sf-bay");
     this.applyAtmosphere(region);
 
     try {

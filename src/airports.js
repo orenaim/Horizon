@@ -1282,9 +1282,9 @@ export class AirportScenery {
       return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
     };
     const runwayFrames = airport.runways.filter((r) => !r.water).map((r) => runwayFrame(r));
-    const blocked = (px, pz) => {
+    const blocked = (px, pz, extra = m(14)) => {
       for (const taxiway of airport.taxiways) {
-        const reach = m(taxiway.widthM) / 2 + m(14);
+        const reach = m(taxiway.widthM) / 2 + extra;
         const path = taxiway.path;
         for (let i = 1; i < path.length; i += 1) {
           if (segmentDistance(px, pz, path[i - 1][0], path[i - 1][1], path[i][0], path[i][1]) < reach) return true;
@@ -1328,6 +1328,81 @@ export class AirportScenery {
         }
       }
     }
+    // Perimeter fence on small fields: posts and one rail along each apron edge,
+    // except where it meets a taxiway or runway so aircraft can get through.
+    if (airport.runways.length <= 2) {
+      const posts = [];
+      const rails = [];
+      const spacing = m(7);
+      for (const pavement of airport.pavements) {
+        const ring = pavement.polygon;
+        if (ring.length < 3) continue;
+        let minX = Infinity;
+        let maxX = -Infinity;
+        let minZ = Infinity;
+        let maxZ = -Infinity;
+        for (const [x, z] of ring) {
+          minX = Math.min(minX, x);
+          maxX = Math.max(maxX, x);
+          minZ = Math.min(minZ, z);
+          maxZ = Math.max(maxZ, z);
+        }
+        if (maxX - minX < m(60) || maxZ - minZ < m(60)) continue;
+        for (let i = 0; i < ring.length && posts.length < 400; i += 1) {
+          const [ax, az] = ring[i];
+          const [bx, bz] = ring[(i + 1) % ring.length];
+          const length = Math.hypot(bx - ax, bz - az);
+          if (length < spacing) continue;
+          const steps = Math.floor(length / spacing);
+          let previous = null;
+          for (let k = 0; k <= steps; k += 1) {
+            const t = k / steps;
+            const px = ax + (bx - ax) * t;
+            const pz = az + (bz - az) * t;
+            if (blocked(px, pz, m(25))) {
+              previous = null;
+              continue;
+            }
+            posts.push([px, pz]);
+            if (previous) rails.push([previous[0], previous[1], px, pz]);
+            previous = [px, pz];
+          }
+        }
+      }
+      if (posts.length) {
+        const postMesh = new THREE.InstancedMesh(
+          new THREE.BoxGeometry(m(0.12), m(1.6), m(0.12)).translate(0, m(0.8), 0),
+          new THREE.MeshStandardMaterial({ color: 0x6b5d4c, roughness: 0.9 }),
+          posts.length,
+        );
+        const matrix = new THREE.Matrix4();
+        posts.forEach(([x, z], i) => {
+          matrix.makeTranslation(x, base + LAYER.apron, z);
+          postMesh.setMatrixAt(i, matrix);
+        });
+        postMesh.name = "apron-fence-posts";
+        postMesh.visible = this.clutterOn !== false;
+        group.add(postMesh);
+        this.clutter.push(postMesh);
+        const railGeometry = mergeAll(
+          rails.map(([ax, az, bx, bz]) => {
+            const length = Math.hypot(bx - ax, bz - az);
+            const box = new THREE.BoxGeometry(length, m(0.08), m(0.05));
+            box.rotateY(-Math.atan2(bz - az, bx - ax));
+            box.translate((ax + bx) / 2, base + LAYER.apron + m(1.25), (az + bz) / 2);
+            return box;
+          }),
+        );
+        if (railGeometry) {
+          const railMesh = new THREE.Mesh(railGeometry, new THREE.MeshStandardMaterial({ color: 0x8a8a84, roughness: 0.7 }));
+          railMesh.name = "apron-fence-rails";
+          railMesh.visible = this.clutterOn !== false;
+          group.add(railMesh);
+          this.clutter.push(railMesh);
+        }
+      }
+    }
+
     const make = (geometry, list, palette, name) => {
       if (!list.length) return;
       const mesh = new THREE.InstancedMesh(
