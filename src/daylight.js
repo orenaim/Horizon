@@ -314,6 +314,18 @@ export const TOWNS = {
     { lat: 37.9, lon: -122.53, radius: 1700, count: 180, stretch: 1.3, angle: 40 },
     { lat: 38.1, lon: -122.55, radius: 2000, count: 160, stretch: 1.2, angle: 10 },
   ],
+  "new-york": [
+    { lat: 40.758, lon: -73.985, radius: 2600, count: 2200, stretch: 2.2, angle: 29 },
+    { lat: 40.715, lon: -74.005, radius: 1500, count: 700, stretch: 1.3, angle: 20 },
+    { lat: 40.8, lon: -73.955, radius: 2200, count: 900, stretch: 2, angle: 29 },
+    { lat: 40.69, lon: -73.97, radius: 3200, count: 1100, stretch: 1.3, angle: 60 },
+    { lat: 40.73, lon: -73.9, radius: 3800, count: 1000, stretch: 1.3, angle: 80 },
+    { lat: 40.72, lon: -74.06, radius: 2400, count: 600, stretch: 1.4, angle: 20 },
+    { lat: 40.66, lon: -74.2, radius: 3000, count: 500, stretch: 1.3, angle: 30 },
+    { lat: 40.85, lon: -74.05, radius: 3200, count: 460, stretch: 1.3, angle: 20 },
+    { lat: 40.58, lon: -74.12, radius: 3000, count: 400, stretch: 1.3, angle: 40 },
+    { lat: 40.66, lon: -73.8, radius: 3000, count: 420, stretch: 1.3, angle: 70 },
+  ],
   rainier: [
     { lat: 46.607, lon: -121.675, radius: 900, count: 60, stretch: 1.4, angle: 90 },
     { lat: 46.75, lon: -121.98, radius: 700, count: 40, stretch: 1.3, angle: 90 },

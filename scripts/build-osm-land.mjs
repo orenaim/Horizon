@@ -34,6 +34,16 @@ const AREAS = {
       [-122.35, 37.48, -122.2, 37.66],
     ],
   },
+  "new-york": {
+    terrain: "new-york-terrain.json",
+    // Manhattan from the Battery to Harlem, the Jersey City and Hoboken
+    // waterfront, and the Brooklyn and Queens shore across the East River.
+    towns: [
+      [-74.025, 40.7, -73.935, 40.8],
+      [-74.08, 40.69, -74.02, 40.78],
+      [-74.0, 40.685, -73.93, 40.76],
+    ],
+  },
   tahoe: {
     terrain: "tahoe-terrain.json",
     towns: [
@@ -171,7 +181,7 @@ async function roads() {
   const major = '["highway"~"^(motorway|motorway_link|trunk|trunk_link|primary|primary_link|secondary|secondary_link|tertiary)$"]';
   const rail = '["railway"~"^(rail|light_rail)$"]["service"!~"."]';
   const local = '["highway"~"^(residential|unclassified|living_street)$"]';
-  const step = areaId === "sf-bay" ? 0.3 : 0.45;
+  const step = areaId === "sf-bay" || areaId === "new-york" ? 0.3 : 0.45;
   let n = 0;
   for (const tile of tiles([west, south, east, north], step)) {
     add(await overpass(`major-${n++}`, `[out:json][timeout:240];(way${major}${bbox(tile)};way${rail}${bbox(tile)};);out geom tags;`));
@@ -274,6 +284,8 @@ function minRect(points) {
 }
 
 const NO_BUILDINGS = {
+  // Everything 60 m and over is the skyline's job (src/new-york-scenery.js).
+  "new-york": [{ box: [-74.3, 40.5, -73.7, 40.95], minHeight: 60 }],
   // The Financial District's tall blocks and Alcatraz are modelled by hand (src/bay-scenery.js).
   "sf-bay": [
     { box: [-122.412, 37.788, -122.389, 37.804], minHeight: 14 },
@@ -297,7 +309,7 @@ async function buildings() {
   const ways = new Map();
   let t = 0;
   for (const town of area.towns) {
-    for (const tile of tiles(clip(town), areaId === "hawaii" || areaId === "sf-bay" ? 0.045 : 0.07)) {
+    for (const tile of tiles(clip(town), areaId === "new-york" ? 0.03 : areaId === "hawaii" || areaId === "sf-bay" ? 0.045 : 0.07)) {
       const data = await overpass(`bld-${t++}`, `[out:json][timeout:240];way["building"]${bbox(tile)};out geom tags;`);
       for (const element of data.elements ?? []) {
         if (element.type === "way" && element.geometry && !ways.has(element.id)) ways.set(element.id, element);
