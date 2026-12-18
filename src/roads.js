@@ -16,6 +16,18 @@ import * as THREE from "three";
  * One world unit is ten metres; the baked file is in integer metres.
  */
 
+// Roads, rivers and buildings all read the same per-area file; fetch it once.
+let landCache = { url: null, promise: null };
+export function landData(url) {
+  if (landCache.url !== url) {
+    landCache = {
+      url,
+      promise: fetch(url).then((response) => (response.ok ? response.json() : null)).catch(() => null),
+    };
+  }
+  return landCache.promise;
+}
+
 const TILE = 200;
 const LIFT = 0.07;
 // Width in world units, by class: motorway, primary, secondary, local, rail.
@@ -148,12 +160,11 @@ export class Roads {
     const token = (this.token += 1);
     let data;
     try {
-      const response = await fetch(url);
-      if (!response.ok) return;
-      data = await response.json();
+      data = await landData(url);
     } catch {
       return;
     }
+    if (!data) return;
     if (token !== this.token || !data.roads) return;
     for (const road of data.roads) {
       const flat = road.p;

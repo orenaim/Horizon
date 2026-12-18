@@ -265,6 +265,10 @@ export class Life {
       new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, side: THREE.DoubleSide, ...extra });
     this.trailMaterial = flat(trailTexture(), { opacity: 0.55 });
     this.wakeMaterial = flat(wakeTexture(), { opacity: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    // Foam a boat leaves behind lingers and spreads, added to the water so a
+    // fainter colour is a fainter wake.
+    this.lingerMaterial = flat(wakeTexture(), { opacity: 0.7, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    this.wakeLevel = 1;
     const rotor = new THREE.MeshBasicMaterial({ color: 0x20262c, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide });
     const rotorGeometry = new THREE.CircleGeometry(0.5, 14).rotateX(-HALF_PI);
 
@@ -279,6 +283,7 @@ export class Life {
       bird: new Pool(birdGeometry(), new THREE.MeshLambertMaterial({ color: 0xf1f1ee, side: THREE.DoubleSide }), 140),
       trail: new Pool(trailGeometry(), this.trailMaterial, 24, { order: 3 }),
       wake: new Pool(wakeGeometry(), this.wakeMaterial, 48, { order: 3 }),
+      linger: new Pool(wakeGeometry(), this.lingerMaterial, 560, { colored: true, order: 3 }),
     };
     for (const pool of Object.values(this.pools)) this.group.add(pool.mesh);
 
@@ -307,6 +312,12 @@ export class Life {
     this.lightCount = 0;
 
     this.clear();
+  }
+
+  /** Graphics: 0 draws no wakes, 0.5 shorter trails, 1 the full fading trails. */
+  setWakes(level) {
+    this.wakeLevel = level;
+    if (level <= 0) for (const boat of this.boats ?? []) boat.trail = null;
   }
 
   setDensity(density) {
@@ -535,6 +546,7 @@ export class Life {
     const dim = 1 - 0.7 * Math.min(1, night);
     this.trailMaterial.color.setScalar(dim);
     this.wakeMaterial.color.setScalar(dim);
+    this.lingerMaterial.color.setScalar(dim);
   }
 
   /**
@@ -828,6 +840,28 @@ export class Life {
     return thing.speed;
   }
 
+  /**
+   * The foam a moving boat leaves behind: a patch dropped at the stern every
+   * second or so that spreads and fades over about fifteen seconds.
+   */
+  lingerWake(boat, moving, t, grow) {
+    const pool = this.pools.linger;
+    const every = this.wakeLevel < 1 ? 2 : 1.1;
+    const life = this.wakeLevel < 1 ? 8 : 15;
+    boat.trail ??= [];
+    const last = boat.trail[boat.trail.length - 1];
+    if (moving > 0.2 && (!last || t - last.t > every)) {
+      boat.trail.push({ x: boat.x + Math.sin(boat.h) * boat.size * 0.6, y: boat.y, z: boat.z - Math.cos(boat.h) * boat.size * 0.6, h: boat.h, t });
+    }
+    while (boat.trail.length && t - boat.trail[0].t > life) boat.trail.shift();
+    for (const patch of boat.trail) {
+      const age = (t - patch.t) / life;
+      const fade = Math.pow(1 - age, 1.6) * 0.5 * Math.min(1, moving + 0.3);
+      // Each patch lies along the heading the boat had, widening as it ages.
+      pool.put(patch.x, patch.y + 0.045, patch.z, -patch.h, 0, 0, boat.size * (1.3 + age * 3.2) * grow, 1, boat.size * 2.6 * grow, _c.setScalar(fade).getHex());
+    }
+  }
+
   updateWater(ctx) {
     const boats = this.pools.boat;
     const ships = this.pools.ship;
@@ -835,6 +869,7 @@ export class Life {
     const [, , far] = RING.boat;
     for (const boat of this.boats) {
       if (boat.on && Math.hypot(boat.x - ctx.camera.x, boat.z - ctx.camera.z) > far) boat.on = false;
+      if (!boat.on) boat.trail = null;
       if (!boat.on && !this.seedWater(boat, ctx.camera, RING.boat)) continue;
       const moving = this.wander(boat, ctx.dt, ctx.t, boat.speed * 8 + 10);
       const grow = ctx.clear(boat.x, boat.y, boat.z, 20);
@@ -843,7 +878,10 @@ export class Life {
       boats.put(boat.x, boat.y + 0.02, boat.z, yaw, 0, Math.sin(ctx.t * 0.9 + boat.seed) * 0.03, boat.size * grow, boat.size * grow, boat.size * grow, boat.color);
       // The wake follows the stern: wider and longer the faster it moves.
       const w = boat.size * (1.4 + moving * 1.4) * grow;
-      wakes.put(boat.x + Math.sin(boat.h) * boat.size * 0.35, boat.y + 0.05, boat.z - Math.cos(boat.h) * boat.size * 0.35, yaw, 0, 0, w, 1, boat.size * (4 + moving * 8) * grow);
+      if (this.wakeLevel > 0) {
+        wakes.put(boat.x + Math.sin(boat.h) * boat.size * 0.35, boat.y + 0.05, boat.z - Math.cos(boat.h) * boat.size * 0.35, yaw, 0, 0, w, 1, boat.size * (4 + moving * 8) * grow);
+        this.lingerWake(boat, moving, ctx.t, grow);
+      }
       if (ctx.night > 0.04) this.light(boat.x, boat.y + boat.size * 0.25, boat.z, 1, 1, 0.9);
     }
     for (const ship of this.ships) {
