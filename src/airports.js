@@ -1274,6 +1274,31 @@ export class AirportScenery {
       }
       return hit;
     };
+    // Keep clear of taxiways (their width plus a wingtip's room) and runways.
+    const segmentDistance = (px, pz, ax, az, bx, bz) => {
+      const dx = bx - ax;
+      const dz = bz - az;
+      const t = THREE.MathUtils.clamp(((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+      return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
+    };
+    const runwayFrames = airport.runways.filter((r) => !r.water).map((r) => runwayFrame(r));
+    const blocked = (px, pz, extra = m(14)) => {
+      for (const taxiway of airport.taxiways) {
+        const reach = m(taxiway.widthM) / 2 + extra;
+        const path = taxiway.path;
+        for (let i = 1; i < path.length; i += 1) {
+          if (segmentDistance(px, pz, path[i - 1][0], path[i - 1][1], path[i][0], path[i][1]) < reach) return true;
+        }
+      }
+      for (const frame of runwayFrames) {
+        const dx = px - frame.centre.x;
+        const dz = pz - frame.centre.y;
+        const along = dx * frame.forward.x + dz * frame.forward.y;
+        const across = dx * frame.right.x + dz * frame.right.y;
+        if (Math.abs(along) < frame.halfLength + m(20) && Math.abs(across) < frame.halfWidth + m(30)) return true;
+      }
+      return false;
+    };
     for (const pavement of airport.pavements) {
       const ring = pavement.polygon;
       if (ring.length < 3) continue;
@@ -1297,11 +1322,87 @@ export class AirportScenery {
           const jz = z + (random() - 0.5) * m(5);
           if (![[0, 0], [clear, 0], [-clear, 0], [0, clear], [0, -clear]].every(([dx, dz]) => inside(ring, jx + dx, jz + dz))) continue;
           const pick = random();
+          if (blocked(jx, jz)) continue;
           if (pick < 0.3 && planes.length < 16) planes.push([jx, jz, random() * Math.PI * 2, random()]);
           else if (pick < 0.38 && vehicles.length < 10) vehicles.push([jx, jz, random() * Math.PI * 2, random()]);
         }
       }
     }
+    // Perimeter fence on small fields: posts and one rail along each apron edge,
+    // except where it meets a taxiway or runway so aircraft can get through.
+    if (airport.runways.length <= 2) {
+      const posts = [];
+      const rails = [];
+      const spacing = m(7);
+      for (const pavement of airport.pavements) {
+        const ring = pavement.polygon;
+        if (ring.length < 3) continue;
+        let minX = Infinity;
+        let maxX = -Infinity;
+        let minZ = Infinity;
+        let maxZ = -Infinity;
+        for (const [x, z] of ring) {
+          minX = Math.min(minX, x);
+          maxX = Math.max(maxX, x);
+          minZ = Math.min(minZ, z);
+          maxZ = Math.max(maxZ, z);
+        }
+        if (maxX - minX < m(60) || maxZ - minZ < m(60)) continue;
+        for (let i = 0; i < ring.length && posts.length < 400; i += 1) {
+          const [ax, az] = ring[i];
+          const [bx, bz] = ring[(i + 1) % ring.length];
+          const length = Math.hypot(bx - ax, bz - az);
+          if (length < spacing) continue;
+          const steps = Math.floor(length / spacing);
+          let previous = null;
+          for (let k = 0; k <= steps; k += 1) {
+            const t = k / steps;
+            const px = ax + (bx - ax) * t;
+            const pz = az + (bz - az) * t;
+            if (blocked(px, pz, m(25))) {
+              previous = null;
+              continue;
+            }
+            posts.push([px, pz]);
+            if (previous) rails.push([previous[0], previous[1], px, pz]);
+            previous = [px, pz];
+          }
+        }
+      }
+      if (posts.length) {
+        const postMesh = new THREE.InstancedMesh(
+          new THREE.BoxGeometry(m(0.12), m(1.6), m(0.12)).translate(0, m(0.8), 0),
+          new THREE.MeshStandardMaterial({ color: 0x6b5d4c, roughness: 0.9 }),
+          posts.length,
+        );
+        const matrix = new THREE.Matrix4();
+        posts.forEach(([x, z], i) => {
+          matrix.makeTranslation(x, base + LAYER.apron, z);
+          postMesh.setMatrixAt(i, matrix);
+        });
+        postMesh.name = "apron-fence-posts";
+        postMesh.visible = this.clutterOn !== false;
+        group.add(postMesh);
+        this.clutter.push(postMesh);
+        const railGeometry = mergeAll(
+          rails.map(([ax, az, bx, bz]) => {
+            const length = Math.hypot(bx - ax, bz - az);
+            const box = new THREE.BoxGeometry(length, m(0.08), m(0.05));
+            box.rotateY(-Math.atan2(bz - az, bx - ax));
+            box.translate((ax + bx) / 2, base + LAYER.apron + m(1.25), (az + bz) / 2);
+            return box;
+          }),
+        );
+        if (railGeometry) {
+          const railMesh = new THREE.Mesh(railGeometry, new THREE.MeshStandardMaterial({ color: 0x8a8a84, roughness: 0.7 }));
+          railMesh.name = "apron-fence-rails";
+          railMesh.visible = this.clutterOn !== false;
+          group.add(railMesh);
+          this.clutter.push(railMesh);
+        }
+      }
+    }
+
     const make = (geometry, list, palette, name) => {
       if (!list.length) return;
       const mesh = new THREE.InstancedMesh(
@@ -1353,19 +1454,20 @@ export class AirportScenery {
     for (const windsock of this.windsocks) {
       windsock.rotation.y = Math.PI / 2 - toward + flap * fill;
       const sock = windsock.userData.sock;
-      // The cone's axis lies along the pole's local +x; droop it toward the ground when limp.
-      sock.rotation.z = Math.PI / 2 + (1 - fill) * 1.25;
-      sock.position.set(m(1.8) * (0.55 + 0.45 * fill), m(4.7) - (1 - fill) * m(1.1), 0);
+      // Limp: hangs from the pole top. Full: streams level, a little lifted by gusts.
+      sock.rotation.z = -(1 - fill) * 1.35 + flap * 0.5 * fill;
+      sock.scale.x = 0.55 + 0.45 * fill;
     }
   }
 
   buildWindsocks(airport, base, group) {
     const sockMaterial = new THREE.MeshStandardMaterial({
-      color: 0xf06a1e,
+      color: 0xff5a14,
       roughness: 0.85,
       side: THREE.DoubleSide,
     });
     const poleMaterial = new THREE.MeshStandardMaterial({ color: 0xdedad0, roughness: 0.6 });
+    const whiteMaterial = new THREE.MeshStandardMaterial({ color: 0xf4f2ea, roughness: 0.85, side: THREE.DoubleSide });
 
     const sites = airport.markers.filter((marker) => marker.kind === "windsock");
     // Every field gets at least one, set beside the primary runway's midpoint.
@@ -1381,30 +1483,77 @@ export class AirportScenery {
       });
     }
 
+    // Taller pole and a banded orange-and-white sock about twice the old size,
+    // so it can be picked out from final approach.
+    const bands = 5;
+    const sockLength = m(6.4);
+    const bandLength = sockLength / bands;
+    const bandMaterials = [sockMaterial, whiteMaterial];
     for (const site of sites.slice(0, 6)) {
       const windsock = new THREE.Group();
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(m(0.08), m(0.1), m(5), 8), poleMaterial);
-      pole.position.y = m(2.5);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(m(0.12), m(0.16), m(8), 8), poleMaterial);
+      pole.position.y = m(4);
       windsock.add(pole);
 
-      const sock = new THREE.Mesh(
-        new THREE.ConeGeometry(m(0.5), m(3.6), 10, 1, true),
-        sockMaterial,
-      );
-      sock.rotation.z = Math.PI / 2;
-      sock.rotation.y = Math.PI;
-      sock.position.set(m(1.8), m(4.7), 0);
+      // The sock is a hinge at the pole top: its children run along local +x.
+      const sock = new THREE.Group();
+      for (let i = 0; i < bands; i += 1) {
+        const r0 = m(0.9) * (1 - (i / bands) * 0.62);
+        const r1 = m(0.9) * (1 - ((i + 1) / bands) * 0.62);
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, bandLength, 12, 1, true), bandMaterials[i % 2]);
+        band.rotation.z = Math.PI / 2;
+        band.position.x = bandLength * (i + 0.5);
+        sock.add(band);
+      }
+      sock.position.set(0, m(8), 0);
       windsock.add(sock);
+      windsock.userData.sock = sock;
 
       windsock.position.set(site.world[0], base, site.world[1]);
       windsock.rotation.y = Math.PI * 0.45;
-      windsock.userData.sock = sock;
       this.windsocks.push(windsock);
       group.add(windsock);
     }
   }
 
   // -- Queries --------------------------------------------------------------
+
+  /**
+   * The runway a pilot at (x, z) heading `heading` (radians) is lined up on,
+   * within `reachUnits`, and the wind along and across it. Null when none is
+   * near. Positive `head` is a headwind; positive `cross` blows from the right.
+   */
+  approachWind(x, z, heading, windFromDegrees, windKt, reachUnits = 600) {
+    let best = null;
+    const fx = Math.sin(heading);
+    const fz = -Math.cos(heading);
+    for (const { airport, runway, end, frame } of this.runwayIndex.values()) {
+      const index = runway.ends.indexOf(end);
+      // Landing direction on this end runs from the other end toward this one's far side.
+      const direction = index === 0 ? frame.forward : frame.forward.clone().negate();
+      const [tx, tz] = end.world;
+      const dist = Math.hypot(tx - x, tz - z);
+      if (dist > reachUnits) continue;
+      const aligned = fx * direction.x + fz * direction.y;
+      if (aligned < 0.94) continue;
+      if (!best || dist < best.dist) best = { dist, airport, end, direction };
+    }
+    if (!best) return null;
+    const rad = THREE.MathUtils.degToRad(windFromDegrees);
+    // The wind blows from `rad`: toward-vector is opposite.
+    const toX = Math.sin(rad + Math.PI);
+    const toZ = -Math.cos(rad + Math.PI);
+    const along = toX * best.direction.x + toZ * best.direction.y;
+    const right = new THREE.Vector2(-best.direction.y, best.direction.x);
+    const side = toX * right.x + toZ * right.y;
+    return {
+      code: best.airport.code,
+      ident: best.end.ident,
+      head: -along * windKt,
+      cross: -side * windKt,
+      metres: best.dist * 10,
+    };
+  }
 
   /**
    * Start position and true heading for a runway end, on the centreline just

@@ -76,7 +76,19 @@ export class GroundDetail {
       detailMap: { value: tileableNoise() },
       // 0 off, ~0.5 Low (one scale, no triplanar), 1 full.
       detailLevel: { value: 1 },
+      // 1 in coasts with rock-strewn shores (Hawaii, SF), 0 elsewhere.
+      shoreRock: { value: 0 },
+      // 1 in areas whose valley floors are farmed (Teton, Moab, Oahu), 0 elsewhere.
+      farmland: { value: 0 },
     };
+  }
+
+  setFarmland(on) {
+    this.uniforms.farmland.value = on ? 1 : 0;
+  }
+
+  setShoreRock(on) {
+    this.uniforms.shoreRock.value = on ? 1 : 0;
   }
 
   setLevel(level) {
@@ -114,6 +126,8 @@ export class GroundDetail {
           `#include <common>
           uniform sampler2D detailMap;
           uniform float detailLevel;
+          uniform float shoreRock;
+          uniform float farmland;
           varying vec3 vDetailWorld;
           varying vec3 vDetailNormal;`,
         )
@@ -168,18 +182,19 @@ const DETAIL_GLSL = /* glsl */ `
     float grain = detailLevel > 0.3 ? texture2D(detailMap, turned * 2.3).r : 0.5;
     float d = (fine - 0.5) * 1.0 + (grain - 0.5) * 0.9 * near + (coarse - 0.5) * 0.8;
     float amount = near * 1.5 * (0.5 + forest * 0.35 + rock * 0.25 + steep * 0.3) * min(detailLevel, 1.0);
-    diffuseColor.rgb = pow(clamp(g, 0.0, 1.0), vec3(2.2)) * max(1.0 + d * amount, 0.0);
+    diffuseColor.rgb = pow(clamp(g, 0.0, 1.0), vec3(2.2)) * max(1.0 + (d < 0.0 ? d * 0.6 : d) * amount, 0.0);
 
     vec3 extra = vec3(0.0);
-    float strataMask = steep * (rock * 0.8 + 0.2 * (1.0 - forest) * (1.0 - snow)) * min(detailLevel * 1.5, 1.0);
+    float slope = smoothstep(0.06, 0.4, 1.0 - n.y);
+    float strataMask = slope * rock * (1.0 - forest) * min(detailLevel * 1.5, 1.0);
     if (strataMask > 0.02) {
       // Layers stack by height with a wobble from the detail noise, the way
       // canyon walls band from pale limestone to red sandstone.
       float wobble = texture2D(detailMap, vDetailWorld.xz * 0.02).r * 2.2;
-      float bandA = sin(vDetailWorld.y * 3.1 + wobble * 5.0);
-      float bandB = sin(vDetailWorld.y * 0.9 + wobble * 2.0 + 1.7);
+      float bandA = sin(vDetailWorld.y * 9.0 + wobble * 5.0);
+      float bandB = sin(vDetailWorld.y * 2.4 + wobble * 2.0 + 1.7);
       float fineBand = 1.0 - smoothstep(30.0, 160.0, reach);
-      float tone = (bandB * 0.07 + bandA * 0.045 * fineBand) * strataMask;
+      float tone = (bandB * 0.1 + bandA * 0.07 * fineBand) * strataMask;
       diffuseColor.rgb *= 1.0 + tone * 2.0;
       diffuseColor.rgb += vec3(0.012, 0.0, -0.01) * bandB * strataMask;
     }
@@ -188,17 +203,44 @@ const DETAIL_GLSL = /* glsl */ `
       vec2 windAxis = vec2(0.94, 0.34);
       vec2 across = vec2(-windAxis.y, windAxis.x);
       float ridge = texture2D(detailMap, vec2(dot(vDetailWorld.xz, windAxis) * 0.08, dot(vDetailWorld.xz, across) * 0.9)).r;
-      diffuseColor.rgb *= 1.0 + (ridge - 0.5) * 0.16 * near * snow;
+      diffuseColor.rgb *= 1.0 - smoothstep(0.4, 0.85, ridge) * 0.5 * near * snow;
       // Sparkle: a few crystals flash as the view angle changes.
-      vec2 cell = floor(vDetailWorld.xz * 55.0);
+      vec2 cell = floor(vDetailWorld.xz * 16.0);
       float h = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
-      float flash = step(0.975, h) * pow(0.5 + 0.5 * sin(dot(cameraPosition.xz, vec2(0.9, 1.3)) * 2.0 + h * 80.0), 6.0);
-      extra += vec3(0.9, 0.95, 1.0) * flash * near * snow * 0.35;
+      float flash = step(0.94, h) * pow(0.5 + 0.5 * sin(dot(cameraPosition.xz, vec2(0.9, 1.3)) * 2.0 + h * 80.0), 6.0);
+      extra += vec3(0.9, 0.95, 1.0) * flash * near * snow * 0.8;
     }
     if (sand > 0.2) {
       // Beach sand and dunes: faint wind ripples.
       float ripple = sin(dot(vDetailWorld.xz, vec2(0.8, 0.6)) * 22.0 + texture2D(detailMap, vDetailWorld.xz * 0.05).r * 6.0);
       diffuseColor.rgb *= 1.0 + ripple * 0.03 * near * sand;
+    }
+    // Farmland: flat, green-to-tan ground that is not forest, rock or town breaks into
+    // field-sized patches of crop, stubble and tilled earth, with faint rows.
+    float levelGround = smoothstep(0.93, 0.985, n.y);
+    float grassy = smoothstep(0.02, 0.06, g.g - g.r) * smoothstep(0.22, 0.4, l) * (1.0 - smoothstep(0.62, 0.8, l));
+    float farm = levelGround * grassy * (1.0 - forest) * (1.0 - snow) * (1.0 - rock) * (1.0 - built) * (1.0 - smoothstep(250.0, 700.0, reach)) * step(0.6, detailLevel) * farmland;
+    if (farm > 0.02) {
+      mat2 fieldTurn = mat2(0.94, -0.34, 0.34, 0.94);
+      vec2 fieldUv = fieldTurn * vDetailWorld.xz / 16.0;
+      vec2 fieldCell = floor(fieldUv);
+      float h1 = fract(sin(dot(fieldCell, vec2(127.1, 311.7))) * 43758.5453);
+      float h2 = fract(sin(dot(fieldCell, vec2(269.5, 183.3))) * 43758.5453);
+      if (h1 > 0.45) {
+        vec3 crop = h2 < 0.4 ? vec3(0.12, 0.3, 0.07) : (h2 < 0.7 ? vec3(0.36, 0.3, 0.12) : vec3(0.2, 0.12, 0.07));
+        float rows = 0.5 + 0.5 * sin(dot(fieldTurn * vDetailWorld.xz, vec2(0.0, 1.0)) * 24.0);
+        crop *= 0.88 + 0.24 * rows * near;
+        vec2 edge = abs(fract(fieldUv) - 0.5);
+        float wobble = (texture2D(detailMap, vDetailWorld.xz * 0.05).r - 0.5) * 0.18;
+        float inside = 1.0 - smoothstep(0.36 + wobble, 0.5 + wobble, max(edge.x, edge.y));
+        diffuseColor.rgb = mix(diffuseColor.rgb, crop, farm * inside * 0.4);
+      }
+    }
+    // Rocky shores: dark boulders scattered over beach sand on the coasts that have them.
+    if (shoreRock > 0.5 && sand > 0.2) {
+      float rockNoise = texture2D(detailMap, vDetailWorld.xz * 0.45).r * 0.6 + texture2D(detailMap, vDetailWorld.xz * 0.09).r * 0.4;
+      float boulders = smoothstep(0.62, 0.7, rockNoise) * sand * (1.0 - smoothstep(60.0, 220.0, reach));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.045, 0.04, 0.036) * (0.8 + 0.6 * texture2D(detailMap, vDetailWorld.xz * 2.0).r), boulders * 0.85);
     }
     diffuseColor.rgb += extra * min(detailLevel, 1.0);
   }
