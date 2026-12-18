@@ -3555,3 +3555,10 @@ h1 {
   opacity: 1;
   color: #9be6ae;
 }
+@media (max-width: 600px) {
+  /* The two-row HUD fills the bottom of a phone, so the start-up card sits near the top instead. */
+  .startup-card {
+    top: 6.5rem;
+    bottom: auto;
+  }
+}

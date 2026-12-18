@@ -1523,3 +1523,10 @@ The cockpit's instruments now show the real flight; they used to be pictures.
 - **Checklist (`K`).** Fuel, flaps, brakes, engine, instruments, trim, gear (retractables) and the landing light at night, each ticked from the live state.
 - **Flight school lesson 9, "Start-up and checks"** (optional: it never blocks the wings or the "next lesson" flow): cold start, then clear the checklist (release the parking brake with `B`).
 - Not done: glider and helicopter start-up, "Instrument assist" labels, A380 and helicopter instruments, F-35 helmet display.
+
+## Cockpit polish
+
+- **Night cockpit lighting:** the cabin glow that keeps interiors readable after dark used to add a fraction of each surface's colour, which turned white cowls and glareshields pale grey. It is now a dim, warm amber-red lamp scaled down for pale surfaces. Instrument faces and screens keep their own backlight dimming.
+- **Phone layout:** under 600 px the start-up card sits just below the top bar, so it never covers the HUD tiles.
+- **Cold start on every aircraft.** The helicopter: battery, start, then the rotor spools up from zero (the rotor value on the HUD rises). The glider: canopy, ballast and trim, and tow-hook checks; the tug waits until they are done. Skip works at any step; the default (Skip) is unchanged. No flight-model change.
+- **First-flight tip:** one line on the very first flight about Cold start and `K` (stored in localStorage, shown once).

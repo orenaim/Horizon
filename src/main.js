@@ -2276,7 +2276,18 @@ class FlightWorld {
         if (!material.emissive || material.userData.isLight) continue;
         material.userData.baseEmissive ??= material.emissive.clone();
         material.emissive.copy(material.userData.baseEmissive);
-        if (level > 0 && !material.emissiveMap) material.emissive.add(material.color.clone().multiplyScalar(level));
+        // Moon and sky light on pale surfaces reads as a grey cockpit; pull them
+        // down in the dark (cockpit view only) and restore them by day.
+        material.userData.baseColor ??= material.color.clone();
+        material.color.copy(material.userData.baseColor);
+        if (level > 0 && !material.emissiveMap) material.color.multiplyScalar(1 - (level / 0.16) * 0.5);
+        // A faint warm cabin lamp: dim, amber-red, and scaled down for pale
+        // surfaces so a white cowl does not glow grey in the dark.
+        if (level > 0 && !material.emissiveMap) {
+          const c = material.color;
+          const pale = Math.max(c.r, c.g, c.b) > 0.6 ? 0.6 : 1;
+          material.emissive.setRGB(c.r * 1, c.g * 0.62, c.b * 0.45).multiplyScalar(level * 0.3 * pale).add(material.userData.baseEmissive);
+        }
       }
     });
   }
@@ -4627,7 +4638,7 @@ class FlightWorld {
     this.startup = null;
     this.avionics = 1;
     this.avionicsTarget = 1;
-    if (!airStart && !spec.glider && !spec.helicopter && this.state.engineRunning && this.wantsColdStart?.()) this.beginColdStart();
+    if (!airStart && (spec.glider || this.state.engineRunning) && this.wantsColdStart?.()) this.beginColdStart();
     else this.onStartupChange?.();
     this.placeChaseCamera();
   }
@@ -4638,23 +4649,32 @@ class FlightWorld {
    * much of the cockpit is powered; flight physics are untouched.
    */
   beginColdStart() {
-    this.startup = { step: 0, crank: 0, spool: 0 };
-    this.state.engineRunning = false;
-    this.state.throttle = 0;
-    this.state.airbrake = true;
-    this.avionics = 0;
-    this.avionicsTarget = 0;
-    this.rpmShown = 0;
+    const spec = AIRCRAFT[this.aircraftId];
+    const kind = spec.glider ? "glider" : spec.helicopter ? "heli" : "plane";
+    this.startup = { step: 0, crank: 0, spool: 0, kind };
+    if (kind !== "glider") {
+      // No engine, no battery on a sailplane: its start-up is a set of checks.
+      this.state.engineRunning = false;
+      this.state.throttle = 0;
+      if (kind === "plane") this.state.airbrake = true;
+      if (kind === "heli") this.state.rotorRpm = 0;
+      this.avionics = 0;
+      this.avionicsTarget = 0;
+      this.rpmShown = 0;
+    }
     this.onStartupChange?.();
   }
 
   advanceStartup() {
     const up = this.startup;
     if (!up || up.step >= 3 || up.crank > 0) return;
-    if (up.step === 0) {
+    if (up.kind === "glider") {
+      up.step += 1;
+      if (up.step >= 3) up.spool = 0.4;
+    } else if (up.step === 0) {
       this.avionicsTarget = 1;
       up.step = 1;
-    } else if (up.step === 1) {
+    } else if (up.step === 1 && up.kind === "plane") {
       up.step = 2;
     } else {
       up.crank = 2.2;
@@ -4666,7 +4686,8 @@ class FlightWorld {
     if (!this.startup) return;
     this.avionicsTarget = 1;
     this.avionics = 1;
-    this.state.engineRunning = this.state.fuel > 0;
+    if (this.startup.kind !== "glider") this.state.engineRunning = this.state.fuel > 0;
+    if (this.startup.kind === "heli") this.state.rotorRpm = Math.max(this.state.rotorRpm, 0.5);
     this.startup = null;
     this.onStartupChange?.();
   }
@@ -4675,6 +4696,10 @@ class FlightWorld {
     this.avionics += (this.avionicsTarget - this.avionics) * Math.min(1, dt * 3);
     const up = this.startup;
     if (!up) return;
+    if (up.kind === "glider" && up.step < 3) {
+      // The tug waits for the checks.
+      return;
+    }
     if (up.crank > 0) {
       up.crank -= dt;
       if (up.crank <= 0) {
@@ -5232,7 +5257,11 @@ class FlightWorld {
       this.state.heading += rudder * 0.18 * dt * controlRate;
     }
 
-    if (this.tow && this.tow.phase !== "released") this.applyTow(dt);
+    if (this.tow && this.tow.phase !== "released") {
+      // The tow waits while the glider's start-up checks are still open.
+      if (this.startup?.kind === "glider" && this.startup.step < 3) this.state.velocity = 0;
+      else this.applyTow(dt);
+    }
     const speedWorld = this.state.velocity * KNOTS_TO_WORLD;
     this.state.verticalSpeed = speedWorld * Math.sin(this.state.gamma);
     const overGround = speedWorld * Math.cos(this.state.gamma);
@@ -7203,15 +7232,23 @@ function renderStartup() {
   if (startupCard.hidden) return;
   const spec = AIRCRAFT[world.aircraftId];
   const piston = spec.code === "C172";
-  const lines = [
+  let lines = [
     "Everything is dark. Switch the battery on.",
     piston ? "Set the magnetos to BOTH." : "Switch fuel and ignition on.",
     "Clear the prop, then start the engine.",
   ];
-  const buttons = ["Battery on", piston ? "Magnetos both" : "Ignition on", "Start engine"];
+  let buttons = ["Battery on", piston ? "Magnetos both" : "Ignition on", "Start engine"];
+  if (up.kind === "heli") {
+    lines = ["Everything is dark. Switch the battery on.", "Rotor brake off, area clear. Start the engine."];
+    buttons = ["Battery on", "Start engine"];
+  } else if (up.kind === "glider") {
+    lines = ["Canopy closed and latched.", "Ballast and trim set.", "Tow hook checked: the release works."];
+    buttons = ["Canopy latched", "Ballast and trim set", "Tow hook checked"];
+  }
   const cranking = up.crank > 0;
   document.querySelector("#startupLine").textContent = cranking ? "Cranking…" : lines[up.step];
   startupNext.textContent = cranking ? "Cranking…" : buttons[up.step];
+  document.querySelector(".startup-kicker").textContent = up.kind === "glider" ? "Before launch" : "Cold and dark";
   startupNext.disabled = cranking;
 }
 world.onStartupChange = renderStartup;
@@ -7411,7 +7448,20 @@ document.querySelector("#padStartButton").addEventListener("click", () => {
 });
 
 /** Swaps the setup screen for the flight view once an aircraft is in place. */
+const FIRST_HINT_KEY = "horizon.hint.cockpit.v1";
+/** Once ever: where the cold start option and the checklist live. */
+function showFirstFlightHint() {
+  try {
+    if (localStorage.getItem(FIRST_HINT_KEY)) return;
+    localStorage.setItem(FIRST_HINT_KEY, "1");
+  } catch {
+    return;
+  }
+  setTimeout(() => showToast("Tip: Pause menu has Cold start · K opens the checklist"), 4000);
+}
+
 function enterFlight(aircraftId, modeLabel, message) {
+  showFirstFlightHint();
   startRecording(aircraftId);
   attachGhost();
   sound.start();
