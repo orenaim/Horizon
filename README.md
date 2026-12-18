@@ -1434,3 +1434,12 @@ grade, below, already close the low-level smear.)
 - Golden-hour god rays and the screen glare are dialled back (rays 0.11, glare at about half strength).
 - The night moon glint is a little stronger (soft clamp kept) and the big rivers (Colorado, Snake) draw about 1.7x wider so they read at canyon scale.
 - Headless measurements (software GL, noisy, 3-scene median): Low and Medium sit at the pre-Realism baseline; High remains slower because the atmosphere, water and cloud-shadow work is per-pixel. Auto thresholds are unchanged.
+
+
+### Close-range polish (Realism 5B)
+
+- Runway textures gain expansion joints (concrete) or saw-cut seams (asphalt), lane joints, a few cracks, and dark tyre streaks in the touchdown zones, on top of the existing rubber smudge, patches and markings. Painted into the existing canvas, so there is no extra draw cost. Collision and friction are untouched.
+- Windsocks follow the weather's wind (or a lesson's): they point downwind, hang limp in calm air, fill by about 15 kt and flutter a little.
+- Ground detail adds strata banding on steep rock faces (Grand Canyon, Moab), sastrugi ridges and sparkle on snow (Rainier, Teton) and faint ripples on beach sand. These ride on the existing detail shader and scale with the Graphics level (Low runs them at reduced strength; Off removes them).
+- Before/after screenshots are in `docs/realism-5/` (KSFO approach, KGCN takeoff, PHNL rollout, Moab wall, Rainier snowfield, Hawaii beach).
+- Not in this pass: new instanced apron vehicles and parked aircraft, perimeter fences, mown grass patterns and crop-field patches. Hold-short lines, taxiway centrelines and lit signs were already in place from earlier airport work.

@@ -231,6 +231,34 @@ function createRunwayTexture(runway) {
     context.fillRect(Math.random() * width, Math.random() * height, U(14), acrossScale * 0.7);
   }
 
+  // Expansion joints across a concrete runway, saw-cut and tar seams on
+  // asphalt, and a few meandering cracks: wear that reads at 100 ft.
+  const jointSpacing = concrete ? 25 : 60;
+  context.fillStyle = concrete ? "rgba(30,30,28,.22)" : "rgba(10,10,10,.16)";
+  for (let at = jointSpacing / 2; at < lengthM; at += jointSpacing) {
+    context.fillRect(U(at), 0, Math.max(1, U(0.12)), height);
+  }
+  if (concrete) {
+    context.fillStyle = "rgba(30,30,28,.14)";
+    for (let lane = 1; lane < Math.round(widthM / 7.5); lane += 1) {
+      context.fillRect(0, (lane * 7.5 * acrossScale), width, Math.max(1, acrossScale * 0.1));
+    }
+  }
+  context.strokeStyle = "rgba(15,15,15,.28)";
+  context.lineWidth = 1;
+  for (let i = 0; i < 14; i += 1) {
+    let x = Math.random() * width;
+    let y = Math.random() * height;
+    context.beginPath();
+    context.moveTo(x, y);
+    for (let step = 0; step < 6; step += 1) {
+      x += U(1 + Math.random() * 2.5);
+      y += (Math.random() - 0.5) * acrossScale * 0.9;
+      context.lineTo(x, y);
+    }
+    context.stroke();
+  }
+
   const paint = concrete ? "#f2f0e6" : "#eceadf";
   // Distances inside this function are metres, not world units.
   const drawEnd = (end, flip) => {
@@ -344,6 +372,19 @@ function createRunwayTexture(runway) {
     };
     smudge(threshold + 300, 230, 0.34);
     smudge(threshold + 520, 180, 0.18);
+    // Fresh tyre streaks: short dark pairs from each landing, off the centreline.
+    if (threshold + 700 < usable) {
+      for (let i = 0; i < 26; i += 1) {
+        const centre = threshold + 180 + Math.random() * 520;
+        const side = (Math.random() < 0.5 ? -1 : 1) * (2.2 + Math.random() * 4.2);
+        const long = 6 + Math.random() * 16;
+        const along = flip ? lengthM - centre : centre;
+        context.fillStyle = `rgba(14,12,10,${(0.16 + Math.random() * 0.2).toFixed(2)})`;
+        for (const gauge of [-0.6, 0.6]) {
+          context.fillRect(U(along - long / 2), V(side + gauge) - acrossScale * 0.2, U(long), acrossScale * 0.4);
+        }
+      }
+    }
     context.fillStyle = paint;
   };
 
@@ -776,6 +817,7 @@ export class AirportScenery {
     this.data = data;
     this.group = new THREE.Group();
     this.group.name = "airports";
+    this.windsocks = [];
     this.lightTexture = createLightTexture();
     this.buildingTextures = new BuildingTextures();
     // One atlas and one pair of meshes for every sign on every field.
@@ -1200,6 +1242,25 @@ export class AirportScenery {
 
   // -- Windsocks ------------------------------------------------------------
 
+  /**
+   * Points every windsock downwind and fills it with the wind: limp below
+   * about three knots, level at fifteen. `fromDegrees` is where the wind
+   * blows from, true.
+   */
+  setWind(fromDegrees, knots, time = 0) {
+    const flap = Math.sin(time * 5.1) * 0.06 + Math.sin(time * 8.7 + 1) * 0.03;
+    const fill = THREE.MathUtils.clamp((knots - 2) / 13, 0, 1);
+    // North is -z, east +x: a wind from the north blows toward +z.
+    const toward = THREE.MathUtils.degToRad(fromDegrees) + Math.PI;
+    for (const windsock of this.windsocks) {
+      windsock.rotation.y = Math.PI / 2 - toward + flap * fill;
+      const sock = windsock.userData.sock;
+      // The cone's axis lies along the pole's local +x; droop it toward the ground when limp.
+      sock.rotation.z = Math.PI / 2 + (1 - fill) * 1.25;
+      sock.position.set(m(1.8) * (0.55 + 0.45 * fill), m(4.7) - (1 - fill) * m(1.1), 0);
+    }
+  }
+
   buildWindsocks(airport, base, group) {
     const sockMaterial = new THREE.MeshStandardMaterial({
       color: 0xf06a1e,
@@ -1239,6 +1300,8 @@ export class AirportScenery {
 
       windsock.position.set(site.world[0], base, site.world[1]);
       windsock.rotation.y = Math.PI * 0.45;
+      windsock.userData.sock = sock;
+      this.windsocks.push(windsock);
       group.add(windsock);
     }
   }
