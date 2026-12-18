@@ -1533,3 +1533,10 @@ The cockpit's instruments now show the real flight; they used to be pictures.
 ## Medium and High tuning (M1 report)
 
 A real M1 measured High at 38-47 fps and Medium at 41-47 fps, barely apart. Medium kept the whole shadow pass (its cost is vertices, not map size), so it now redraws the shadow map every other frame (`shadowEvery: 2`; the plane's shadow updates at half rate), renders at pixel ratio 1.0 with a 0.9 render scale, and uses 8 wave layers. High's pixel ratio went from 1.75 to 1.5. Low is untouched. On the dev machine (Hawaii, 1000x560 at 2x, headful, 1,500 ft): High 69 -> 89 fps, Medium 133 -> 205, Low 284 -> 282. Those numbers are from a faster GPU than an M1 and are noisy; the M1 gain has to be confirmed on real hardware.
+
+## Cockpit polish
+
+- **Night cockpit lighting:** the cabin glow that keeps interiors readable after dark used to add a fraction of each surface's colour, which turned white cowls and glareshields pale grey. It is now a dim, warm amber-red lamp scaled down for pale surfaces. Instrument faces and screens keep their own backlight dimming.
+- **Phone layout:** under 600 px the start-up card sits just below the top bar, so it never covers the HUD tiles.
+- **Cold start on every aircraft.** The helicopter: battery, start, then the rotor spools up from zero (the rotor value on the HUD rises). The glider: canopy, ballast and trim, and tow-hook checks; the tug waits until they are done. Skip works at any step; the default (Skip) is unchanged. No flight-model change.
+- **First-flight tip:** one line on the very first flight about Cold start and `K` (stored in localStorage, shown once).
