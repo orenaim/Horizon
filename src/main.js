@@ -4312,6 +4312,9 @@ class FlightWorld {
     this.camera.updateProjectionMatrix();
     // The dome must stay inside the far plane or its edge shows as a blob.
     this.sky?.scale.setScalar(Math.min(1, (level.far * 0.9) / SKY_RADIUS));
+    // Medium redraws the shadow map every other frame; High and Low leave it automatic.
+    this.shadowEvery = level.shadowEvery ?? 1;
+    this.renderer.shadowMap.autoUpdate = this.shadowEvery === 1;
     const sun = this.sun;
     const shadows = level.shadowMap > 0;
     if (sun.castShadow !== shadows) sun.castShadow = shadows;
@@ -6224,6 +6227,10 @@ class FlightWorld {
     this.landingLight.update();
     this.updateCockpitGlow();
     this.updateOcean(dt);
+    if (this.shadowEvery > 1) {
+      this.shadowTick = ((this.shadowTick ?? 0) + 1) % this.shadowEvery;
+      this.renderer.shadowMap.needsUpdate = this.shadowTick === 0;
+    }
     this.renderer.render(this.scene, this.camera);
     this.perf?.frame(performance.now() - began);
   }
