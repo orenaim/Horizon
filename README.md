@@ -32,6 +32,8 @@ Open `http://127.0.0.1:5173`.
 - `P` or `Esc`: pause
 - `R`: rewind five seconds
 - Sound: on/off in the pause menu (remembered between visits)
+- `K`: pre-flight checklist (3-6 items per aircraft, each ticked from the real state); also in the pause menu
+- `Enter`: next step of the optional cold start (Pause menu "Start-up · Skip / Cold start", Skip by default)
 - Camera feel: pause menu, off by default. Adds a little head sway with G-load, a touchdown bump, engine buzz, storm buffeting, and a touch of speed in the chase view's lens. Camera only; it never changes the flight
 
 Flight school lessons use the same controls; on a touch device the instructor
@@ -1514,3 +1516,10 @@ The cockpit's instruments now show the real flight; they used to be pictures.
 - **Not done in this PR:** A380 and helicopter instruments, the F-35 helmet display, "Instrument assist" labels, and the start-up routine and checklist (PR B).
 - **Night and Low:** dials dim and warm at night; Low skips the glass sheen on the dials.
 - **Camera feel** (pause menu, off by default) drives a head offset from the measured acceleration, a touchdown bump, engine buzz and storm buffeting. Camera only: physics, missions, ghosts and replays are untouched.
+
+## Cockpit realism B: start-up and checklist
+
+- **Optional cold start.** Pause menu "Start-up" (default Skip). With "Cold start", the next ground start of a powered aircraft begins dark: battery (instruments and screens wake), magnetos or ignition, then start (about two seconds cranking, then the engine catches and the RPM spools up over a few seconds). A card with `Enter` or button steps and a "Skip start-up" button is always on screen. It only holds the engine flag, the parking brake and the cockpit power; physics, missions, challenges and replays never get a cold start. No failure modes.
+- **Checklist (`K`).** Fuel, flaps, brakes, engine, instruments, trim, gear (retractables) and the landing light at night, each ticked from the live state.
+- **Flight school lesson 9, "Start-up and checks"** (optional: it never blocks the wings or the "next lesson" flow): cold start, then clear the checklist (release the parking brake with `B`).
+- Not done: glider and helicopter start-up, "Instrument assist" labels, A380 and helicopter instruments, F-35 helmet display.

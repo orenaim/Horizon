@@ -3475,3 +3475,83 @@ h1 {
 .canopy-drops[hidden] {
   display: none;
 }
+
+/* Optional cold start and the checklist (cockpit realism B). */
+.startup-card,
+.checklist-card {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 0.75rem 1rem;
+  border-radius: 0.9rem;
+  background: rgba(10, 30, 44, 0.86);
+  color: #f6f1e6;
+  font-size: 0.875rem;
+}
+.startup-card {
+  bottom: 8rem;
+  max-width: min(26rem, calc(100vw - 2rem));
+  text-align: center;
+}
+.startup-card[hidden],
+.checklist-card[hidden] {
+  display: none;
+}
+.startup-kicker {
+  margin: 0 0 0.2rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--orange);
+}
+.startup-line {
+  margin: 0 0 0.6rem;
+}
+.startup-actions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.startup-actions button,
+.checklist-head button {
+  min-height: 2.5rem;
+  padding: 0.4rem 0.9rem;
+  border-radius: 999px;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+  background: #f6f1e6;
+  color: #0a1e2c;
+}
+.startup-actions .is-quiet,
+.checklist-head .is-quiet {
+  background: transparent;
+  color: #f6f1e6;
+  border: 1px solid rgba(246, 241, 230, 0.4);
+}
+.checklist-card {
+  top: 4.5rem;
+  min-width: min(18rem, calc(100vw - 2rem));
+}
+.checklist-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.4rem;
+}
+.checklist-card ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.checklist-card li {
+  padding: 0.2rem 0;
+  opacity: 0.75;
+}
+.checklist-card li.is-done {
+  opacity: 1;
+  color: #9be6ae;
+}

@@ -44,8 +44,8 @@ class GlassScreen {
   }
 
   /** Screens are backlit: dim them and warm them a touch in the dark so they do not glare. */
-  tint(night) {
-    this.material.color.setRGB(1 - 0.5 * night, 1 - 0.55 * night, 1 - 0.6 * night);
+  tint(night, power = 1) {
+    this.material.color.setRGB((1 - 0.5 * night) * power, (1 - 0.55 * night) * power, (1 - 0.6 * night) * power);
   }
 
   tick(dt, interval) {
@@ -73,7 +73,7 @@ export class PrimaryFlightDisplay extends GlassScreen {
   }
 
   update(dt, d, opts) {
-    this.tint(d.night);
+    this.tint(d.night, d.power);
     const k = 1 - Math.exp(-dt * 12);
     const slow = 1 - Math.exp(-dt * 6);
     if (!this.primed) {
@@ -318,7 +318,7 @@ export class MultiFunctionDisplay extends GlassScreen {
   }
 
   update(dt, d, opts) {
-    this.tint(d.night);
+    this.tint(d.night, d.power);
     if (!this.tick(dt, opts.interval * 2)) return;
     this.draw(d);
     this.texture.needsUpdate = true;
