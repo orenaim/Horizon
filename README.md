@@ -1427,6 +1427,14 @@ terrain tiles. (A ground detail texture and a land-cover
 grade, below, already close the low-level smear.)
 
 
+
+### Cumulus light (Realism 6A)
+
+- Each cumulus puff now remembers which way it faces out of its cloud and how high in it sits, and is lit in the vertex shader from the live sun: bright tops, grey blue undersides, gold tops and a mauve shade at golden hour and dusk, and a faint moonlit blue at night. The old version baked its colours from a fixed sun when the sky was built, so Light presets did not change the clouds.
+- Looking toward the sun, thin cloud edges pick up a silver lining.
+- No new draw calls, no new textures: the same instanced puffs with three more vertex attributes (about 16 bytes a puff). The per-frame light update reuses scratch colours and allocates nothing.
+- Screenshots in `docs/realism-6/`. Not in this PR: Storm anvils, lenticular and orographic clouds, valley fog, the SF marine layer rework, flying-through effects, canopy droplets and lightning (Realism 6B).
+
 ### Performance budget (Realism 5A)
 
 - Wave layers per Graphics level are now 16 / 10 / 6 (High / Medium / Low), and `waveNormal` skips layers too fine to resolve at the pixel's distance before it does any work for them.
