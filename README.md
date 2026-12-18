@@ -1456,6 +1456,14 @@ grade, below, already close the low-level smear.)
 - The Rainier and Teton summit caps use fewer, larger, softer puffs so they read as a lens rather than a scatter of blobs.
 - Screenshots in `docs/realism-6/`. Still not built in Realism 6: the SF marine-layer rework (the existing Karl fog is unchanged), cloud LOD across 1,000 to 35,000 ft, and cloud-shadow alignment with the puffs.
 
+
+### Valley fog in three valleys, stormier cells (Realism 6E)
+
+- Valley fog is now offered at Teton (the Jackson Hole floor) and Moab (the Colorado river bottom) as well as Tahoe, each with its own height and bank so the mist sits in the valley and thins toward the ridges. Same mechanism and cost as the SF fog; at Moab the flat mist meets the terrain in visible contour steps.
+- Storm cells: darker bases and brighter tops with a lifted anvil band. The cells and their anvils already existed; this is a contrast change only, and from my screenshot they still read as fairly flat blue-grey shapes.
+- The SF marine layer is unchanged (Karl's fog already has a bank, a gold top and an edge).
+- Not built: cloud-shadow alignment with the puffs, and cloud LOD across 1,000 to 35,000 ft.
+
 ### Performance budget (Realism 5A)
 
 - Wave layers per Graphics level are now 16 / 10 / 6 (High / Medium / Low), and `waveNormal` skips layers too fine to resolve at the pixel's distance before it does any work for them.
