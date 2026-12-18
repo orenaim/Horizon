@@ -1,6 +1,6 @@
 {
   "source": "USGS NAIP Plus orthoimagery via The National Map (public domain)",
-  "generated": "2026-12-15",
+  "generated": "2026-12-18",
   "layers": [
     {
       "kind": "ground",
@@ -385,6 +385,72 @@
         -4514.88,
         -2555.96,
         -4230.33
+      ]
+    },
+    {
+      "kind": "ground",
+      "region": "new-york",
+      "name": "new-york",
+      "bounds": [
+        -2530.9149664325437,
+        -2504.7000000000157,
+        2530.9149664325437,
+        2504.7000000000157
+      ]
+    },
+    {
+      "kind": "ground",
+      "region": "new-york",
+      "name": "new-york-far",
+      "bounds": [
+        -10950,
+        -10950,
+        10950,
+        10950
+      ]
+    },
+    {
+      "kind": "airport",
+      "region": "new-york",
+      "name": "KJFK",
+      "bounds": [
+        1404.45,
+        586.14,
+        2157.77,
+        1236.57
+      ]
+    },
+    {
+      "kind": "airport",
+      "region": "new-york",
+      "name": "KLGA",
+      "bounds": [
+        878.73,
+        -762.38,
+        1295.55,
+        -402.03
+      ]
+    },
+    {
+      "kind": "airport",
+      "region": "new-york",
+      "name": "KEWR",
+      "bounds": [
+        -1678.41,
+        112.28,
+        -1230.31,
+        661.7
+      ]
+    },
+    {
+      "kind": "airport",
+      "region": "new-york",
+      "name": "KTEB",
+      "bounds": [
+        -683.08,
+        -1587.9,
+        -359.14,
+        -1175.56
       ]
     }
   ]

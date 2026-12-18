@@ -79,7 +79,7 @@ function windowTextures() {
     c.fillRect(0, 0, size, size);
     for (let row = 0; row < cells; row += 1) {
       for (let col = 0; col < cells; col += 1) {
-        if (hash(col, row, 7) > 0.46) continue;
+        if (hash(col, row, 7) > 0.3) continue;
         const level = 0.5 + 0.5 * hash(col, row, 8);
         const warm = hash(col, row, 9) < 0.7;
         c.fillStyle = `rgb(${Math.round(255 * level)},${Math.round((warm ? 208 : 228) * level)},${Math.round((warm ? 140 : 226) * level)})`;
@@ -415,7 +415,7 @@ export class NewYorkScenery extends BayScenery {
     super.update(time);
     if (this.towerMaterial) {
       const night = this.world.nightLevel ?? 0;
-      this.towerMaterial.emissiveIntensity = night > 0.05 ? Math.min(1, night * 1.1) * 0.95 : 0;
+      this.towerMaterial.emissiveIntensity = night > 0.05 ? Math.min(1, night * 1.1) * 0.7 : 0;
     }
   }
 }
