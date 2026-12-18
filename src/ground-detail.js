@@ -219,7 +219,7 @@ const DETAIL_GLSL = /* glsl */ `
     // field-sized patches of crop, stubble and tilled earth, with faint rows.
     float levelGround = smoothstep(0.93, 0.985, n.y);
     float grassy = smoothstep(0.02, 0.06, g.g - g.r) * smoothstep(0.22, 0.4, l) * (1.0 - smoothstep(0.62, 0.8, l));
-    float farm = levelGround * grassy * (1.0 - forest) * (1.0 - snow) * (1.0 - rock) * (1.0 - built) * (1.0 - smoothstep(250.0, 700.0, reach)) * min(detailLevel * 1.5, 1.0) * farmland;
+    float farm = levelGround * grassy * (1.0 - forest) * (1.0 - snow) * (1.0 - rock) * (1.0 - built) * (1.0 - smoothstep(250.0, 700.0, reach)) * step(0.6, detailLevel) * farmland;
     if (farm > 0.02) {
       mat2 fieldTurn = mat2(0.94, -0.34, 0.34, 0.94);
       vec2 fieldUv = fieldTurn * vDetailWorld.xz / 16.0;
