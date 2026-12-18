@@ -3633,6 +3633,85 @@ class FlightWorld {
     this.scene.add(this.clouds);
   }
 
+  /**
+   * Lens-shaped caps stacked over the summits of Rainier and the Grand Teton:
+   * the smooth, still clouds that form where moist wind is lifted over a peak.
+   * Built once per area from the cloud puff atlas, flattened and wide, and lit
+   * like the cumulus. They do not drift.
+   */
+  ensureLenticulars() {
+    const peaks = {
+      rainier: { lat: 46.8523, lon: -121.7603 },
+      "grand-teton": { lat: 43.7411, lon: -110.8024 },
+    };
+    const id = this.region?.id;
+    if (this.lenticularFor === id || !this.terrainMetadata) return;
+    this.lenticularFor = id;
+    if (this.lenticular) {
+      this.scene.remove(this.lenticular);
+      this.lenticular.geometry.dispose();
+      this.lenticular.material.dispose();
+      this.lenticular = null;
+    }
+    const peak = peaks[id];
+    if (!peak) return;
+    const at = landmarkToWorld(this.terrainMetadata, peak);
+    const top = Math.max(this.getTerrainHeight(at.x, at.z), 0);
+    const centres = [];
+    const offsets = [];
+    const scales = [];
+    const tints = [];
+    const normals = [];
+    const rises = [];
+    const cells = [];
+    const flips = [];
+    const caps = 3;
+    for (let c = 0; c < caps; c += 1) {
+      const height = top + 16 + c * 14;
+      const width = 120 - c * 26;
+      const puffs = 36;
+      for (let p = 0; p < puffs; p += 1) {
+        const angle = Math.random() * Math.PI * 2;
+        const radial = Math.sqrt(Math.random()) * width * 0.5;
+        centres.push(at.x, height, at.z);
+        offsets.push(Math.cos(angle) * radial, (Math.random() - 0.5) * 3, Math.sin(angle) * radial * 0.7);
+        const size = width * (0.32 + Math.random() * 0.2);
+        scales.push(size, size * 0.26);
+        tints.push(1, 1, 1);
+        normals.push(0, 1, 0);
+        rises.push(0.55 + Math.random() * 0.3);
+        const variant = Math.floor(Math.random() * 4);
+        cells.push((variant % 2) * 0.5, Math.floor(variant / 2) * 0.5);
+        flips.push(Math.random() < 0.5 ? -1 : 1);
+      }
+    }
+    const quad = new THREE.PlaneGeometry(1, 1);
+    const geometry = new THREE.InstancedBufferGeometry();
+    geometry.index = quad.index;
+    geometry.setAttribute("position", quad.attributes.position);
+    geometry.setAttribute("uv", quad.attributes.uv);
+    const instanced = (values, size) => new THREE.InstancedBufferAttribute(new Float32Array(values), size);
+    geometry.setAttribute("instanceCentre", instanced(centres, 3));
+    geometry.setAttribute("instanceOffset", instanced(offsets, 3));
+    geometry.setAttribute("instanceScale", instanced(scales, 2));
+    geometry.setAttribute("instanceTint", instanced(tints, 3));
+    geometry.setAttribute("instanceNormal", instanced(normals, 3));
+    geometry.setAttribute("instanceRise", instanced(rises, 1));
+    geometry.setAttribute("instanceCell", instanced(cells, 2));
+    geometry.setAttribute("instanceFlip", instanced(flips, 1));
+    geometry.instanceCount = flips.length;
+    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(at.x, top + 60, at.z), 400);
+    // Its own copy of the material, so it can stay put while the cumulus drift.
+    const material = this.clouds.material.clone();
+    material.uniforms.drift.value = new THREE.Vector2();
+    material.uniforms.span.value = 1e6;
+    this.lenticular = new THREE.Mesh(geometry, material);
+    this.lenticular.frustumCulled = false;
+    this.lenticular.renderOrder = 2;
+    this.lenticular.visible = !this.weather.preset?.hideCumulus;
+    this.scene.add(this.lenticular);
+  }
+
   /** Points the cumulus puffs' light at the live sun (or moon), and warms or cools it with the hour. */
   updateCloudLight(direction) {
     if (!this.clouds) return;
@@ -3648,6 +3727,16 @@ class FlightWorld {
     u.puffSunColor.value.copy(c.nightColour).lerp(c.dayColour, day);
     u.puffShadeColor.value.copy(c.nightShade).lerp(c.dayShade, day);
     u.puffStrength.value = 1;
+    this.ensureLenticulars();
+    if (this.lenticular) {
+      const l = this.lenticular.material.uniforms;
+      l.puffSun.value.copy(u.puffSun.value);
+      l.puffSunColor.value.copy(u.puffSunColor.value);
+      l.puffShadeColor.value.copy(u.puffShadeColor.value);
+      l.cloudTint.value.copy(u.cloudTint.value);
+      l.puffStrength.value = 1;
+      this.lenticular.visible = this.clouds.visible;
+    }
   }
 
   updateClouds(dt) {
@@ -5710,7 +5799,7 @@ class FlightWorld {
     if (!this.canopyDrops) this.canopyDrops = new CanopyDrops();
     this.canopyDrops.update(
       dt,
-      Math.min(1, Math.max(this.weather.rain, this.weather.inCloud * 0.7)),
+      Math.min(1, Math.max(this.weather.rain, this.weather.inCloud * 0.7, this.weather.id === "overcast" && this.state.position.y > 0 ? 0.3 : 0)),
       Math.min(1, this.state.velocity / 60),
       this.cameraMode === "cockpit" && this.running && !this.paused && this.weather.active,
     );
