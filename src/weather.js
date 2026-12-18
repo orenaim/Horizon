@@ -77,7 +77,12 @@ export const WEATHER = [
     id: "valley-fog",
     label: "Valley fog",
     blurb: "Dawn mist fills the basin",
-    areas: ["tahoe"],
+    areas: ["tahoe", "grand-teton", "moab"],
+    // Where the mist sits differs by valley: the lake, the Jackson Hole floor, the Colorado river bottom.
+    deckByArea: {
+      "grand-teton": { base: -138, depth: 16, bank: { lat: 43.65, lon: -110.72, inner: 600, outer: 1500 } },
+      moab: { base: -128, depth: 14, bank: { lat: 38.58, lon: -109.55, inner: 350, outer: 900 } },
+    },
     wind: { kt: 3, gust: 1, offset: 0 },
     turb: 0.08,
     deck: {
@@ -278,7 +283,7 @@ const CELL_FRAGMENT = /* glsl */ `
     vec4 texel = texture2D(map, vUv);
     float a = texel.a * 0.95;
     if (a < 0.004) discard;
-    vec3 col = mix(underColor, topColor, vShade) * texel.r + vec3(flash) * 0.8;
+    vec3 col = mix(underColor, topColor, smoothstep(0.08, 0.95, vShade)) * (0.85 + 0.3 * smoothstep(0.7, 1.0, vShade)) * texel.r + vec3(flash) * 0.8;
     gl_FragColor = vec4(col, a);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -373,6 +378,8 @@ export class Weather {
     let preset = weatherById(id);
     // Area-only weather (the San Francisco fog) is clear anywhere else.
     if (preset.areas && !preset.areas.includes(this.world.region?.id)) preset = WEATHER[0];
+    const local = preset.deckByArea?.[this.world.region?.id];
+    if (local) preset = { ...preset, deck: { ...preset.deck, ...local } };
     this.id = preset.id;
     this.preset = preset;
     this.windOverride = windFrom ?? null;
@@ -702,8 +709,8 @@ export class Weather {
     }
     if (this.cells) {
       const u = this.cells.material.uniforms;
-      u.topColor.value.copy(top).multiplyScalar(0.85);
-      u.underColor.value.copy(under).multiplyScalar(0.35);
+      u.topColor.value.copy(top).multiplyScalar(1.0);
+      u.underColor.value.copy(under).multiplyScalar(0.22);
     }
   }
 
