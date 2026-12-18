@@ -1441,6 +1441,13 @@ grade, below, already close the low-level smear.)
 - In the cockpit view, rain and flying through cloud bead up on the glass: a small canvas (at most 70 drops, drawn only while wet, hidden otherwise) of droplets that slide, then streak back and up as airspeed rises, and run off. It is a picture on the glass and changes nothing about the flight. Storm already had dark cells with anvils, lightning flashes in sky, fog and cloud, thunder and a fade inside cloud; those are untouched.
 - Not built yet in Realism 6: mountain lenticular clouds, valley fog, the SF marine layer rework, cloud LOD at altitude, and aligning cloud shadows with the puffs.
 
+
+### Summit caps (Realism 6C)
+
+- Rainier and the Grand Teton get a stack of three flattened, lens-shaped caps over the summit (about 100 puffs, one instanced draw), lit like the cumulus and not drifting. They hide with the cumulus in Overcast and Storm. Screenshots: `docs/realism-6/rainier-cap.jpg`, `teton-cap.jpg`.
+- Overcast now puts a light wetness on the cockpit glass under the deck (it had none unless it rained or you were inside cloud).
+- Still not built in Realism 6: valley fog, the SF marine layer rework, cloud LOD at altitude, cloud-shadow alignment with the puffs.
+
 ### Performance budget (Realism 5A)
 
 - Wave layers per Graphics level are now 16 / 10 / 6 (High / Medium / Low), and `waveNormal` skips layers too fine to resolve at the pixel's distance before it does any work for them.
