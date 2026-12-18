@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { buildC172Exterior, buildMaterials } from "./c172-exterior.js";
+import { InstrumentPanel } from "./instruments.js";
 
 const DEG = THREE.MathUtils.degToRad;
 
@@ -462,10 +463,13 @@ function panelPlateTexture() {
   });
 }
 
-function addGauge(parent, x, y, radius, kind, value, materials) {
+function addGauge(parent, x, y, radius, kind, value, materials, instruments) {
+  // Live dials draw their own canvas from the sim state; anything the module
+  // does not know falls back to the old baked picture.
+  const live = instruments?.add(kind, radius > 0.04 ? 256 : 192);
   const face = new THREE.Mesh(
     new THREE.CircleGeometry(radius * 0.83, 32),
-    new THREE.MeshBasicMaterial({ map: gaugeTexture(kind, value), toneMapped: false }),
+    live ? live.material : new THREE.MeshBasicMaterial({ map: gaugeTexture(kind, value), toneMapped: false }),
   );
   face.position.set(x, y, -1.286);
   parent.add(face);
@@ -553,16 +557,18 @@ function addCockpit(aircraft, materials) {
     bezel: materials.bezel,
     metal: materials.metal,
   };
+  const instruments = new InstrumentPanel();
+  cockpit.userData.instruments = instruments;
   // 3.125-inch flight instruments scale to roughly 0.05 model units in this
   // cabin. Their old 0.075 radius made the six-pack read like dinner plates.
-  addGauge(panelAssembly, -0.265, 0.225, 0.047, "AIRSPEED", 126, gaugeMaterials);
-  addGauge(panelAssembly, -0.15, 0.225, 0.047, "ATTITUDE", 0, gaugeMaterials);
-  addGauge(panelAssembly, -0.035, 0.225, 0.047, "ALT", 218, gaugeMaterials);
-  addGauge(panelAssembly, -0.265, 0.105, 0.047, "TURN", 90, gaugeMaterials);
-  addGauge(panelAssembly, -0.15, 0.105, 0.047, "HEADING", 35, gaugeMaterials);
-  addGauge(panelAssembly, -0.035, 0.105, 0.047, "VSI", 96, gaugeMaterials);
-  addGauge(panelAssembly, -0.265, -0.01, 0.032, "FUEL", 104, gaugeMaterials);
-  addGauge(panelAssembly, -0.18, -0.01, 0.032, "OIL", 72, gaugeMaterials);
+  addGauge(panelAssembly, -0.265, 0.225, 0.047, "AIRSPEED", 126, gaugeMaterials, instruments);
+  addGauge(panelAssembly, -0.15, 0.225, 0.047, "ATTITUDE", 0, gaugeMaterials, instruments);
+  addGauge(panelAssembly, -0.035, 0.225, 0.047, "ALT", 218, gaugeMaterials, instruments);
+  addGauge(panelAssembly, -0.265, 0.105, 0.047, "TURN", 90, gaugeMaterials, instruments);
+  addGauge(panelAssembly, -0.15, 0.105, 0.047, "HEADING", 35, gaugeMaterials, instruments);
+  addGauge(panelAssembly, -0.035, 0.105, 0.047, "VSI", 96, gaugeMaterials, instruments);
+  addGauge(panelAssembly, -0.265, -0.01, 0.032, "FUEL", 104, gaugeMaterials, instruments);
+  addGauge(panelAssembly, -0.18, -0.01, 0.032, "OIL", 72, gaugeMaterials, instruments);
 
   const annunciatorMaterial = makeTextPlacard("OIL  VOLTS  VAC", "#f6a23f", "#161a1b", 37);
   const annunciator = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.038), annunciatorMaterial);
@@ -685,7 +691,7 @@ function addCockpit(aircraft, materials) {
   aircraft.userData.cockpitInterior = cockpit;
   aircraft.userData.cockpitEye = new THREE.Vector3(-0.17, 0.5, -0.78);
   aircraft.userData.cockpitLook = new THREE.Vector3(-0.17, 0.56, -8);
-  return { yokeL, yokeR, throttle };
+  return { yokeL, yokeR, throttle, instruments };
 }
 
 
@@ -780,6 +786,7 @@ export function buildC172Model(modelScale = 0.1) {
     yokeR: cockpitControls.yokeR,
     throttle: cockpitControls.throttle,
   };
+  aircraft.userData.instruments = cockpitControls.instruments;
   aircraft.userData.exterior = exterior;
   aircraft.userData.modelScale = modelScale;
   aircraft.rotation.order = "YXZ";

@@ -5,6 +5,8 @@ import { asset } from "./asset.js";
 import { LIGHT_PRESETS, LandingLight, NightLights, applyLightPreset, skyUniforms } from "./daylight.js";
 import { classifyImpact, CrashEffects, CrashSequence, OUTCOME } from "./crash.js";
 import { buildC172Model } from "./c172.js";
+import { makeFlightData } from "./instruments.js";
+import { HeadUpDisplay } from "./hud.js";
 import { preloadC172, c172Source, buildC172FromModel } from "./c172-glb.js";
 import { LANDMARKS, LandmarkCallouts, landmarkToWorld } from "./landmarks.js";
 import { enableModelInspector } from "./model-inspector.js";
@@ -330,6 +332,22 @@ const AXIS_Y = new THREE.Vector3(0, 1, 0);
 
 const KNOTS_TO_WORLD = 0.0514444;
 const GRAVITY_WORLD = 0.981;
+
+const HEAD_FEEL_KEY = "horizon.cockpit.v1";
+/** Seat position and the head-motion comfort toggle (off by default), kept on this device only. */
+function loadHeadFeel() {
+  const fresh = { enabled: false, seatUp: 0, seatFwd: 0 };
+  try {
+    const saved = JSON.parse(localStorage.getItem(HEAD_FEEL_KEY) ?? "{}") ?? {};
+    return {
+      enabled: saved.enabled === true,
+      seatUp: Number.isFinite(saved.seatUp) ? THREE.MathUtils.clamp(saved.seatUp, -0.08, 0.08) : 0,
+      seatFwd: Number.isFinite(saved.seatFwd) ? THREE.MathUtils.clamp(saved.seatFwd, -0.1, 0.1) : 0,
+    };
+  } catch {
+    return fresh;
+  }
+}
 // The collective setting at which the rotor just carries the machine's weight.
 const HELI_HOVER_COLLECTIVE = 0.58;
 const CL_MAX = 1.6;
@@ -1621,6 +1639,7 @@ document.querySelector("#app").innerHTML = `
         <button id="qualityButton" type="button">Graphics · Auto</button>
         <button id="cloudsButton" type="button">Clouds · High</button>
         <button id="windCueButton" type="button">Wind cue · Lessons</button>
+        <button id="headMotionButton" type="button" aria-pressed="false">Camera feel · Off</button>
         <button id="reportButton" type="button">Copy performance report</button>
         <button id="shareButton" type="button">Share flight</button>
         <button id="heliModeButton" class="heli-only" type="button" aria-pressed="false">Handling · Stabilised</button>
@@ -1881,6 +1900,25 @@ class FlightWorld {
     // keep your eyes on the runway through the side window, and having the view
     // swing forward again on its own is the opposite of useful.
     this.cockpitView = { yaw: 0, pitch: 0, targetYaw: 0, targetPitch: 0 };
+    // Seat position and head motion: local to this browser, never part of the
+    // flight, a ghost or a replay.
+    this.headFeel = loadHeadFeel();
+    this.feel = {
+      primed: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, pitch: 0, yaw: 0,
+      lastX: 0, lastY: 0, lastZ: 0, velX: 0, velY: 0, velZ: 0, accX: 0, accY: 0, accZ: 0,
+      ox: 0, oy: 0, oz: 0, lastAirborne: false, lastSink: 0, lastHeading: 0, turnRate: 0, slip: 0, clock: 0, seatSaved: true,
+    };
+    this.feelAcc = new THREE.Vector3();
+    this.feelQuat = new THREE.Quaternion();
+    this.feelEye = new THREE.Vector3();
+    this.threshold = { x: 0, z: 0 };
+    this.flightData = makeFlightData();
+    this.instrumentOptions = { reflections: true, interval: 1 / 20 };
+    this.mapData = { base: null, west: 0, north: 0, worldWidth: 0, worldDepth: 0, airports: null, x: 0, z: 0 };
+    this.kollsman = 29.92;
+    this.navMap = null;
+    this.padSeen = false;
+    this.hud = null;
     this.reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     this.aircraftId = "c172";
     this.airportIndex = 0;
@@ -4180,8 +4218,18 @@ class FlightWorld {
       if (event.key.toLowerCase() === "b") this.toggleBrakes();
       if (event.key.toLowerCase() === "t" && this.running) this.releaseTow();
       if (event.key.toLowerCase() === "r" && this.running) rewind();
+      if (event.key.toLowerCase() === "x" && this.running && this.cameraMode === "cockpit") {
+        this.cockpitView.targetYaw = 0;
+        this.cockpitView.targetPitch = 0;
+        showToast("View centred");
+      }
     });
-    window.addEventListener("keyup", (event) => this.keys.delete(event.key.toLowerCase()));
+    window.addEventListener("keyup", (event) => {
+      const key = event.key.toLowerCase();
+      this.keys.delete(key);
+      if (["pageup", "pagedown", "home", "end"].includes(key)) this.saveHeadFeel();
+    });
+    window.addEventListener("gamepadconnected", () => { this.padSeen = true; });
   }
 
   // ---------------------------------------------------------------------
@@ -4255,6 +4303,8 @@ class FlightWorld {
         map.needsUpdate = true;
       }
     }
+    this.instrumentOptions.reflections = level.glassReflections !== false;
+    this.instrumentOptions.interval = level.instrumentInterval ?? 1 / 20;
     this.nightLights.setDensity(level.nightLights);
     this.nightLights.setStreaks(level.waterGlints ?? 1);
     this.waterUniforms.waveLayers.value = level.waveLayers ?? 24;
@@ -4679,6 +4729,8 @@ class FlightWorld {
     if (panel && this.cameraMode === "cockpit" && this.running) {
       panel.update(performance.now() / 1000, state.velocity, Math.max(0, state.position.y) * 32.8084, this.vario);
     }
+    if (this.cameraMode === "cockpit" && this.running && !this.paused) this.driveInstruments(dt);
+    this.updateHud(dt);
   }
 
   /**
@@ -5607,21 +5659,38 @@ class FlightWorld {
       const cameraResponse = orbit.dragging ? 12 : resetDue ? 4.5 : 5;
       this.camera.position.lerp(desired, 1 - Math.exp(-dt * cameraResponse));
       this.camera.lookAt(orbitAnchor);
+      // A hint of speed in the lens when camera feel is on; cosmetic only.
+      const wantFov = 58 + (this.headFeel.enabled ? THREE.MathUtils.clamp(this.state.velocity / spec.maxSpeed, 0, 1) * 6 : 0);
+      if (Math.abs(this.camera.fov - wantFov) > 0.05) {
+        this.camera.fov += (wantFov - this.camera.fov) * Math.min(1, dt * 2);
+        this.camera.updateProjectionMatrix();
+      }
     } else if (this.plane.userData.cockpitEye) {
       this.plane.updateMatrixWorld(true);
       const view = this.cockpitView;
-      const settle = 1 - Math.exp(-dt * 14);
-      view.yaw = THREE.MathUtils.lerp(view.yaw, view.targetYaw, settle);
-      view.pitch = THREE.MathUtils.lerp(view.pitch, view.targetPitch, settle);
+      const glance = this.readGlance(dt);
+      const settle = 1 - Math.exp(-dt * (glance.active ? 16 : 14));
+      view.yaw = THREE.MathUtils.lerp(view.yaw, view.targetYaw + glance.yaw, settle);
+      view.pitch = THREE.MathUtils.lerp(view.pitch, view.targetPitch + glance.pitch, settle);
+      this.updateHeadFeel(dt);
+      const feel = this.feel;
+      const comfort = this.headFeel.enabled;
 
-      const eye = this.plane.userData.cockpitEye;
+      const base = this.plane.userData.cockpitEye;
+      // Seat position and (when comfort allows) the head's own motion, in the
+      // aircraft's axes: x right, y up, z aft.
+      const eye = this.feelEye.copy(base);
+      eye.x += comfort ? feel.ox : 0;
+      eye.y += this.headFeel.seatUp + (comfort ? feel.oy : 0);
+      eye.z -= this.headFeel.seatFwd;
+      eye.z += comfort ? feel.oz : 0;
       // Swing the line of sight about the eye in body axes, so "left" means the
       // left window whatever attitude the aircraft is in. Pitch first about the
       // body lateral axis, then yaw about the body vertical: the same order a
       // head turns, and it keeps the horizon level as you look around.
-      const sight = this.plane.userData.cockpitLook.clone().sub(eye)
-        .applyAxisAngle(AXIS_X, view.pitch)
-        .applyAxisAngle(AXIS_Y, view.yaw);
+      const sight = this.plane.userData.cockpitLook.clone().sub(base)
+        .applyAxisAngle(AXIS_X, view.pitch + (comfort ? feel.pitch : 0))
+        .applyAxisAngle(AXIS_Y, view.yaw + (comfort ? feel.yaw : 0));
 
       const cockpit = this.plane.localToWorld(eye.clone());
       const look = this.plane.localToWorld(eye.clone().add(sight));
@@ -5639,6 +5708,213 @@ class FlightWorld {
       look.y += Math.sin(this.state.pitch) * 4;
       this.camera.up.set(-Math.sin(this.state.roll), Math.cos(this.state.roll), 0);
       this.camera.lookAt(look);
+    }
+  }
+
+  /** Held keys and the right stick glance the head about without disturbing a dragged view. */
+  readGlance(dt) {
+    const out = this.glanceOut ??= { yaw: 0, pitch: 0, active: false };
+    const keys = this.keys;
+    let yaw = 0;
+    let pitch = 0;
+    let active = false;
+    if (keys.has("arrowleft")) { yaw -= 1.35; active = true; }
+    if (keys.has("arrowright")) { yaw += 1.35; active = true; }
+    if (keys.has("u")) { pitch += 0.7; active = true; }
+    // Instrument glance: look down at the panel.
+    if (keys.has("i")) { pitch -= 0.42; active = true; }
+    if (keys.has("n") && this.airports?.nearestThreshold(this.state.position.x, this.state.position.z, this.threshold)) {
+      // Quick glance: hold N to look at the nearest runway end, release to come back.
+      const state = this.state;
+      const dx = this.threshold.x - state.position.x;
+      const dz = this.threshold.z - state.position.z;
+      let relative = Math.atan2(dx, -dz) - state.heading;
+      relative = Math.atan2(Math.sin(relative), Math.cos(relative));
+      const ground = Math.max(this.getTerrainHeight(this.threshold.x, this.threshold.z), 0);
+      yaw = THREE.MathUtils.clamp(relative, -2.4, 2.4);
+      pitch = THREE.MathUtils.clamp(Math.atan2(ground - state.position.y, Math.hypot(dx, dz)) - state.pitch, -1, 0.3);
+      active = true;
+    }
+    if (this.padSeen) {
+      const pad = navigator.getGamepads?.()[0];
+      if (pad && pad.axes.length >= 4) {
+        if (Math.abs(pad.axes[2]) > 0.2) { yaw += pad.axes[2] * 2.2; active = true; }
+        if (Math.abs(pad.axes[3]) > 0.2) { pitch -= pad.axes[3] * 0.9; active = true; }
+      }
+    }
+    // Seat: Page Up / Page Down for height, Home / End for forward and back.
+    const head = this.headFeel;
+    const step = dt * 0.05;
+    if (keys.has("pageup")) { head.seatUp = THREE.MathUtils.clamp(head.seatUp + step, -0.08, 0.08); this.feel.seatSaved = false; }
+    if (keys.has("pagedown")) { head.seatUp = THREE.MathUtils.clamp(head.seatUp - step, -0.08, 0.08); this.feel.seatSaved = false; }
+    if (keys.has("home")) { head.seatFwd = THREE.MathUtils.clamp(head.seatFwd + step, -0.1, 0.1); this.feel.seatSaved = false; }
+    if (keys.has("end")) { head.seatFwd = THREE.MathUtils.clamp(head.seatFwd - step, -0.1, 0.1); this.feel.seatSaved = false; }
+    out.yaw = yaw;
+    out.pitch = pitch;
+    out.active = active;
+    return out;
+  }
+
+  saveHeadFeel() {
+    this.feel.seatSaved = true;
+    try {
+      localStorage.setItem(HEAD_FEEL_KEY, JSON.stringify(this.headFeel));
+    } catch {
+      // Still applies for this visit.
+    }
+  }
+
+  /**
+   * The head's own motion in the cockpit: it lags a little behind the
+   * aircraft's acceleration (pulled down in a turn or pull-up, thrown aside by
+   * a skid, shaken by a touchdown, the engine and storm air). Entirely a camera
+   * effect measured from the flight, off unless "Head motion" is on.
+   */
+  updateHeadFeel(dt) {
+    const f = this.feel;
+    if (!this.headFeel.enabled || dt <= 0) {
+      if (f.primed) {
+        f.primed = false;
+        f.x = f.y = f.z = f.vx = f.vy = f.vz = 0;
+        f.ox = f.oy = f.oz = f.pitch = f.yaw = 0;
+      }
+      return;
+    }
+    const step = Math.min(dt, 0.05);
+    const state = this.state;
+    const pos = state.position;
+    if (!f.primed) {
+      f.lastX = pos.x; f.lastY = pos.y; f.lastZ = pos.z;
+      f.velX = f.velY = f.velZ = 0;
+      f.accX = f.accY = f.accZ = 0;
+      f.lastAirborne = this.airborne;
+      f.primed = true;
+      return;
+    }
+    const vx = (pos.x - f.lastX) / step;
+    const vy = (pos.y - f.lastY) / step;
+    const vz = (pos.z - f.lastZ) / step;
+    f.lastX = pos.x; f.lastY = pos.y; f.lastZ = pos.z;
+    const clampA = (v) => THREE.MathUtils.clamp(v, -60, 60);
+    const lp = Math.min(1, step * 9);
+    f.accX += (clampA((vx - f.velX) / step) - f.accX) * lp;
+    f.accY += (clampA((vy - f.velY) / step) - f.accY) * lp;
+    f.accZ += (clampA((vz - f.velZ) / step) - f.accZ) * lp;
+    f.velX = vx; f.velY = vy; f.velZ = vz;
+
+    // Proper acceleration (what the seat feels), in the aircraft's axes, in g.
+    const a = this.feelAcc.set(f.accX, f.accY + GRAVITY_WORLD, f.accZ);
+    this.plane.getWorldQuaternion(this.feelQuat).invert();
+    a.applyQuaternion(this.feelQuat).multiplyScalar(1 / GRAVITY_WORLD);
+    a.y -= 1;
+    const clamp = THREE.MathUtils.clamp;
+    const tx = clamp(-a.x * 0.03, -0.05, 0.05);
+    const ty = clamp(-a.y * 0.022, -0.045, 0.045);
+    const tz = clamp(-a.z * 0.02, -0.04, 0.04);
+
+    // Touchdown: a short jolt scaled by how hard the wheels arrived.
+    if (this.airborne) f.lastSink = state.verticalSpeed * 10;
+    else if (f.lastAirborne) f.vy -= clamp(Math.abs(f.lastSink) * 0.12, 0.05, 0.5);
+    f.lastAirborne = this.airborne;
+
+    const w = 8;
+    const damp = 2 * 0.45 * w;
+    f.vx += (w * w * (tx - f.x) - damp * f.vx) * step;
+    f.vy += (w * w * (ty - f.y) - damp * f.vy) * step;
+    f.vz += (w * w * (tz - f.z) - damp * f.vz) * step;
+    f.x += f.vx * step;
+    f.y += f.vy * step;
+    f.z += f.vz * step;
+
+    f.clock += step;
+    const t = f.clock;
+    const spec = AIRCRAFT[this.aircraftId];
+    const running = state.engineRunning && !spec.glider ? 1 : 0;
+    const buzz = running * (0.0003 + 0.0006 * clamp(state.throttle, 0, 1));
+    const buffet = clamp(this.weather?.rain ?? 0, 0, 1) * clamp(state.velocity / 120, 0.2, 1);
+    f.ox = f.x + Math.sin(t * 143) * buzz + buffet * 0.004 * (Math.sin(t * 9.1) + 0.7 * Math.sin(t * 14.3 + 1.3));
+    f.oy = f.y + Math.sin(t * 187 + 0.6) * buzz + buffet * 0.005 * (Math.sin(t * 7.7 + 0.4) + 0.6 * Math.sin(t * 12.9));
+    f.oz = f.z;
+    f.pitch = ty * 0.5 + buffet * 0.004 * Math.sin(t * 8.3);
+    f.yaw = -tx * 0.3 + buffet * 0.004 * Math.sin(t * 6.7 + 2);
+  }
+
+  /** The F-35's head-up display: shown in its cockpit view only. */
+  updateHud(dt) {
+    const wanted = this.running && !this.paused && this.cameraMode === "cockpit" && AIRCRAFT[this.aircraftId].code === "F-35";
+    if (!wanted) {
+      this.hud?.show(false);
+      return;
+    }
+    this.hud ??= new HeadUpDisplay(this.renderer.domElement);
+    const fresh = !this.hud.shown;
+    this.hud.show(true);
+    if (fresh) this.driveInstruments(0);
+    this.hud.update(dt, this.flightData, this.camera, this.plane, this.state.gamma * 180 / Math.PI);
+  }
+
+  /** Fills the shared FlightData from the real sim state and redraws the cockpit's live dials and screens. */
+  driveInstruments(dt) {
+    const ud = this.plane.userData;
+    const gauges = ud.instruments;
+    const glass = ud.glass;
+    const hudOn = this.hud?.shown;
+    if (!gauges && !glass && !hudOn) return;
+    const state = this.state;
+    const spec = AIRCRAFT[this.aircraftId];
+    const d = this.flightData;
+    const f = this.feel;
+    const toDeg = 180 / Math.PI;
+    d.speedKt = state.velocity;
+    d.altFt = Math.max(0, state.position.y) * 32.8084;
+    d.pitchDeg = state.pitch * toDeg;
+    // The sim's roll is negative to the right; the instruments want right positive.
+    d.rollDeg = -state.roll * toDeg;
+    d.headingDeg = (((state.heading * toDeg) % 360) + 360) % 360;
+    // Turn rate from the heading change, smoothed; the ball from what a
+    // coordinated turn at this bank and speed would need.
+    if (dt > 0) {
+      const change = Math.atan2(Math.sin(state.heading - f.lastHeading), Math.cos(state.heading - f.lastHeading));
+      const rate = (change / Math.min(dt, 0.1)) * toDeg;
+      f.turnRate += (THREE.MathUtils.clamp(rate, -30, 30) - f.turnRate) * Math.min(1, dt * 6);
+      const speed = Math.max(20, state.velocity) * 0.5144;
+      const want = Math.tan(THREE.MathUtils.clamp(-state.roll, -1.2, 1.2)) - (speed * f.turnRate / toDeg) / 9.81;
+      f.slip += (THREE.MathUtils.clamp(want, -0.2, 0.2) - f.slip) * Math.min(1, dt * 4);
+    }
+    f.lastHeading = state.heading;
+    d.turnRate = f.turnRate;
+    d.slip = f.slip;
+    d.vsiFpm = (spec.glider ? this.vario : state.verticalSpeed * 10) * 196.85;
+    const throttle = THREE.MathUtils.clamp(state.throttle, 0, 1);
+    d.throttle = throttle;
+    d.engineOn = Boolean(state.engineRunning) && !spec.glider;
+    d.rpm = d.engineOn ? 800 + 1900 * Math.pow(throttle, 0.8) : 0;
+    d.fuelFrac = spec.fuelCapacity ? THREE.MathUtils.clamp(state.fuel / spec.fuelCapacity, 0, 1) : 0;
+    d.oilPsi = d.engineOn ? 38 + 52 * THREE.MathUtils.clamp(d.rpm / 2700, 0, 1) : 0;
+    d.night = this.nightLevel ?? 0;
+    // Kollsman knob: [ lowers, ] raises.
+    if (this.keys.has("[")) this.kollsman = Math.max(28.5, this.kollsman - dt * 0.3);
+    if (this.keys.has("]")) this.kollsman = Math.min(31, this.kollsman + dt * 0.3);
+    d.kollsman = Math.round(this.kollsman * 100) / 100;
+
+    const options = this.instrumentOptions;
+    gauges?.update(dt, d, options);
+    if (glass) {
+      const nav = this.navMap;
+      if (nav?.ready && nav.mapBounds) {
+        const map = this.mapData;
+        const [west, north, east, south] = nav.mapBounds;
+        map.base = nav.baseCanvas;
+        map.west = west;
+        map.north = north;
+        map.worldWidth = east - west;
+        map.worldDepth = south - north;
+        map.airports = AIRPORTS;
+        map.x = state.position.x;
+        map.z = state.position.z;
+        glass.mfd?.setMap(map);
+      }
+      for (let i = 0; i < glass.screens.length; i += 1) glass.screens[i].update(dt, d, options);
     }
   }
 
@@ -6116,6 +6392,7 @@ const mapOverlay = document.querySelector("#mapOverlay");
 const closeMapButton = document.querySelector("#closeMapButton");
 const toast = document.querySelector("#toast");
 const flightMap = new FlightMap(world, document.querySelector("#miniMapCanvas"), document.querySelector("#fullMapCanvas"));
+world.navMap = flightMap;
 const landmarkCallouts = new LandmarkCallouts(world, document.querySelector("#landmarkCallout"), () => AIRPORTS);
 landmarkCallouts.onShow = (place) => {
   school.landmarkSeen(place.name);
@@ -6744,6 +7021,17 @@ let windCueMode = (() => {
     return "lessons";
   }
 })();
+const headMotionButton = document.querySelector("#headMotionButton");
+function updateHeadMotionButton() {
+  headMotionButton.textContent = `Camera feel · ${world.headFeel.enabled ? "On" : "Off"}`;
+  headMotionButton.setAttribute("aria-pressed", String(world.headFeel.enabled));
+}
+updateHeadMotionButton();
+headMotionButton.addEventListener("click", () => {
+  world.headFeel.enabled = !world.headFeel.enabled;
+  world.saveHeadFeel();
+  updateHeadMotionButton();
+});
 const windCueButton = document.querySelector("#windCueButton");
 function updateWindCueButton() {
   windCueButton.textContent = `Wind cue · ${{ lessons: "Lessons", on: "On", off: "Off" }[windCueMode]}`;

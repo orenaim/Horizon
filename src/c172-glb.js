@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { asset } from "./asset.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { attachGlassScreens } from "./glass.js";
 
 /**
  * Loads the NLM Cessna 172SP and makes it flyable.
@@ -384,5 +385,27 @@ export function buildC172FromModel(source, modelScale = 0.1) {
   // The interior is part of the model rather than a separate group, so the
   // airframe stays drawn in the cockpit view instead of being switched out.
   aircraft.userData.interiorBuiltIn = true;
+  addLiveScreens(aircraft, model);
   return aircraft;
+}
+
+/**
+ * The file's PFD and MFD are one photograph on two quads. Swap them for live
+ * screens on the same quads, so the glass shows the real flight: the quads
+ * are found by fingerprint (the only 8-vertex mesh on the panel photo
+ * material) and their corners are measured in the aircraft's own metres.
+ */
+const SCREEN_QUADS = [
+  { kind: "pfd", x: [-0.3062, -0.1168], y: [0.0344, 0.2073], z: -2.2632 },
+  { kind: "mfd", x: [0.0427, 0.2321], y: [0.0344, 0.2073], z: -2.2632 },
+];
+
+function addLiveScreens(aircraft, model) {
+  let photo = null;
+  model.traverse((node) => {
+    if (node.isMesh && node.material?.name === "Material.007" && node.geometry.attributes.position.count === 8) photo = node;
+  });
+  if (!photo) return;
+  photo.visible = false;
+  attachGlassScreens(aircraft, SCREEN_QUADS, "C172 glass screen");
 }

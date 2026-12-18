@@ -27,9 +27,12 @@ Open `http://127.0.0.1:5173`.
 - `C`: cockpit/chase camera
 - `L`: landing light on or off (dusk and night only)
 - Drag: look around (chase orbits the aircraft, cockpit turns your head)
+- Cockpit view: hold `←` / `→` to glance left or right, `U` to glance up, `I` to look down at the instruments, `N` to look at the nearest runway (release to come back), `X` to centre the view; a gamepad's right stick looks around. `Page Up` / `Page Down` and `Home` / `End` move the seat up, down, forward and back (remembered on this device)
+- Altimeter setting (C172): `[` / `]` turn the Kollsman knob (the dial and the PFD baro readout follow)
 - `P` or `Esc`: pause
 - `R`: rewind five seconds
 - Sound: on/off in the pause menu (remembered between visits)
+- Camera feel: pause menu, off by default. Adds a little head sway with G-load, a touchdown bump, engine buzz, storm buffeting, and a touch of speed in the chase view's lens. Camera only; it never changes the flight
 
 Flight school lessons use the same controls; on a touch device the instructor
 names the on-screen buttons instead of keys.
@@ -1490,3 +1493,16 @@ grade, below, already close the low-level smear.)
 - Farmland (Teton, Moab and Oahu only; elsewhere the photograph's scrub and forest read as patches): flat, clearly green ground that is not forest, rock, snow or town breaks into field-sized patches of crop, stubble and tilled earth with faint rows, fading out by about 7 km.
 - Rocky shores: dark boulders over beach sand on the Hawaii and SF coasts.
 - Not built: mown-grass stripes. The airport data has no grass runways to put them on, and the infield grass comes from the photograph.
+
+## Cockpit realism A: look around, live instruments, camera feel
+
+The cockpit's instruments now show the real flight; they used to be pictures.
+
+- **Instruments read the sim.** One shared `FlightData` object (speed, altitude, attitude, heading, turn rate and slip, vertical speed, throttle, fuel, plus a derived RPM and oil pressure, because the engine model has none) is filled once a frame in the cockpit view and read by every display. Each dial or screen is a small canvas texture redrawn at up to 20 Hz (15 on Medium, 10 on Low), only in the cockpit view, with no per-frame allocation. Needles follow the value through a damped spring, so they have a little weight and never jump.
+- **C172:** the model's PFD and MFD photograph is replaced by a live PFD (attitude, speed tape with green/yellow bands, altitude tape with the Kollsman setting, heading strip, vertical speed) and an MFD (engine strip and a heading-up moving map drawn from the nav map, with airports and runways). A built six-pack (airspeed with coloured arcs, attitude, altimeter with Kollsman window, turn coordinator, heading, vertical speed, tachometer, fuel, oil) is used for the stand-in cockpit when the downloaded model is not loaded.
+- **TBM:** both PFDs and the MFD are live (power and fuel strip rather than piston gauges).
+- **F-35:** a conformal green head-up display over the cockpit view: pitch ladder, horizon, flight path marker, speed, altitude, vertical speed and heading tape.
+- **Glider:** keeps its live airspeed, altitude and vario dials (unchanged).
+- **Not done in this PR:** A380 and helicopter instruments, the F-35 helmet display, "Instrument assist" labels, and the start-up routine and checklist (PR B).
+- **Night and Low:** dials dim and warm at night; Low skips the glass sheen on the dials.
+- **Camera feel** (pause menu, off by default) drives a head offset from the measured acceleration, a touchdown bump, engine buzz and storm buffeting. Camera only: physics, missions, ghosts and replays are untouched.
