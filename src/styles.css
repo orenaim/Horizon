@@ -3555,3 +3555,8 @@ h1 {
   opacity: 1;
   color: #9be6ae;
 }
+@media (max-width: 600px) {
+  .startup-card {
+    bottom: 9.5rem;
+  }
+}
