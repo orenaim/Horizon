@@ -5499,6 +5499,21 @@ class FlightWorld {
     this.sun.target.position.set(focus.x, focus.y, focus.z);
     this.sun.target.updateMatrixWorld();
     if (this.sky) this.sky.position.copy(this.camera.position);
+    if (this.airports) {
+      // Windsocks follow the weather's wind (or a lesson's): downwind, filling with speed.
+      let vx = 0;
+      let vz = 0;
+      if (this.lessonWind) {
+        vx = this.lessonWind.x;
+        vz = this.lessonWind.z;
+      } else if (this.weather?.active) {
+        vx = this.weather.windVelocity.x;
+        vz = this.weather.windVelocity.y;
+      }
+      const knots = (Math.hypot(vx, vz) * 10) / 0.5144;
+      const toward = Math.atan2(vx, -vz);
+      this.airports.setWind(THREE.MathUtils.radToDeg(toward) + 180, knots, this.waterUniforms.waterTime.value);
+    }
     // The haze leans toward wherever the light is: the glow's own direction
     // when a Light preset places one, otherwise the sun.
     if (this.scene.fog?.setSun) {
