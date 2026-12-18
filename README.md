@@ -1523,3 +1523,9 @@ The cockpit's instruments now show the real flight; they used to be pictures.
 - **Checklist (`K`).** Fuel, flaps, brakes, engine, instruments, trim, gear (retractables) and the landing light at night, each ticked from the live state.
 - **Flight school lesson 9, "Start-up and checks"** (optional: it never blocks the wings or the "next lesson" flow): cold start, then clear the checklist (release the parking brake with `B`).
 - Not done: glider and helicopter start-up, "Instrument assist" labels, A380 and helicopter instruments, F-35 helmet display.
+
+## Cockpit realism C: instrument-scan lesson and smoother valley fog
+
+- **Flight school lesson 10, "Fly by the instruments"** (optional): starts in the cockpit view 350 ft low and 40 degrees off; use the PFD tapes and heading strip to hold 3,000 ft and 090 within 100 ft and 5 degrees for 20 seconds. Does not affect wings or the Next lesson flow.
+- **Valley fog edge:** the stacked fog layers no longer leave terrace-like contour lines on slopes (patchy density breaks the lines; Moab uses 10 lighter layers). Applies to every fog bank (Tahoe, Teton, Moab, SF).
+- Narrow screens: the cold-start card sits higher so it no longer covers the speed and altitude tiles.
