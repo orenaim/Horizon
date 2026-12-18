@@ -2479,7 +2479,7 @@ class FlightWorld {
       this.life.build(region, airportData?.airports ?? []);
       if (region.scenery) {
         this.bayScenery.setDetail(this.graphicsLevel?.life ?? 1);
-        this.bayScenery.build(region, this.terrainMetadata, region.scenery);
+        this.bayScenery.build(region, this.terrainMetadata, asset(region.scenery));
       }
       updateAirport();
       // The navigation map is drawn from the elevation grids, so it has to be
