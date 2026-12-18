@@ -498,6 +498,21 @@ const WATER_GLSL = /* glsl */ `
     for (int i = 0; i < 24; i++) {
       float fi = float(i);
       if (fi >= waveLayers) break;
+      // A wave too fine for the pixel to resolve only adds roughness to the
+      // glint; skip its trigonometry (most of a distant sea).
+      float resolved = smoothstep(3.0 * footprint, 10.0 * footprint, wavelength);
+      float base = 0.1 * scale * mix(0.25, 1.0, smoothstep(0.0, 8.0, fi));
+      float gusting = smoothstep(4.0, 12.0, fi);
+      if (resolved <= 0.0) {
+        float skipped = base * mix(1.0, gust, gusting * 0.25);
+        variance += 0.108 * skipped * skipped;
+        if (wavelength < 3.0 && wavelength > 0.3) {
+          crestSum += 0.26;
+          crestCount += 1.0;
+        }
+        wavelength *= 0.8;
+        continue;
+      }
       // Directions fan out up to about 70° either side of the wind, more widely
       // for short waves. Golden-ratio steps keep neighbouring layers from lining
       // up into a single visible grain.
@@ -511,8 +526,6 @@ const WATER_GLSL = /* glsl */ `
       float omega = sqrt(9.81 * k * 0.1);
       // The longest waves are gentle, and from altitude any steeper reads as a
       // regular corduroy. The chop follows the gusts; the long waves do not.
-      float base = 0.1 * scale * mix(0.25, 1.0, smoothstep(0.0, 8.0, fi));
-      float gusting = smoothstep(4.0, 12.0, fi);
       float steepness = base * mix(1.0, gust, gusting);
       float phase = dot(p, dir) * k - omega * time + fi * 1.7 + wander * (0.3 + fi * 0.05);
       // exp(sin − 1) sharpens the crests and flattens the troughs, the shape of
@@ -532,7 +545,6 @@ const WATER_GLSL = /* glsl */ `
         float envelope = waveNoise(group);
         steepness *= 0.15 + 1.7 * envelope * envelope;
       }
-      float resolved = smoothstep(3.0 * footprint, 10.0 * footprint, wavelength);
       slope += dir * shape * cos(phase) * steepness * resolved;
       // The glint's roughness takes the average sea, not each group and gust
       // at full strength. The glint's brightness swings with roughness, so
@@ -2101,7 +2113,7 @@ class FlightWorld {
               shafts = smoothstep(0.38, 0.9, shafts);
               float lowSun = 1.0 - smoothstep(0.04, 0.45, sunDir.y);
               float spread = pow(max(dot(d, sunDir), 0.0), 3.0);
-              color += vec3(1.0, 0.8, 0.55) * shafts * spread * lowSun * 0.2 * rayAmount * smoothstep(-0.02, 0.1, d.y);
+              color += vec3(1.0, 0.8, 0.55) * shafts * spread * lowSun * 0.11 * rayAmount * smoothstep(-0.02, 0.1, d.y);
             }
             // Thin high cirrus: fine streaks stretched along the wind, lit warm
             // on the sun's side, gone at night.
@@ -5528,7 +5540,7 @@ class FlightWorld {
         opacity: "0",
         mixBlendMode: "screen",
         zIndex: "1",
-        background: "radial-gradient(circle, rgba(255,236,200,0.5) 0%, rgba(255,205,150,0.2) 7%, rgba(255,180,120,0.06) 22%, rgba(255,180,120,0) 45%)",
+        background: "radial-gradient(circle, rgba(255,236,200,0.42) 0%, rgba(255,205,150,0.14) 6%, rgba(255,180,120,0.04) 20%, rgba(255,180,120,0) 40%)",
       });
       document.body.appendChild(glare);
       this.sunGlare = glare;
@@ -5545,7 +5557,7 @@ class FlightWorld {
       const cockpit = this.cameraMode === "cockpit" ? 1 : 0.5;
       // A low sun glares more than a high one, and cloud in front of it softens it.
       const low = 1 - THREE.MathUtils.smoothstep(sun.y, 0.1, 0.8) * 0.5;
-      opacity = THREE.MathUtils.smoothstep(facing, 0.8, 0.995) * cockpit * low * day * 0.9;
+      opacity = THREE.MathUtils.smoothstep(facing, 0.8, 0.995) * cockpit * low * day * 0.55;
     }
     if (opacity > 0.004) {
       const point = sun.multiplyScalar(5000).add(this.camera.position).project(this.camera);

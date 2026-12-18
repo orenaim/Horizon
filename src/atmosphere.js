@@ -119,7 +119,9 @@ export const CLOUD_SHADE_GLSL = /* glsl */ `
   uniform vec4 cloudShadeA;
   uniform vec4 cloudShadeB;
   float cloudShadeHash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+    vec3 q = fract(vec3(p.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
   }
   float cloudShadeNoise(vec2 p) {
     vec2 i = floor(p);
@@ -133,13 +135,19 @@ export const CLOUD_SHADE_GLSL = /* glsl */ `
     float up = cloudShadeA.y - w.y;
     if (up <= 0.0) return 1.0;
     vec2 p = (w.xz + cloudShadeB.zw * up) * cloudShadeA.z + cloudShadeB.xy;
-    float n = cloudShadeNoise(p) * 0.65 + cloudShadeNoise(p * 2.7 + 7.1) * 0.35;
+    float n = cloudShadeNoise(p);
+    // The fine octave only shows up close; far shadows are soft anyway.
+    if (dot(w - cameraPosition, w - cameraPosition) < 9000000.0) n = n * 0.65 + cloudShadeNoise(p * 2.7 + 7.1) * 0.35;
     n = (n - 0.5) * 1.6 + 0.5;
     float cover = smoothstep(cloudShadeA.w - 0.07, cloudShadeA.w + 0.07, n);
     return 1.0 - cloudShadeA.x * cover;
   }
   float cloudShadeFactor(vec3 viewPos) {
-    return cloudShadeWorld(cameraPosition + transpose(mat3(viewMatrix)) * viewPos);
+    // Far shadows vanish into the haze anyway: fade out, then skip the noise.
+    float d2 = dot(viewPos, viewPos);
+    if (d2 > 16000000.0) return 1.0;
+    float shade = cloudShadeWorld(cameraPosition + transpose(mat3(viewMatrix)) * viewPos);
+    return mix(shade, 1.0, smoothstep(6250000.0, 16000000.0, d2));
   }
 `;
 

@@ -119,7 +119,8 @@ export class Rivers {
         for (let s = 0; s < steps; s += 1) pts.push([ax + ((bx - ax) * s) / steps, az + ((bz - az) * s) / steps]);
       }
       pts.push(line.points[line.points.length - 1]);
-      const half = line.width / 2;
+      // Big rivers (the Colorado, the Snake) read thin from canyon altitude; widen them.
+      const half = (line.width >= 7.5 ? line.width * 1.7 : line.width) / 2;
       const bank = this.banks ? Math.max(0.5, line.width * 0.45) : 0;
       // Slow water runs deeper and bluer; narrow reaches show foam at the edge.
       const fast = line.width < 4 ? 1 : 0;
