@@ -101,7 +101,7 @@ export const LIGHT_PRESETS = [
     moon: 1,
     lights: 1,
     clouds: [0.07, 0.085, 0.16],
-    water: { tint: [0.02, 0.034, 0.075], glint: 0.35, foam: 0.05 },
+    water: { tint: [0.02, 0.034, 0.075], glint: 0.6, foam: 0.05 },
     exposure: 1.15,
   },
 ];

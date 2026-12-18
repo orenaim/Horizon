@@ -1425,3 +1425,12 @@ cloud shadows; High adds god rays and sun glare.
 Roads and city buildings away from the airfields, and higher-detail streamed
 terrain tiles. (A ground detail texture and a land-cover
 grade, below, already close the low-level smear.)
+
+
+### Performance budget (Realism 5A)
+
+- Wave layers per Graphics level are now 16 / 10 / 6 (High / Medium / Low), and `waveNormal` skips layers too fine to resolve at the pixel's distance before it does any work for them.
+- Cloud shadows use a cheaper hash, fade out and stop sampling beyond about 40 km, and add their fine octave only within about 30 km.
+- Golden-hour god rays and the screen glare are dialled back (rays 0.11, glare at about half strength).
+- The night moon glint is a little stronger (soft clamp kept) and the big rivers (Colorado, Snake) draw about 1.7x wider so they read at canyon scale.
+- Headless measurements (software GL, noisy, 3-scene median): Low and Medium sit at the pre-Realism baseline; High remains slower because the atmosphere, water and cloud-shadow work is per-pixel. Auto thresholds are unchanged.
