@@ -71,6 +71,28 @@ export const WEATHER = [
     fog: 0.0009,
   },
   {
+    // Dawn mist in the Tahoe basin: a thin, gold-topped bank of ground fog
+    // that sits on the lake and the valley floor and thins toward the ridges.
+    // Its base is set against the area's cloud base so it lies at lake level.
+    id: "valley-fog",
+    label: "Valley fog",
+    blurb: "Dawn mist fills the basin",
+    areas: ["tahoe"],
+    wind: { kt: 3, gust: 1, offset: 0 },
+    turb: 0.08,
+    deck: {
+      base: -106,
+      depth: 18,
+      lo: 0.3,
+      hi: 0.52,
+      layers: 6,
+      alpha: 0.7,
+      gold: true,
+      bank: { lat: 39.09, lon: -120.03, inner: 900, outer: 2200 },
+    },
+    grade: { sun: 0.9, hemi: 1, grey: 0.12, dim: 1, haze: 1.15, sky: 0.15 },
+  },
+  {
     // Karl: San Francisco's marine layer. A thin, bright stratus bank pours
     // through the Golden Gate and fills the strait; it has an edge, so there is
     // clear air inland. The tops sit below the bridge towers.
@@ -696,7 +718,7 @@ export class Weather {
       if (y > base - 6 && y < top + 6) {
         const edge = Math.min(y - base + 6, top + 6 - y) / 18;
         const bank = preset.deck.bank ? this.bankAt(camera.x, camera.z) : 1;
-        inside = Math.max(inside, THREE.MathUtils.clamp(edge, 0, 1) * bank * (this.id === "scattered" || this.id === "windy" || this.id === "fog" ? 0.35 : 0.85));
+        inside = Math.max(inside, THREE.MathUtils.clamp(edge, 0, 1) * bank * (this.id === "scattered" || this.id === "windy" || this.id === "fog" || this.id === "valley-fog" ? 0.35 : 0.85));
       }
     }
     return inside;

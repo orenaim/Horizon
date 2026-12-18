@@ -1448,6 +1448,14 @@ grade, below, already close the low-level smear.)
 - Overcast now puts a light wetness on the cockpit glass under the deck (it had none unless it rained or you were inside cloud).
 - Still not built in Realism 6: valley fog, the SF marine layer rework, cloud LOD at altitude, cloud-shadow alignment with the puffs.
 
+
+### Valley fog, storm glass and softer caps (Realism 6D)
+
+- Tahoe has a new Weather choice, Valley fog (offered only there): a thin, gold-topped bank of dawn mist that fills the basin at lake level and thins toward the ridges. It reuses the marine-layer fog bank, so it costs the same, and it is a new preset, so existing weather names and coverage are unchanged.
+- Cockpit rain is stronger: up to 110 drops, bigger beads in heavy rain, and harder streaks with airspeed. In Storm-level rain a wiper blade sweeps the glass and clears the drops it passes (not on Low, not on gliders).
+- The Rainier and Teton summit caps use fewer, larger, softer puffs so they read as a lens rather than a scatter of blobs.
+- Screenshots in `docs/realism-6/`. Still not built in Realism 6: the SF marine-layer rework (the existing Karl fog is unchanged), cloud LOD across 1,000 to 35,000 ft, and cloud-shadow alignment with the puffs.
+
 ### Performance budget (Realism 5A)
 
 - Wave layers per Graphics level are now 16 / 10 / 6 (High / Medium / Low), and `waveNormal` skips layers too fine to resolve at the pixel's distance before it does any work for them.
