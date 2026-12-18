@@ -1789,6 +1789,16 @@ document.querySelector("#app").innerHTML = `
   </div>
 `;
 
+// Scratch colours for the per-frame cloud light, so it allocates nothing.
+const CLOUD_LIGHT = {
+  dayColour: new THREE.Color(),
+  dayShade: new THREE.Color(),
+  goldColour: new THREE.Color(1.15, 0.78, 0.45),
+  duskShade: new THREE.Color(0.35, 0.32, 0.4),
+  nightColour: new THREE.Color(0.2, 0.24, 0.34),
+  nightShade: new THREE.Color(0.05, 0.06, 0.1),
+};
+
 class FlightWorld {
   constructor(container) {
     this.container = container;
@@ -3439,6 +3449,8 @@ class FlightWorld {
     const offsets = [];
     const scales = [];
     const tints = [];
+    const normals = [];
+    const rises = [];
     const cells = [];
     const flips = [];
     const up = new THREE.Vector3(0, 1, 0);
@@ -3490,12 +3502,13 @@ class FlightWorld {
         centres.push(centre.x, centre.y, centre.z);
         offsets.push(offset.x, offset.y, offset.z);
 
-        // Shade by height in the cloud and by how the puff faces the sun.
-        const facing = (offset.lengthSq() > 1e-6 ? offset.clone().normalize() : up).dot(sun);
-        const exposure = THREE.MathUtils.clamp(rise * 0.8 + (facing * 0.5 + 0.5) * 0.4, 0, 1);
-        const color = shadow.clone().lerp(lit, Math.pow(exposure, 0.75));
-        color.offsetHSL(0, 0, random(-0.025, 0.025));
-        tints.push(color.r, color.g, color.b);
+        // Lit live in the shader from the sun's real direction: each puff keeps
+        // which way it faces out of its cloud and how high in it it sits.
+        const facingDir = offset.lengthSq() > 1e-6 ? offset.clone().normalize() : up;
+        normals.push(facingDir.x, facingDir.y, facingDir.z);
+        rises.push(rise);
+        const jitter = random(-0.025, 0.025);
+        tints.push(1 + jitter, 1 + jitter, 1 + jitter);
 
         const variant = Math.floor(Math.random() * 4);
         cells.push((variant % 2) * 0.5, Math.floor(variant / 2) * 0.5);
@@ -3514,6 +3527,8 @@ class FlightWorld {
     geometry.setAttribute("instanceOffset", instanced(offsets, 3));
     geometry.setAttribute("instanceScale", instanced(scales, 2));
     geometry.setAttribute("instanceTint", instanced(tints, 3));
+    geometry.setAttribute("instanceNormal", instanced(normals, 3));
+    geometry.setAttribute("instanceRise", instanced(rises, 1));
     geometry.setAttribute("instanceCell", instanced(cells, 2));
     geometry.setAttribute("instanceFlip", instanced(flips, 1));
     geometry.instanceCount = flips.length;
@@ -3525,7 +3540,7 @@ class FlightWorld {
     const material = new THREE.ShaderMaterial({
       uniforms: THREE.UniformsUtils.merge([
         THREE.UniformsLib.fog,
-        { map: { value: null }, cloudTint: { value: new THREE.Vector3(1, 1, 1) }, opacity: { value: 0.96 }, drift: { value: new THREE.Vector2() }, span: { value: span } },
+        { map: { value: null }, cloudTint: { value: new THREE.Vector3(1, 1, 1) }, opacity: { value: 0.96 }, drift: { value: new THREE.Vector2() }, span: { value: span }, puffSun: { value: new THREE.Vector3(-0.4, 0.85, -0.27) }, puffSunColor: { value: new THREE.Color(1, 0.99, 0.95) }, puffShadeColor: { value: new THREE.Color(0.42, 0.49, 0.61) }, puffStrength: { value: 1 } },
       ]),
       vertexShader: `
         #include <common>
@@ -3537,6 +3552,13 @@ class FlightWorld {
         attribute vec3 instanceTint;
         attribute vec2 instanceCell;
         attribute float instanceFlip;
+        attribute vec3 instanceNormal;
+        attribute float instanceRise;
+        uniform vec3 puffSun;
+        uniform vec3 puffSunColor;
+        uniform vec3 puffShadeColor;
+        uniform float puffStrength;
+        varying float vSilver;
         uniform vec2 drift;
         uniform float span;
         varying vec2 vUv;
@@ -3550,7 +3572,17 @@ class FlightWorld {
           vec4 mvPosition = modelViewMatrix * vec4(centre + instanceOffset, 1.0);
           mvPosition.xy += position.xy * instanceScale;
           vUv = vec2(instanceFlip > 0.0 ? uv.x : 1.0 - uv.x, uv.y) * 0.5 + instanceCell;
-          vTint = instanceTint;
+          // Bright tops, grey flat bases, and light that follows the sun.
+          float facing = dot(instanceNormal, puffSun);
+          float lit = clamp(0.5 + 0.5 * facing, 0.0, 1.0);
+          lit = mix(lit, 1.0, 0.25 * instanceRise);
+          float height = smoothstep(0.0, 0.55, instanceRise);
+          float exposure = clamp(lit * (0.45 + 0.55 * height) + 0.15 * instanceRise, 0.0, 1.0);
+          vec3 shaded = mix(puffShadeColor, puffSunColor, pow(exposure, 0.8));
+          vTint = mix(vec3(1.0), shaded, puffStrength) * instanceTint;
+          // Looking toward the sun, thin edges light up silver.
+          vec3 viewDir = normalize(transpose(mat3(viewMatrix)) * mvPosition.xyz);
+          vSilver = pow(max(dot(viewDir, puffSun), 0.0), 5.0) * (0.35 + 0.65 * (1.0 - height));
           gl_Position = projectionMatrix * mvPosition;
           #include <logdepthbuf_vertex>
           #include <fog_vertex>
@@ -3565,12 +3597,16 @@ class FlightWorld {
         uniform float opacity;
         varying vec2 vUv;
         varying vec3 vTint;
+        varying float vSilver;
+        uniform vec3 puffSunColor;
         void main() {
           #include <logdepthbuf_fragment>
           vec4 texel = texture2D(map, vUv);
           float alpha = texel.a * opacity;
           if (alpha < 0.004) discard;
-          gl_FragColor = vec4(vTint * cloudTint * texel.r, alpha);
+          float edge = 1.0 - smoothstep(0.25, 0.85, texel.a);
+          vec3 cloudColour = vTint * cloudTint * texel.r + puffSunColor * vSilver * edge * 0.55;
+          gl_FragColor = vec4(cloudColour, alpha);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
           #include <fog_fragment>
@@ -3590,6 +3626,23 @@ class FlightWorld {
     const bearing = THREE.MathUtils.degToRad(258);
     this.cloudDrift = new THREE.Vector2(Math.sin(bearing), -Math.cos(bearing)).multiplyScalar(0.31);
     this.scene.add(this.clouds);
+  }
+
+  /** Points the cumulus puffs' light at the live sun (or moon), and warms or cools it with the hour. */
+  updateCloudLight(direction) {
+    if (!this.clouds) return;
+    const u = this.clouds.material.uniforms;
+    u.puffSun.value.copy(direction).normalize();
+    const sunY = u.puffSun.value.y;
+    const day = THREE.MathUtils.smoothstep(sunY, -0.06, 0.18);
+    const warm = THREE.MathUtils.clamp(1 - sunY * 1.8, 0, 1) * day;
+    // Daylight: white tops warming to gold as the sun drops; shade goes blue-grey, then dusk-blue.
+    const c = CLOUD_LIGHT;
+    c.dayColour.setRGB(1, 0.99, 0.95).lerp(c.goldColour, warm * 0.8);
+    c.dayShade.setRGB(0.42, 0.49, 0.61).lerp(c.duskShade, warm * 0.5);
+    u.puffSunColor.value.copy(c.nightColour).lerp(c.dayColour, day);
+    u.puffShadeColor.value.copy(c.nightShade).lerp(c.dayShade, day);
+    u.puffStrength.value = 1;
   }
 
   updateClouds(dt) {
@@ -5528,6 +5581,7 @@ class FlightWorld {
         sky.haloAmount.value = detail;
         sky.rayAmount.value = this.graphicsLevel?.godRays ?? 1;
         this.updateCloudShadows(direction);
+        this.updateCloudLight(direction);
         this.updateSunGlare(direction);
         const time = this.waterUniforms.waterTime.value;
         sky.cirrusDrift.value.set(time * 0.0016, time * 0.0007);
