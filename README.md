@@ -1529,3 +1529,7 @@ The cockpit's instruments now show the real flight; they used to be pictures.
 - **Flight school lesson 10, "Fly by the instruments"** (optional): starts in the cockpit view 350 ft low and 40 degrees off; use the PFD tapes and heading strip to hold 3,000 ft and 090 within 100 ft and 5 degrees for 20 seconds. Does not affect wings or the Next lesson flow.
 - **Valley fog edge:** the stacked fog layers no longer leave terrace-like contour lines on slopes (patchy density breaks the lines; Moab uses 10 lighter layers). Applies to every fog bank (Tahoe, Teton, Moab, SF).
 - Narrow screens: the cold-start card sits higher so it no longer covers the speed and altitude tiles.
+
+## Medium and High tuning (M1 report)
+
+A real M1 measured High at 38-47 fps and Medium at 41-47 fps, barely apart. Medium kept the whole shadow pass (its cost is vertices, not map size), so it now redraws the shadow map every other frame (`shadowEvery: 2`; the plane's shadow updates at half rate), renders at pixel ratio 1.0 with a 0.9 render scale, and uses 8 wave layers. High's pixel ratio went from 1.75 to 1.5. Low is untouched. On the dev machine (Hawaii, 1000x560 at 2x, headful, 1,500 ft): High 69 -> 89 fps, Medium 133 -> 205, Low 284 -> 282. Those numbers are from a faster GPU than an M1 and are noisy; the M1 gain has to be confirmed on real hardware.

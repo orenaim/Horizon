@@ -17,9 +17,10 @@ const STORE = "horizon.quality.v1";
 export const LEVELS = {
   high: {
     label: "High",
-    pixelRatio: 1.75,
+    pixelRatio: 1.5,
     renderScale: 1,
     shadowMap: 2048,
+    shadowEvery: 1,
     textureCap: 0,
     anisotropy: 16,
     clouds: "high",
@@ -52,9 +53,11 @@ export const LEVELS = {
   },
   medium: {
     label: "Medium",
-    pixelRatio: 1.25,
-    renderScale: 1,
+    pixelRatio: 1,
+    renderScale: 0.9,
     shadowMap: 1024,
+    // The shadow pass costs the same vertices at any map size, so Medium redraws it every other frame.
+    shadowEvery: 2,
     textureCap: 4096,
     anisotropy: 4,
     clouds: "high",
@@ -71,7 +74,7 @@ export const LEVELS = {
     roadCars: 0.5,
     buildingReach: 280,
     buildingKeep: 0.7,
-    waveLayers: 10,
+    waveLayers: 8,
     skyDetail: 1,
     cloudShadows: 1,
     godRays: 0,
