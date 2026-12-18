@@ -1395,6 +1395,31 @@ drawn as shaded ribbons with wet banks. Graphics: Low uses 12 wave layers and
 drops foam, wakes, streaks and river banks; Medium 18 layers with partial foam and
 shorter wakes; High the full set.
 
+### Atmosphere (Realism 4)
+
+`src/atmosphere.js` replaces three's fog shader chunks once, for every material,
+so no extra render pass is needed:
+
+- **Aerial perspective.** Haze thins with height (valleys fill, ridges and
+  altitude stay clear), hazes red first so far hills go blue-violet, and tints
+  warm toward the sun and cool away from it, strongest at a low sun. The sky's
+  horizon uses the same tint so land and sky meet without a seam. Each area has
+  its own air (`AIR_CHARACTER` in `src/main.js`: humid Hawaii, dry desert, clean
+  alpine, coastal SF) and the weather's haze grade thickens it in Overcast and
+  Storm. Thick fog and cloud keep their old density, so visibility rules in
+  Weather are unchanged.
+- **Sky.** A soft sun bloom and 22° halo, thin high cirrus (less in poor
+  weather, gone at night), and crepuscular rays fanning from a low sun.
+- **Cloud shadows.** The sun, the first directional light in every lit material,
+  is dimmed by a drifting noise mask sampled where the sun's ray crosses the
+  cloud deck, so shadows slant with the sun and drift with the wind. Ground,
+  trees, buildings and the ocean take them; nothing above the deck does.
+- **Sun glare.** A warm bloom over the screen when the sun is ahead (full in the
+  cockpit view, half in others, none at night).
+
+Graphics: Low gets haze and the sky gradient only; Medium adds cirrus, halo and
+cloud shadows; High adds god rays and sun glare.
+
 ## Next steps
 
 Roads and city buildings away from the airfields, and higher-detail streamed

@@ -187,7 +187,7 @@ export function applyLightPreset(world, id) {
     sky.topColor.value.setHex(preset.sky.top);
     sky.bottomColor.value.setHex(preset.sky.bottom).lerp(base.sky.bottom, preset.haze.tint * 0.35);
     // Stand the fog on the horizon colour the sky ends in, so the two meet.
-    scene.fog.color.lerp(sky.bottomColor.value, 0.5);
+    scene.fog.color.lerp(sky.bottomColor.value, 0.9);
 
     const glowDirection = skyDirection(preset.sun.below ?? preset.sun.elevation, preset.sun.azimuth);
     sky.sunDir.value.copy(glowDirection);

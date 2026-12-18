@@ -17,6 +17,9 @@ import { GroundDetail } from "./ground-detail.js";
 import { Trees } from "./trees.js";
 import { Roads } from "./roads.js";
 import { Rivers } from "./rivers.js";
+import { AIR_GLSL, AirFog, CLOUD_SHADE_GLSL, CLOUD_SHADE_UNIFORMS, installAtmosphere } from "./atmosphere.js";
+
+installAtmosphere();
 import { Buildings } from "./buildings.js";
 import { Wingman } from "./wingman.js";
 import { PerfOverlay, perfRequested } from "./perf.js";
@@ -586,6 +589,22 @@ const WATER_GLSL = /* glsl */ `
     return color + g * vec3(1.0, 0.97, 0.9);
   }
 `;
+
+/** Cloud shadow strength and coverage (lower is more) by weather. */
+const CLOUD_SHADOWS = {
+  clear: { strength: 0.45, cover: 0.76 },
+  scattered: { strength: 0.7, cover: 0.58 },
+  overcast: { strength: 0.25, cover: 0.4 },
+  windy: { strength: 0.65, cover: 0.6 },
+  storm: { strength: 0.25, cover: 0.36 },
+  fog: { strength: 0.2, cover: 0.5 },
+};
+
+/** How much high cirrus each weather leaves in the sky. */
+const CIRRUS = { clear: 1, scattered: 0.6, overcast: 0.15, windy: 0.8, storm: 0, fog: 0.3 };
+
+/** Haze density by area: humid trade-wind air, dry desert air, clean alpine air, coastal marine air. */
+const AIR_CHARACTER = { hawaii: 1.5, moab: 0.7, "grand-canyon": 0.7, tahoe: 0.8, rainier: 0.8, "grand-teton": 0.8, "sf-bay": 1.3 };
 
 /** How much the weather builds the sea on top of the area's own wind. */
 const SEA_STATE = { clear: 1, scattered: 1.05, overcast: 1.15, windy: 1.5, storm: 2, fog: 0.9 };
@@ -1763,7 +1782,7 @@ class FlightWorld {
     this.container = container;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x9acfe3);
-    this.scene.fog = new THREE.FogExp2(0xa9d3df, 0.00016);
+    this.scene.fog = new AirFog(0xa9d3df, 0.00016);
     // Near plane at 20 cm: a fighter's instrument panel and canopy sit well
     // inside a metre of the pilot's eye, and would otherwise be clipped away.
     // The logarithmic depth buffer keeps precision across the range.
@@ -1809,6 +1828,7 @@ class FlightWorld {
     };
     // Sea state follows the weather's wind; the area's own wind sets the base.
     this.windScale = 1;
+    this.cloudShadeUniforms = CLOUD_SHADE_UNIFORMS;
     // Lake sun direction and colours, shared by every lake material so a light
     // preset can regrade them without tracking the materials.
     this.lakeSun = { value: new THREE.Vector3(-45, 75, -30).normalize() };
@@ -1981,6 +2001,12 @@ class FlightWorld {
           // visible line at the horizon.
           bottomColor: { value: new THREE.Color(0xa9d3df) },
           ...skyUniforms(),
+          airSun: { value: new THREE.Vector3(0, 1, 0) },
+          airFog: { value: new THREE.Color() },
+          cirrusAmount: { value: 1 },
+          cirrusDrift: { value: new THREE.Vector2() },
+          haloAmount: { value: 1 },
+          rayAmount: { value: 1 },
         },
         vertexShader: `
           #include <common>
@@ -2004,11 +2030,28 @@ class FlightWorld {
           uniform vec3 moonDir;
           uniform float moonStrength;
           uniform float horizonFirst;
+          uniform vec3 airSun;
+          uniform vec3 airFog;
+          uniform float cirrusAmount;
+          uniform vec2 cirrusDrift;
+          uniform float haloAmount;
+          uniform float rayAmount;
           varying vec3 vPos;
+          ${AIR_GLSL}
           float hash13(vec3 p) {
             p = fract(p * 0.1031);
             p += dot(p, p.zyx + 31.32);
             return fract((p.x + p.y) * p.z);
+          }
+          float skyHash(vec2 p) {
+            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+          }
+          float skyNoise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            vec2 u = f * f * (3.0 - 2.0 * f);
+            return mix(mix(skyHash(i), skyHash(i + vec2(1.0, 0.0)), u.x),
+              mix(skyHash(i + vec2(0.0, 1.0)), skyHash(i + vec2(1.0, 1.0)), u.x), u.y);
           }
           void main() {
             #include <logdepthbuf_fragment>
@@ -2018,7 +2061,11 @@ class FlightWorld {
             // Presets run the gradient up from the horizon itself, so a sunset
             // is orange where the sky meets the sea and not half-way up.
             if (horizonFirst > 0.) t = pow(smoothstep(.5, 1., h), horizonFirst);
-            vec3 color = mix(bottomColor, topColor, t);
+            // The horizon takes the same haze tint the land fades into.
+            vec3 horizon = bottomColor * mix(vec3(1.0), airTint(d, airSun) * airDepthTint(1.0), 1.0 - smoothstep(0.0, 0.45, max(d.y, 0.0)));
+            vec3 color = mix(horizon, topColor, t);
+            // At the horizon the sky is exactly the haze the far land and sea fade into.
+            color = mix(color, airFog * airTint(d, airSun) * airDepthTint(1.0), 1.0 - smoothstep(0.0, 0.1, max(d.y, 0.0)));
             // Light presets only: a warm bloom low on the sun's side of the
             // sky, the sun itself, then stars and the moon. All of it is zero
             // in the area's default light, which leaves the gradient above.
@@ -2027,6 +2074,9 @@ class FlightWorld {
               float low = 1.0 - smoothstep(0.0, 0.55, d.y);
               color += glowColor * glowStrength * (pow(toSun, 5.0) * 0.9 * low + pow(toSun, 40.0) * 0.5 * (1.0 - smoothstep(0.0, 0.7, d.y)));
               color += vec3(1.0, 0.93, 0.8) * sunDisc * smoothstep(0.99985, 0.99996, toSun) * 4.0;
+              // Bloom round the disc and a faint 22-degree halo, as light scatters in thin high cloud.
+              float halo = smoothstep(0.915, 0.93, toSun) * (1.0 - smoothstep(0.93, 0.965, toSun));
+              color += vec3(1.0, 0.9, 0.75) * sunDisc * (pow(toSun, 320.0) * 0.5 + pow(toSun, 36.0) * 0.1 + halo * 0.035 * haloAmount);
               if (starAmount > 0.0 && d.y > 0.0) {
                 vec3 p = d * 170.0;
                 vec3 cell = floor(p);
@@ -2041,6 +2091,28 @@ class FlightWorld {
                 float m = dot(d, moonDir);
                 color += vec3(0.86, 0.9, 1.0) * moonStrength * (smoothstep(0.99985, 0.99992, m) * 1.6 + pow(max(m, 0.0), 900.0) * 0.35 + pow(max(m, 0.0), 60.0) * 0.05);
               }
+            }
+            // Crepuscular rays: pale shafts fanning out from a low sun.
+            if (rayAmount > 0.0 && sunDisc > 0.0 && sunDir.y < 0.45 && d.y > -0.02) {
+              vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), sunDir));
+              vec3 above = cross(sunDir, right);
+              float angle = atan(dot(d, above), dot(d, right));
+              float shafts = skyNoise(vec2(angle * 9.0, 0.5)) * 0.6 + skyNoise(vec2(angle * 23.0, 1.7)) * 0.4;
+              shafts = smoothstep(0.38, 0.9, shafts);
+              float lowSun = 1.0 - smoothstep(0.04, 0.45, sunDir.y);
+              float spread = pow(max(dot(d, sunDir), 0.0), 3.0);
+              color += vec3(1.0, 0.8, 0.55) * shafts * spread * lowSun * 0.2 * rayAmount * smoothstep(-0.02, 0.1, d.y);
+            }
+            // Thin high cirrus: fine streaks stretched along the wind, lit warm
+            // on the sun's side, gone at night.
+            if (cirrusAmount > 0.0 && d.y > 0.03) {
+              vec2 uv = d.xz / (d.y + 0.12) * 1.5 + cirrusDrift;
+              float n = skyNoise(uv * vec2(0.8, 3.6)) * 0.6 + skyNoise(uv * vec2(2.1, 8.5) + 4.1) * 0.4;
+              float streak = smoothstep(0.5, 0.85, n) * smoothstep(0.03, 0.22, d.y);
+              float day = 1.0 - clamp(starAmount * 0.95, 0.0, 1.0);
+              float lit = pow(max(dot(d, sunDir), 0.0), 3.0);
+              vec3 cirrus = vec3(0.95, 0.97, 1.0) + glowColor * glowStrength * (0.15 + 0.6 * lit);
+              color = mix(color, cirrus, streak * 0.3 * cirrusAmount * day);
             }
             gl_FragColor = vec4(color, 1.0);
           }`,
@@ -2383,7 +2455,9 @@ class FlightWorld {
 
   /** Sea, sky and haze for the resident area. */
   applyAtmosphere(region) {
-    const { top, bottom, fog, density } = region.air;
+    const { top, bottom, fog } = region.air;
+    // Each area's air has its own character: Hawaii's is humid, the desert's dry.
+    const density = region.air.density * (AIR_CHARACTER[region.id] ?? 1);
     this.scene.fog.color.setHex(fog);
     this.scene.fog.density = density;
     this.sky.material.uniforms.topColor.value.setHex(top);
@@ -3064,6 +3138,7 @@ class FlightWorld {
         uniform vec4 cityLights[6];
         uniform float cityLevel;
         uniform float waterFoam;
+        ${CLOUD_SHADE_GLSL}
         varying vec3 vWorldPosition;
         ${WATER_GLSL}
 
@@ -3129,6 +3204,9 @@ class FlightWorld {
             }
             color += vec3(1.0, 0.72, 0.4) * streaks * grazing * cityLevel * 0.2;
           }
+
+          // Cloud shadows slide across the water too.
+          color *= mix(1.0, cloudShadeWorld(vWorldPosition), 0.85);
 
           // Whitecaps: the tallest crests of the chop break where the gusts
           // are strongest. Six knots of trade wind only just breaks the odd
@@ -5409,6 +5487,96 @@ class FlightWorld {
     this.sun.target.position.set(focus.x, focus.y, focus.z);
     this.sun.target.updateMatrixWorld();
     if (this.sky) this.sky.position.copy(this.camera.position);
+    // The haze leans toward wherever the light is: the glow's own direction
+    // when a Light preset places one, otherwise the sun.
+    if (this.scene.fog?.setSun) {
+      const sky = this.sky?.material.uniforms;
+      const direction = sky && sky.glowStrength.value > 0 ? sky.sunDir.value : this.sunOffset;
+      this.scene.fog.setSun(direction);
+      if (sky) {
+        const detail = this.graphicsLevel?.skyDetail ?? 1;
+        sky.cirrusAmount.value = (CIRRUS[this.weather?.id] ?? 1) * detail;
+        sky.haloAmount.value = detail;
+        sky.rayAmount.value = this.graphicsLevel?.godRays ?? 1;
+        this.updateCloudShadows(direction);
+        this.updateSunGlare(direction);
+        const time = this.waterUniforms.waterTime.value;
+        sky.cirrusDrift.value.set(time * 0.0016, time * 0.0007);
+        sky.airSun.value.copy(direction).normalize();
+        // The land is fogged after tone mapping, in display colours; the sky is
+        // written raw, so it is handed the display value to match.
+        sky.airFog.value.copy(this.scene.fog.color).convertLinearToSRGB();
+      }
+    }
+  }
+
+  /** A warm bloom over the screen where the sun is, when it is in front of the camera. */
+  updateSunGlare(direction) {
+    if (!this.sunGlare) {
+      const glare = document.createElement("div");
+      glare.id = "sunGlare";
+      glare.setAttribute("aria-hidden", "true");
+      Object.assign(glare.style, {
+        position: "fixed",
+        left: "0",
+        top: "0",
+        width: "120vmax",
+        height: "120vmax",
+        marginLeft: "-60vmax",
+        marginTop: "-60vmax",
+        pointerEvents: "none",
+        opacity: "0",
+        mixBlendMode: "screen",
+        zIndex: "1",
+        background: "radial-gradient(circle, rgba(255,236,200,0.5) 0%, rgba(255,205,150,0.2) 7%, rgba(255,180,120,0.06) 22%, rgba(255,180,120,0) 45%)",
+      });
+      document.body.appendChild(glare);
+      this.sunGlare = glare;
+    }
+    const level = this.graphicsLevel?.sunGlare ?? 1;
+    const day = 1 - Math.min(1, (this.nightLevel ?? 0) * 1.5);
+    const forward = this._glareForward ?? (this._glareForward = new THREE.Vector3());
+    const sun = this._glareSun ?? (this._glareSun = new THREE.Vector3());
+    this.camera.getWorldDirection(forward);
+    sun.copy(direction).normalize();
+    const facing = forward.dot(sun);
+    let opacity = 0;
+    if (level > 0 && day > 0 && this.running && facing > 0.8) {
+      const cockpit = this.cameraMode === "cockpit" ? 1 : 0.5;
+      // A low sun glares more than a high one, and cloud in front of it softens it.
+      const low = 1 - THREE.MathUtils.smoothstep(sun.y, 0.1, 0.8) * 0.5;
+      opacity = THREE.MathUtils.smoothstep(facing, 0.8, 0.995) * cockpit * low * day * 0.9;
+    }
+    if (opacity > 0.004) {
+      const point = sun.multiplyScalar(5000).add(this.camera.position).project(this.camera);
+      const x = (point.x * 0.5 + 0.5) * window.innerWidth;
+      const y = (-point.y * 0.5 + 0.5) * window.innerHeight;
+      this.sunGlare.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px)`;
+    }
+    const text = opacity.toFixed(3);
+    if (this.sunGlare.style.opacity !== text) this.sunGlare.style.opacity = text;
+  }
+
+  /** Drives the cloud-shadow mask: how strong, how much of the ground, where the sun slants it, and which way it drifts. */
+  updateCloudShadows(sunDirection) {
+    const weather = this.weather;
+    const scale = CLOUD_SHADE_UNIFORMS.cloudShadeA.value.z;
+    const config = CLOUD_SHADOWS[weather?.id] ?? CLOUD_SHADOWS.clear;
+    const level = this.graphicsLevel?.cloudShadows ?? 1;
+    const day = 1 - Math.min(1, (this.nightLevel ?? 0) * 1.2);
+    const length = sunDirection.length() || 1;
+    const sunY = Math.max(sunDirection.y / length, 0.15);
+    const deck = (weather?.cloudBase ?? 0) + (weather?.preset?.deck?.base ?? 0) + 15;
+    CLOUD_SHADE_UNIFORMS.cloudShadeA.value.x = config.strength * level * day * (this.running ? 1 : 0);
+    CLOUD_SHADE_UNIFORMS.cloudShadeA.value.y = deck;
+    CLOUD_SHADE_UNIFORMS.cloudShadeA.value.w = config.cover;
+    const drift = weather?.drift;
+    CLOUD_SHADE_UNIFORMS.cloudShadeB.value.set(
+      drift ? -drift.x * scale : 0,
+      drift ? -drift.y * scale : 0,
+      sunDirection.x / length / sunY,
+      sunDirection.z / length / sunY,
+    );
   }
 
   animate() {
