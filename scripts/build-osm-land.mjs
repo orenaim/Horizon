@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 // Bakes an area's roads (and, in a later pass, buildings) from OpenStreetMap
 // into its terrain's world frame, for the ground-level "lived in" scenery.
 //
-//   node scripts/build-osm-land.mjs <area> [roads|buildings|all]
+//   node scripts/build-osm-land.mjs <area> [roads|buildings|rivers|all]
 //   RESUME=1 node scripts/build-osm-land.mjs tahoe     # reuse cached Overpass tiles
 //
 // Data © OpenStreetMap contributors, ODbL: the derived files in public/land are
@@ -71,7 +71,7 @@ const MIRRORS = [
 const [areaId, what = "roads"] = process.argv.slice(2);
 const area = AREAS[areaId];
 if (!area) {
-  console.error(`Usage: node scripts/build-osm-land.mjs <${Object.keys(AREAS).join("|")}> [roads|buildings|all]`);
+  console.error(`Usage: node scripts/build-osm-land.mjs <${Object.keys(AREAS).join("|")}> [roads|buildings|rivers|all]`);
   process.exit(1);
 }
 const terrain = JSON.parse(await readFile(new URL(`../public/terrain/${area.terrain}`, import.meta.url), "utf8"));
@@ -212,6 +212,37 @@ async function roads() {
   return { lines, points };
 }
 
+/** Rivers and canals as centre lines with a drawn width in metres, for the water ribbons. */
+async function rivers() {
+  const ways = new Map();
+  let n = 0;
+  for (const tile of tiles([west, south, east, north], 0.45)) {
+    const data = await overpass(`river-${n++}`, `[out:json][timeout:240];way["waterway"~"^(river|canal)$"]["tunnel"!~"."]${bbox(tile)};out geom tags;`);
+    for (const element of data.elements ?? []) {
+      if (element.type === "way" && element.geometry && !ways.has(element.id)) ways.set(element.id, element);
+    }
+    process.stdout.write(".");
+  }
+  console.log(` ${ways.size} river ways`);
+  const BIG = /colorado|snake|green|columbia|sacramento/i;
+  const lines = [];
+  let points = 0;
+  for (const way of ways.values()) {
+    const tags = way.tags ?? {};
+    const tagged = Number.parseFloat(tags.width);
+    const width = Number.isFinite(tagged) ? tagged : tags.waterway === "canal" ? 8 : BIG.test(tags.name ?? "") ? 80 : 28;
+    const projected = simplify(way.geometry.map(({ lon, lat }) => toWorld(lon, lat)), 0.8);
+    const inside = projected.filter(([x, z]) => Math.abs(x) <= worldWidth / 2 && Math.abs(z) <= worldDepth / 2);
+    if (inside.length < 2) continue;
+    const metres = inside.map(([x, z]) => [Math.round(x * 10), Math.round(z * 10)]);
+    const flat = [metres[0][0], metres[0][1]];
+    for (let i = 1; i < metres.length; i += 1) flat.push(metres[i][0] - metres[i - 1][0], metres[i][1] - metres[i - 1][1]);
+    lines.push({ w: Math.round(Math.min(Math.max(width, 4), 160)), p: flat });
+    points += metres.length;
+  }
+  return { lines, points };
+}
+
 /** Smallest rectangle (centre, width, depth, angle) around a footprint, by brute force over angles. */
 function minRect(points) {
   let best = null;
@@ -304,6 +335,11 @@ if (what === "roads" || what === "all") {
   const { lines, points } = await roads();
   result.roads = lines;
   console.log(`${areaId}: ${lines.length} road/rail lines, ${points} points`);
+}
+if (what === "rivers" || what === "all") {
+  const { lines, points } = await rivers();
+  result.rivers = lines;
+  console.log(`${areaId}: ${lines.length} river lines, ${points} points`);
 }
 if (what === "buildings" || what === "all") {
   const { flat, kept } = await buildings();

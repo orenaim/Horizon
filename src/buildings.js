@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { landData } from "./roads.js";
 
 /**
  * Towns: houses, blocks and towers, streamed in around the camera.
@@ -175,12 +176,11 @@ export class Buildings {
     this.palette = PALETTES[region.id] ?? DEFAULT_PALETTE;
     let data;
     try {
-      const response = await fetch(url);
-      if (!response.ok) return;
-      data = await response.json();
+      data = await landData(url);
     } catch {
       return;
     }
+    if (!data) return;
     if (token !== this.token || !data.buildings?.length) return;
     const flat = data.buildings;
     for (let i = 0; i + 5 < flat.length; i += 6) {

@@ -299,7 +299,7 @@ runtime. Each build script is independent and safe to re-run.
 | `npm run terrain:grandcanyon` | USGS 3DEP seamless 1/3 arc-second DEM | Public domain | `public/terrain/` |
 | `npm run terrain:area <id>` | USGS 3DEP elevation image service | Public domain | `public/terrain/` |
 | `npm run airports:build` | OurAirports runways · OpenStreetMap structures | Public domain · ODbL 1.0 | `public/airports/` |
-| `node scripts/build-osm-land.mjs <area> [roads\|buildings\|all]` | OpenStreetMap roads, railways and building footprints (via Overpass) | ODbL 1.0 | `public/land/` |
+| `node scripts/build-osm-land.mjs <area> [roads\|buildings\|rivers\|all]` | OpenStreetMap roads, railways, rivers and building footprints (via Overpass) | ODbL 1.0 | `public/land/` |
 | `npm run imagery:build` | USGS NAIP Plus orthoimagery via The National Map | Public domain | `public/imagery/` |
 
 `terrain:build` needs four source GeoTIFFs in `data/raw/`: two for Oʻahu and two
@@ -1380,6 +1380,20 @@ colour-infrared orthophoto records.
 Other viable sources, if wider coverage is ever needed: Esri World Imagery and
 Bing Maps Aerial (free tiers, attribution required), Mapbox or MapTiler satellite
 (API key), and Sentinel-2 (open, but only ten metres per pixel).
+
+### Water (Realism 3)
+
+The ocean and lake shaders (`WATER_GLSL` in `src/main.js`) sum up to 24 wave
+trains whose height follows the sea state: the area's own wind, multiplied by the
+weather (Windy 1.5, Storm 2), with lakes at about half the open-water value so a
+calm day is glass. Glitter from the sun or moon is soft-clamped rather than cut
+off, and lit towns reflect as warm broken streaks on the sea at night. The ground
+darkens in a strip just above the waterline (wet sand), lakes lap foam at their
+edges, and boats leave a fading foam trail (`src/life.js`). Rivers
+(`src/rivers.js`) are OpenStreetMap centre lines (`rivers` mode of the bake script)
+drawn as shaded ribbons with wet banks. Graphics: Low uses 12 wave layers and
+drops foam, wakes, streaks and river banks; Medium 18 layers with partial foam and
+shorter wakes; High the full set.
 
 ## Next steps
 
