@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { CanopyDrops } from "./canopy.js";
 import { AirfieldGround, AirportScenery, loadAirports } from "./airports.js";
 import { asset } from "./asset.js";
 import { LIGHT_PRESETS, LandingLight, NightLights, applyLightPreset, skyUniforms } from "./daylight.js";
@@ -5705,6 +5706,14 @@ class FlightWorld {
     this.updateSun();
     this.updateClouds(dt);
     this.weather.update(dt);
+    // Rain and cloud bead on the glass in the cockpit view.
+    if (!this.canopyDrops) this.canopyDrops = new CanopyDrops();
+    this.canopyDrops.update(
+      dt,
+      Math.min(1, Math.max(this.weather.rain, this.weather.inCloud * 0.7)),
+      Math.min(1, this.state.velocity / 60),
+      this.cameraMode === "cockpit" && this.running && !this.paused && this.weather.active,
+    );
     this.updateTow(dt);
     this.updateSoaring(dt);
     this.nightLights.update(dt);

@@ -1435,6 +1435,12 @@ grade, below, already close the low-level smear.)
 - No new draw calls, no new textures: the same instanced puffs with three more vertex attributes (about 16 bytes a puff). The per-frame light update reuses scratch colours and allocates nothing.
 - Screenshots in `docs/realism-6/`. Not in this PR: Storm anvils, lenticular and orographic clouds, valley fog, the SF marine layer rework, flying-through effects, canopy droplets and lightning (Realism 6B).
 
+
+### Rain on the glass (Realism 6B)
+
+- In the cockpit view, rain and flying through cloud bead up on the glass: a small canvas (at most 70 drops, drawn only while wet, hidden otherwise) of droplets that slide, then streak back and up as airspeed rises, and run off. It is a picture on the glass and changes nothing about the flight. Storm already had dark cells with anvils, lightning flashes in sky, fog and cloud, thunder and a fade inside cloud; those are untouched.
+- Not built yet in Realism 6: mountain lenticular clouds, valley fog, the SF marine layer rework, cloud LOD at altitude, and aligning cloud shadows with the puffs.
+
 ### Performance budget (Realism 5A)
 
 - Wave layers per Graphics level are now 16 / 10 / 6 (High / Medium / Low), and `waveNormal` skips layers too fine to resolve at the pixel's distance before it does any work for them.
