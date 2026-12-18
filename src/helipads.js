@@ -19,7 +19,7 @@ export const PAD_RADIUS = 0.6;
 const APRON = 0.35;
 const TOTAL = PAD_RADIUS + APRON;
 
-// kind: "hospital", "lodge" or "viewpoint". `search` is how far (metres) the pad
+// kind: "hospital", "lodge", "viewpoint" or "heliport". `search` is how far (metres) the pad
 // may move from its nominal point to find level ground.
 export const HELIPADS = {
   hawaii: [
@@ -54,6 +54,13 @@ export const HELIPADS = {
     { name: "UCSF Medical Center", kind: "hospital", lat: 37.7627, lon: -122.4586, search: 200 },
     { name: "Marin General Hospital", kind: "hospital", lat: 37.9627, lon: -122.534, search: 250 },
     { name: "Crissy Field Overlook", kind: "viewpoint", lat: 37.8045, lon: -122.468, search: 300 },
+  ],
+  "new-york": [
+    { name: "Downtown Manhattan Heliport", kind: "heliport", lat: 40.7012, lon: -74.009, search: 120 },
+    { name: "East 34th Street Heliport", kind: "heliport", lat: 40.7432, lon: -73.9715, search: 120 },
+    { name: "NewYork-Presbyterian", kind: "hospital", lat: 40.7644, lon: -73.9546, search: 200 },
+    { name: "Mount Sinai Hospital", kind: "hospital", lat: 40.79, lon: -73.9526, search: 200 },
+    { name: "Jersey City Medical Center", kind: "hospital", lat: 40.7168, lon: -74.0502, search: 200 },
   ],
   moab: [
     { name: "Moab Hospital", kind: "hospital", lat: 38.558, lon: -109.539, search: 300 },

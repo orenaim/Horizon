@@ -392,7 +392,7 @@ export class Life {
     }
 
     // Helicopters at the hospital pads.
-    const pads = (world.helipads?.pads ?? []).filter((pad) => pad.kind === "hospital");
+    const pads = (world.helipads?.pads ?? []).filter((pad) => pad.kind === "hospital" || pad.kind === "heliport");
     for (const pad of pads.slice(0, this.scaled(pads.length))) {
       this.helis.push({ pad, phase: "sit", timer: rand(4, 40), theta: rand(0, TAU), blend: 0, radius: rand(34, 52), alt: rand(22, 34), color: pick([0xf2f2ee, 0xc8372d, 0x2a4d78]) });
     }
@@ -414,8 +414,10 @@ export class Life {
         this.flocks.push({ on: false, seed: rand(0, 100), birds: Array.from({ length: 12 }, () => ({ ox: rand(-3, 3), oy: rand(-0.4, 0.8), oz: rand(-3, 3), phase: rand(0, TAU), spd: rand(0.6, 1.3) })), x: 0, z: 0, y: 0, h: 0, scatter: -1 });
       }
       const phnl = this.airports.find((airport) => airport.code === "PHNL");
-      if (phnl && region.sea) {
-        this.anchor = { x: phnl.centre[0], z: phnl.centre[1] };
+      // New York's cargo ships and tugs work the Upper Bay, off the Battery.
+      const battery = region.id === "new-york" ? world.helipads?.pads.find((pad) => pad.name === "Downtown Manhattan Heliport") : null;
+      if ((phnl || battery) && region.sea) {
+        this.anchor = battery ? { x: battery.x - 60, z: battery.z + 90 } : { x: phnl.centre[0], z: phnl.centre[1] };
         for (let i = 0; i < this.scaled(3); i += 1) {
           this.ships.push({ on: false, size: rand(9, 20), speed: rand(0.5, 1.0), turn: pick([-1, 1]), seed: rand(0, 100), color: pick(SHIPS), x: 0, z: 0, y: 0, h: 0 });
         }

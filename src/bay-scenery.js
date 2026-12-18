@@ -14,7 +14,7 @@ import { landmarkToWorld } from "./landmarks.js";
  * One world unit is ten metres.
  */
 
-const M = 0.1;
+export const M = 0.1;
 const INTERNATIONAL_ORANGE = 0xc2392b;
 const BRIDGE_GREY = 0xd6d9dc;
 
@@ -22,7 +22,7 @@ const BRIDGE_GREY = 0xd6d9dc;
 // Helpers
 // ---------------------------------------------------------------------------
 
-function tint(geometry, color) {
+export function tint(geometry, color) {
   const count = geometry.attributes.position.count;
   const colors = new Float32Array(count * 3);
   for (let i = 0; i < count; i += 1) {
@@ -34,7 +34,7 @@ function tint(geometry, color) {
   return geometry;
 }
 
-function merge(list) {
+export function merge(list) {
   const valid = list.filter(Boolean);
   if (!valid.length) return null;
   const merged = mergeGeometries(valid, false);
@@ -43,7 +43,7 @@ function merge(list) {
 }
 
 /** A plain-coloured, merge-ready part: attributes are always position, normal, uv, color. */
-function solid(geometry, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
+export function solid(geometry, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
   const matrix = new THREE.Matrix4().compose(
     new THREE.Vector3(x, y, z),
     new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, "YXZ")),
@@ -56,7 +56,7 @@ function solid(geometry, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx 
 }
 
 /** A beam along a polyline: `width` across, `depth` thick, the top surface at `top(i)`. */
-function ribbon(points, width, depth, top, color) {
+export function ribbon(points, width, depth, top, color) {
   const positions = [];
   const indices = [];
   const half = width / 2;
@@ -93,14 +93,14 @@ function ribbon(points, width, depth, top, color) {
   return solid(geometry, color);
 }
 
-function polylineLength(points) {
+export function polylineLength(points) {
   let total = 0;
   for (let i = 1; i < points.length; i += 1) total += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
   return total;
 }
 
 /** Resamples a polyline to roughly `step` units apart, returning points and arc length. */
-function resample(points, step) {
+export function resample(points, step) {
   const total = polylineLength(points);
   const count = Math.max(2, Math.ceil(total / step));
   const out = [];
@@ -121,13 +121,13 @@ function resample(points, step) {
   return { points: out, total };
 }
 
-const smooth = (a, b, x) => {
+export const smooth = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
 
 /** A tower for a suspension bridge: two tapered legs, portal struts and a cap. */
-function bridgeTower({ x, z, yaw, base, top, span, leg, depth, color, struts = 4 }) {
+export function bridgeTower({ x, z, yaw, base, top, span, leg, depth, color, struts = 4 }) {
   const parts = [];
   const rx = Math.cos(yaw);
   const rz = -Math.sin(yaw);
@@ -146,7 +146,7 @@ function bridgeTower({ x, z, yaw, base, top, span, leg, depth, color, struts = 4
 }
 
 /** A cable between points on a parabola sagging to `sag` below the straight line. */
-function cableCurve(from, to, sag, samples = 24) {
+export function cableCurve(from, to, sag, samples = 24) {
   const points = [];
   for (let i = 0; i <= samples; i += 1) {
     const t = i / samples;
@@ -156,7 +156,7 @@ function cableCurve(from, to, sag, samples = 24) {
   return points;
 }
 
-function tube(points, radius, color) {
+export function tube(points, radius, color) {
   const curve = new THREE.CatmullRomCurve3(points);
   const geometry = new THREE.TubeGeometry(curve, Math.max(8, points.length), radius, 4, false);
   return solid(geometry, color);

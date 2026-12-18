@@ -223,6 +223,17 @@ const REGIONS = [
       },
     ],
   },
+  {
+    id: "new-york",
+    terrain: "new-york-terrain.json",
+    output: "new-york-airports.json",
+    airfields: [
+      { code: "KJFK", name: "John F. Kennedy International", elevationFt: 13, bounds: [40.595, -73.855, 40.675, -73.735], primaryRunway: "04L" },
+      { code: "KLGA", name: "LaGuardia", elevationFt: 21, bounds: [40.765, -73.895, 40.792, -73.845], primaryRunway: "04" },
+      { code: "KEWR", name: "Newark Liberty International", elevationFt: 18, bounds: [40.672, -74.205, 40.715, -74.150], primaryRunway: "04L" },
+      { code: "KTEB", name: "Teterboro", elevationFt: 9, bounds: [40.84, -74.075, 40.862, -74.04], primaryRunway: "06" },
+    ],
+  },
 ];
 
 // One world unit is ten metres, matching the terrain and flight model.

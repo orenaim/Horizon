@@ -293,6 +293,51 @@ Field*, a *Night arrival into San Francisco*, a helicopter rescue off Alcatraz
 and a *Follow the leader* across the Gate. The Sutro Tower, Lands End labyrinth
 and Hawk Hill discoveries are in the Atlas.
 
+### New York Harbor
+
+The eighth area: Lower Manhattan and Midtown, the Hudson and East River, Brooklyn
+and Queens, Staten Island, Jersey City and the Verrazzano Narrows, in a 51 × 50 km
+detail mesh at 70 m with a far mesh of the Mid-Atlantic coast. A sea area like San
+Francisco. The ground is flat, so the look comes from buildings, bridges and water;
+3DEP reads 0 to 2 m over tidal flats and marsh, which the sea plane would swallow,
+so the terrain bake lifts everything above the waterline by 1.5 m (`landLift` in
+`scripts/build-area-terrain.mjs`). Airports: KJFK (four runways, water approaches),
+KLGA, KEWR and KTEB; the Downtown Manhattan and East 34th Street heliports and three
+hospital pads are helipads, so a helicopter can start on or fly to them.
+
+**Buildings.** About 112,000 OpenStreetMap footprints under 60 m, baked with
+`node scripts/build-osm-land.mjs new-york all` (`MIN_AREA=40 RESUME=1`) as rectangles
+with real heights where OSM has them, streamed in 1 km tiles by `src/buildings.js`
+within the Graphics reach (High 4 km, Medium 2.8 km, Low 1.5 km with part of the
+small fill dropped). Everything 60 m and over (1,600 towers, tallest 472 m) is the
+skyline's job: `scripts/build-ny-scenery.mjs` bakes those footprints and the bridge
+axes to `public/scenery/new-york-scenery.json`, and `src/new-york-scenery.js`
+extrudes them as two merged meshes with a window facade whose panes are lit at night.
+It also builds the six bridges (Brooklyn, Manhattan, Williamsburg, Queensboro,
+George Washington, Verrazzano) from the real axes with published span and height
+figures, using the San Francisco bridge helpers; the Empire State, Chrysler and One
+World Trade crowns; the Statue of Liberty on Fort Wood (drawn 1.5 times true size so
+it reads from the Hudson); and small places: the Unisphere, the Little Red and
+Robbins Reef lighthouses, Yankee Stadium and the Intrepid. Central Park, Liberty
+and Governors Island are in the orthophoto rather than modelled.
+
+**Flying it.** Scenic air start over the Statue of Liberty heading up the Hudson;
+six missions (Hudson River tour, Skyscraper tour, KTEB to KJFK delivery, night
+arrival into LaGuardia, helicopter transfer from the Downtown heliport to
+NewYork-Presbyterian, and a Follow the leader line up the Hudson). The Atlas has
+three hidden discoveries: the Unisphere, the Little Red Lighthouse and Robbins Reef
+Light.
+
+**Helicopter spool-up.** After a cold start the rotor idles at 50%. Pulling
+collective now spools it to flight speed at a steady 9% per second (about five
+seconds) before the machine will lift, and the rotor sound follows the rising speed.
+
+**Size** (loaded only when the area is chosen, gzipped where the host compresses):
+terrain 2.0 MB, airports 0.28 MB, roads and buildings 1.5 MB, scenery 0.08 MB, and
+orthoimagery 16.6 MB of JPEG (the ground at 12 m per pixel and four airfield insets),
+about 20.5 MB in all. Data: USGS 3DEP, NAIP, OurAirports and © OpenStreetMap
+contributors (ODbL 1.0).
+
 ## Scenery data
 
 All three datasets are built offline into `public/` and loaded as static files at

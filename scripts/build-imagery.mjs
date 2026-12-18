@@ -59,6 +59,12 @@ const REGIONS = [
     reference: "sf-bay-terrain.json",
     airports: "sf-bay-airports.json",
   },
+  {
+    id: "new-york",
+    terrains: ["new-york-terrain.json", "new-york-far-terrain.json"],
+    reference: "new-york-terrain.json",
+    airports: "new-york-airports.json",
+  },
 ];
 
 const outputDirectory = new URL("../public/imagery/", import.meta.url);

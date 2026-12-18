@@ -34,6 +34,26 @@ const AREAS = {
       KDVO: [-122.5556, 38.1436],
     },
   },
+  "new-york": {
+    name: "New York Harbor",
+    farName: "Mid-Atlantic coast",
+    // The Hudson from Yonkers down to the Verrazzano Narrows, Newark Bay in the
+    // west and Jamaica Bay and JFK in the east. Flat country: the shape of the
+    // place comes from the buildings, bridges and water laid over it.
+    bounds: [-74.3, 40.5, -73.7, 40.95],
+    samplesX: 721,
+    // Tidal flats and marsh read 0 to 2 m here, which the sea would swallow;
+    // everything above the waterline is lifted so the shore sits where the map
+    // says it does. Water stays at 0.
+    landLift: 1.5,
+    airports: {
+      KJFK: [-73.7789, 40.6398],
+      KLGA: [-73.874, 40.7772],
+      KEWR: [-74.1745, 40.6925],
+      KTEB: [-74.0608, 40.8501],
+      KJRB: [-74.0071, 40.7012],
+    },
+  },
   tahoe: {
     name: "Lake Tahoe",
     farName: "Sierra Nevada",
@@ -212,7 +232,8 @@ async function fetchElevation(label, bounds, targetX, targetY) {
   for (let i = 0; i < heights.length; i += 1) {
     // A cell with nothing but voids falls back to its western neighbour, which
     // is already resolved by the time we reach it.
-    const elevation = counts[i] ? totals[i] / counts[i] : heights[Math.max(0, i - 1)];
+    let elevation = counts[i] ? totals[i] / counts[i] : heights[Math.max(0, i - 1)];
+    if (area.landLift && elevation > 0.05) elevation += area.landLift;
     heights[i] = elevation;
     minimum = Math.min(minimum, elevation);
     maximum = Math.max(maximum, elevation);

@@ -16,6 +16,7 @@ import { buildHelicopterModel, spinRotors } from "./helicopter.js";
 import { Helipads } from "./helipads.js";
 import { Life } from "./life.js";
 import { BayScenery } from "./bay-scenery.js";
+import { NewYorkScenery } from "./new-york-scenery.js";
 import { GroundDetail } from "./ground-detail.js";
 import { Trees } from "./trees.js";
 import { Roads } from "./roads.js";
@@ -635,7 +636,7 @@ const CLOUD_SHADOWS = {
 const CIRRUS = { clear: 1, scattered: 0.6, overcast: 0.15, windy: 0.8, storm: 0, fog: 0.3 };
 
 /** Haze density by area: humid trade-wind air, dry desert air, clean alpine air, coastal marine air. */
-const AIR_CHARACTER = { hawaii: 1.5, moab: 0.7, "grand-canyon": 0.7, tahoe: 0.8, rainier: 0.8, "grand-teton": 0.8, "sf-bay": 1.3 };
+const AIR_CHARACTER = { hawaii: 1.5, moab: 0.7, "grand-canyon": 0.7, tahoe: 0.8, rainier: 0.8, "grand-teton": 0.8, "sf-bay": 1.3, "new-york": 1.2 };
 
 /** How much the weather builds the sea on top of the area's own wind. */
 const SEA_STATE = { clear: 1, scattered: 1.05, overcast: 1.15, windy: 1.5, storm: 2, fog: 0.9 };
@@ -1081,6 +1082,44 @@ const REGIONS = [
     heading: "The Golden Gate",
     blurb: "Climb out over the Pacific, cross the Golden Gate, and follow the bay past Alcatraz to the Bay Bridge.",
     scenic: { lat: 37.8215, lon: -122.515, altitudeFt: 1100, heading: 82, place: "Golden Gate Bridge", line: "Over the Marin Headlands with the Golden Gate ahead" },
+  },
+  {
+    id: "new-york",
+    name: "New York Harbor",
+    place: "Statue of Liberty",
+    state: "NY",
+    built: true,
+    orbit: { centre: [80, 60, -60], radius: 2600, height: 1500 },
+    terrains: [
+      { id: "new-york", metadata: "/terrain/new-york-terrain.json", heights: "/terrain/new-york-dem.f32" },
+      {
+        id: "new-york-far",
+        metadata: "/terrain/new-york-far-terrain.json",
+        heights: "/terrain/new-york-far-dem.f32",
+        far: true,
+      },
+    ],
+    airports: "/airports/new-york-airports.json",
+    airfields: [
+      { code: "KJFK", locale: "New York", name: "John F. Kennedy International", runway: "04L" },
+      { code: "KLGA", locale: "Queens", name: "LaGuardia", runway: "04" },
+      { code: "KEWR", locale: "Newark", name: "Newark Liberty International", runway: "04L" },
+      { code: "KTEB", locale: "Teterboro", name: "Teterboro Airport", runway: "06" },
+    ],
+    // Salt water, so the ocean plane, the shoreline and the ferries come with it.
+    sea: true,
+    scenery: "/scenery/new-york-scenery.json",
+    air: { top: 0x4f86b8, bottom: 0xc0cdd6, fog: 0xc0cdd6, density: 0.00019 },
+    map: {
+      surround: "#5b8aa3",
+      ramp: [[96, 108, 90], [150, 148, 120], [170, 164, 140], [182, 178, 160], [208, 204, 190]],
+    },
+    time: "18:10 EDT",
+    visibility: "12 km visibility",
+    conditions: "Clear · 21°C · Wind 250° / 8 kt",
+    heading: "The Hudson corridor",
+    blurb: "Take off from Teterboro or Newark, or start over Lady Liberty, and follow the Hudson past the Manhattan skyline to the George Washington Bridge.",
+    scenic: { lat: 40.6892, lon: -74.0445, altitudeFt: 1100, heading: 8, place: "Statue of Liberty", line: "Over the Statue of Liberty with the Hudson and Manhattan ahead" },
   },
 ];
 
@@ -2234,6 +2273,7 @@ class FlightWorld {
     // Flights are recorded quietly; a ghost, when there is one, is replayed against the same clock.
     this.life = new Life(this);
     this.bayScenery = new BayScenery(this);
+    this.nyScenery = new NewYorkScenery(this);
     this.groundDetail = new GroundDetail();
     this.trees = new Trees(this);
     this.roads = new Roads(this);
@@ -2337,7 +2377,7 @@ class FlightWorld {
     this.sceneryToken = token;
     this.releaseScenery();
     this.region = region;
-    this.groundDetail.setShoreRock(region.id === "hawaii" || region.id === "sf-bay");
+    this.groundDetail.setShoreRock(region.id === "hawaii" || region.id === "sf-bay" || region.id === "new-york");
     this.groundDetail.setFarmland(region.id === "grand-teton" || region.id === "moab" || region.id === "hawaii");
     this.applyAtmosphere(region);
 
@@ -2489,8 +2529,9 @@ class FlightWorld {
       this.buildings.load(region, asset(`/land/${region.id}-land.json`));
       this.life.build(region, airportData?.airports ?? []);
       if (region.scenery) {
-        this.bayScenery.setDetail(this.graphicsLevel?.life ?? 1);
-        this.bayScenery.build(region, this.terrainMetadata, asset(region.scenery));
+        const scenery = region.id === "new-york" ? this.nyScenery : this.bayScenery;
+        scenery.setDetail(this.graphicsLevel?.life ?? 1);
+        scenery.build(region, this.terrainMetadata, asset(region.scenery));
       }
       updateAirport();
       // The navigation map is drawn from the elevation grids, so it has to be
@@ -2530,6 +2571,7 @@ class FlightWorld {
     this.helipads?.clear();
     this.life?.clear();
     this.bayScenery?.clear();
+    this.nyScenery?.clear();
     this.trees?.clear();
     this.roads?.clear();
     this.rivers?.clear();
@@ -4359,6 +4401,7 @@ class FlightWorld {
     this.graphicsLevel = level;
     this.airports?.setClutter(level.apronClutter ?? true);
     this.bayScenery.setDetail(level.life);
+    this.nyScenery.setDetail(level.life);
     this.weather.setRainScale(level.rain);
     this.resize();
   }
@@ -5390,7 +5433,15 @@ class FlightWorld {
     }
     const wantsLift = this.airborne || Math.abs(collectiveIn) > 0.02 || state.rotorRpm > 0.9;
     const rpmTarget = state.engineRunning ? (wantsLift ? 1 : 0.5) : 0;
-    state.rotorRpm += (rpmTarget - state.rotorRpm) * Math.min(1, dt * (state.engineRunning ? 0.9 : 0.12));
+    if (state.engineRunning && rpmTarget > state.rotorRpm) {
+      // Spooling up from idle takes a few seconds, not an instant: a steady climb
+      // in rotor speed (and in the sound that follows it), easing in at the top.
+      // Lift is gated on this, so the machine does not leave the pad until the
+      // rotor is nearly at flight speed.
+      state.rotorRpm += Math.min(ROTOR_SPOOL_RATE, (rpmTarget - state.rotorRpm) * 1.2) * dt;
+    } else {
+      state.rotorRpm += (rpmTarget - state.rotorRpm) * Math.min(1, dt * (state.engineRunning ? 0.9 : 0.12));
+    }
     // With the engine out the spinning rotor still carries the autorotation.
     const spool = state.engineRunning ? smoothstep(state.rotorRpm, 0.7, 0.97) : 1;
 
@@ -6230,6 +6281,7 @@ class FlightWorld {
     if (this.ghost.active) this.onGhost?.(this.ghost.update(this.recorder.time));
     this.life.update(this.paused ? 0 : dt);
     this.bayScenery.update(this.clock?.elapsedTime ?? performance.now() / 1000);
+    this.nyScenery.update(this.clock?.elapsedTime ?? performance.now() / 1000);
     this.trees.update(this.paused ? 0 : dt);
     this.roads.update(this.paused ? 0 : dt);
     this.rivers.update();
@@ -6609,6 +6661,8 @@ const AIRPORT_AIR_START_AGL = 80;
 const AIR_START_MIN_CLEARANCE_FT = 1000;
 // A helicopter's hover start: 60 m over an airport, 300 ft over a scenic spot.
 const HELI_START_AGL = 6;
+// Rotor speed gained per second while spooling up from idle: idle to flight speed in about six seconds.
+const ROTOR_SPOOL_RATE = 0.09;
 const HELI_SCENIC_AGL = 300;
 const FEET_PER_UNIT = 32.8084;
 
