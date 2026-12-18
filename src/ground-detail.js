@@ -168,18 +168,19 @@ const DETAIL_GLSL = /* glsl */ `
     float grain = detailLevel > 0.3 ? texture2D(detailMap, turned * 2.3).r : 0.5;
     float d = (fine - 0.5) * 1.0 + (grain - 0.5) * 0.9 * near + (coarse - 0.5) * 0.8;
     float amount = near * 1.5 * (0.5 + forest * 0.35 + rock * 0.25 + steep * 0.3) * min(detailLevel, 1.0);
-    diffuseColor.rgb = pow(clamp(g, 0.0, 1.0), vec3(2.2)) * max(1.0 + d * amount, 0.0);
+    diffuseColor.rgb = pow(clamp(g, 0.0, 1.0), vec3(2.2)) * max(1.0 + (d < 0.0 ? d * 0.6 : d) * amount, 0.0);
 
     vec3 extra = vec3(0.0);
-    float strataMask = steep * (rock * 0.8 + 0.2 * (1.0 - forest) * (1.0 - snow)) * min(detailLevel * 1.5, 1.0);
+    float slope = smoothstep(0.06, 0.4, 1.0 - n.y);
+    float strataMask = slope * rock * (1.0 - forest) * min(detailLevel * 1.5, 1.0);
     if (strataMask > 0.02) {
       // Layers stack by height with a wobble from the detail noise, the way
       // canyon walls band from pale limestone to red sandstone.
       float wobble = texture2D(detailMap, vDetailWorld.xz * 0.02).r * 2.2;
-      float bandA = sin(vDetailWorld.y * 3.1 + wobble * 5.0);
-      float bandB = sin(vDetailWorld.y * 0.9 + wobble * 2.0 + 1.7);
+      float bandA = sin(vDetailWorld.y * 9.0 + wobble * 5.0);
+      float bandB = sin(vDetailWorld.y * 2.4 + wobble * 2.0 + 1.7);
       float fineBand = 1.0 - smoothstep(30.0, 160.0, reach);
-      float tone = (bandB * 0.07 + bandA * 0.045 * fineBand) * strataMask;
+      float tone = (bandB * 0.1 + bandA * 0.07 * fineBand) * strataMask;
       diffuseColor.rgb *= 1.0 + tone * 2.0;
       diffuseColor.rgb += vec3(0.012, 0.0, -0.01) * bandB * strataMask;
     }
@@ -188,12 +189,12 @@ const DETAIL_GLSL = /* glsl */ `
       vec2 windAxis = vec2(0.94, 0.34);
       vec2 across = vec2(-windAxis.y, windAxis.x);
       float ridge = texture2D(detailMap, vec2(dot(vDetailWorld.xz, windAxis) * 0.08, dot(vDetailWorld.xz, across) * 0.9)).r;
-      diffuseColor.rgb *= 1.0 + (ridge - 0.5) * 0.16 * near * snow;
+      diffuseColor.rgb *= 1.0 - smoothstep(0.4, 0.85, ridge) * 0.5 * near * snow;
       // Sparkle: a few crystals flash as the view angle changes.
-      vec2 cell = floor(vDetailWorld.xz * 55.0);
+      vec2 cell = floor(vDetailWorld.xz * 16.0);
       float h = fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
-      float flash = step(0.975, h) * pow(0.5 + 0.5 * sin(dot(cameraPosition.xz, vec2(0.9, 1.3)) * 2.0 + h * 80.0), 6.0);
-      extra += vec3(0.9, 0.95, 1.0) * flash * near * snow * 0.35;
+      float flash = step(0.94, h) * pow(0.5 + 0.5 * sin(dot(cameraPosition.xz, vec2(0.9, 1.3)) * 2.0 + h * 80.0), 6.0);
+      extra += vec3(0.9, 0.95, 1.0) * flash * near * snow * 0.8;
     }
     if (sand > 0.2) {
       // Beach sand and dunes: faint wind ripples.

@@ -1499,6 +1499,7 @@ document.querySelector("#app").innerHTML = `
     </main>
 
     <section id="hud" class="hud" aria-label="Flight information">
+      <div class="wind-cue" id="windCue" hidden aria-live="off"><span class="wind-cue-arrow" id="windCueArrow" aria-hidden="true">↓</span><span id="windCueText"></span></div>
       <div class="hud-top">
         <div class="flight-brand">
           <span class="brand-mark" aria-hidden="true"></span>
@@ -1618,6 +1619,7 @@ document.querySelector("#app").innerHTML = `
         <button id="turbulenceButton" type="button" aria-pressed="false">Calm turbulence · Off</button>
         <button id="qualityButton" type="button">Graphics · Auto</button>
         <button id="cloudsButton" type="button">Clouds · High</button>
+        <button id="windCueButton" type="button">Wind cue · Lessons</button>
         <button id="reportButton" type="button">Copy performance report</button>
         <button id="shareButton" type="button">Share flight</button>
         <button id="heliModeButton" class="heli-only" type="button" aria-pressed="false">Handling · Stabilised</button>
@@ -6575,6 +6577,61 @@ function updateQualityControls() {
 quality.onChange(updateQualityControls);
 updateQualityControls();
 qualityButton.addEventListener("click", () => quality.cycle());
+
+// Wind cue near a runway on approach: "lessons" (default), "on", or "off".
+const WIND_CUE_KEY = "horizon.windCue.v1";
+const WIND_CUE_MODES = ["lessons", "on", "off"];
+let windCueMode = (() => {
+  try {
+    const saved = localStorage.getItem(WIND_CUE_KEY);
+    return WIND_CUE_MODES.includes(saved) ? saved : "lessons";
+  } catch {
+    return "lessons";
+  }
+})();
+const windCueButton = document.querySelector("#windCueButton");
+function updateWindCueButton() {
+  windCueButton.textContent = `Wind cue · ${{ lessons: "Lessons", on: "On", off: "Off" }[windCueMode]}`;
+}
+updateWindCueButton();
+windCueButton.addEventListener("click", () => {
+  windCueMode = WIND_CUE_MODES[(WIND_CUE_MODES.indexOf(windCueMode) + 1) % WIND_CUE_MODES.length];
+  try {
+    localStorage.setItem(WIND_CUE_KEY, windCueMode);
+  } catch {
+    // Still applies for this visit.
+  }
+  updateWindCueButton();
+});
+
+/** Updates the approach wind cue: shown near a runway you are lined up on, low and slow enough to be landing. */
+function updateWindCue(state) {
+  const cue = document.querySelector("#windCue");
+  const wanted = windCueMode === "on" || (windCueMode === "lessons" && Boolean(currentLesson));
+  let info = null;
+  const weather = world.weather;
+  if (wanted && world.airports && state.position.y - Math.max(world.getTerrainHeight(state.position.x, state.position.z), 0) < 70) {
+    let from = 0;
+    let kt = 0;
+    if (world.lessonWind) {
+      from = (THREE.MathUtils.radToDeg(Math.atan2(world.lessonWind.x, -world.lessonWind.z)) + 180 + 360) % 360;
+      kt = (Math.hypot(world.lessonWind.x, world.lessonWind.z) * 10) / 0.5144;
+    } else if (weather.active) {
+      from = weather.windDegrees;
+      kt = weather.windKt;
+    }
+    info = world.airports.approachWind(state.position.x, state.position.z, state.heading, from, kt);
+    if (info) info.relative = from + 180 - THREE.MathUtils.radToDeg(state.heading);
+  }
+  cue.hidden = !info;
+  if (!info) return;
+  document.querySelector("#windCueArrow").style.transform = `rotate(${Math.round(info.relative + 180)}deg)`;
+  const head = Math.round(info.head);
+  const cross = Math.round(Math.abs(info.cross));
+  const sideWord = info.cross >= 0 ? "right" : "left";
+  document.querySelector("#windCueText").textContent =
+    `RWY ${info.ident} · ${head >= 0 ? `${head} kt headwind` : `${-head} kt tailwind`}${cross >= 1 ? ` · ${cross} kt crosswind from ${sideWord}` : ""}`;
+}
 for (const button of document.querySelectorAll("[data-quality]")) {
   button.addEventListener("click", () => quality.setMode(button.dataset.quality));
 }
@@ -8661,6 +8718,7 @@ setInterval(() => {
     const relative = weather.windDegrees + 180 - THREE.MathUtils.radToDeg(state.heading);
     document.querySelector("#windArrow").style.transform = `rotate(${Math.round(relative + 180)}deg)`;
   }
+  updateWindCue(state);
   const glider = Boolean(AIRCRAFT[world.aircraftId].glider);
   document.body.classList.toggle("is-glider", glider);
   document.body.classList.toggle("is-heli", Boolean(AIRCRAFT[world.aircraftId].helicopter));

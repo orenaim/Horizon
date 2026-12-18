@@ -3435,3 +3435,30 @@ h1 {
 .choice[hidden] {
   display: none;
 }
+
+/* Approach wind cue: head/crosswind for the runway you are lined up on. */
+.wind-cue {
+  position: fixed;
+  left: 50%;
+  bottom: 5.5rem;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.8rem;
+  border-radius: 999px;
+  background: rgba(10, 30, 44, 0.72);
+  color: #f6f1e6;
+  font-size: 0.8125rem;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+}
+.wind-cue[hidden] {
+  display: none;
+}
+.wind-cue-arrow {
+  display: inline-block;
+  color: var(--orange);
+  font-size: 1.1rem;
+  transition: transform 200ms var(--ease-out);
+}

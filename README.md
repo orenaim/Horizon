@@ -1450,3 +1450,9 @@ grade, below, already close the low-level smear.)
 - Auto now ignores hitches for the first 4 s of a flight (was 6 s) and steps down after 5 s of sustained slow frames, so a bad device reaches Medium about 9 s in (simulated: 20 fps and 40 fps both High to Medium at about 9 s, then Medium to Low about 25 s later; 44-50 fps, 60 fps and one-in-30 hitching never change). It only ever steps down, so it cannot flip-flop.
 - "Copy performance report" now says what Auto did: the starting level and each step-down with the seconds of flying at which it happened.
 - Up to 16 parked light aircraft and 10 service vehicles per field are scattered over the larger aprons as one instanced mesh each. Low hides them.
+
+- Screenshots are in `docs/realism-5c/` (windsock and apron clutter at PHNL, approach wind cue, Rainier snow, Moab rock, Kailua shore).
+- Windsocks are about twice the size on an 8 m pole, banded orange and white, and hang limp or stream level with the wind.
+- Approach wind cue: a small chip above the HUD shows the runway you are lined up on with its head/tailwind and crosswind (from left or right) with an arrow relative to the nose. It appears within 6 km of the threshold, lined up within about 20 degrees, below about 700 m above ground. Pause menu "Wind cue" cycles Lessons (default: Flight school only), On, Off, and is remembered. It reads the same wind the weather uses and changes no physics.
+- Apron clutter keeps clear of taxiways and runways.
+- Ground detail: strata follow any rock slope rather than only cliffs, snow ridges are darker and glints larger, dark specks on rock are softened.
