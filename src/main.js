@@ -2256,6 +2256,7 @@ class FlightWorld {
     this.releaseScenery();
     this.region = region;
     this.groundDetail.setShoreRock(region.id === "hawaii" || region.id === "sf-bay");
+    this.groundDetail.setFarmland(region.id === "grand-teton" || region.id === "moab" || region.id === "hawaii");
     this.applyAtmosphere(region);
 
     try {

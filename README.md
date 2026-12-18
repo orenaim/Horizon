@@ -1458,6 +1458,6 @@ grade, below, already close the low-level smear.)
 - Ground detail: strata follow any rock slope rather than only cliffs, snow ridges are darker and glints larger, dark specks on rock are softened.
 
 - Perimeter fence (posts plus one rail) along the apron edges of small fields (one or two runways), left open where an apron meets a taxiway or runway. Low hides it with the other clutter.
-- Farmland: flat, green-to-tan ground that is not forest, rock, snow or town breaks into field-sized patches of crop, stubble and tilled earth with faint rows, fading out by about 7 km.
+- Farmland (Teton, Moab and Oahu only; elsewhere the photograph's scrub and forest read as patches): flat, clearly green ground that is not forest, rock, snow or town breaks into field-sized patches of crop, stubble and tilled earth with faint rows, fading out by about 7 km.
 - Rocky shores: dark boulders over beach sand on the Hawaii and SF coasts.
 - Not built: mown-grass stripes. The airport data has no grass runways to put them on, and the infield grass comes from the photograph.
