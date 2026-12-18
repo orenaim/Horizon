@@ -26,7 +26,7 @@ const PROFILES = {
   rainier: { tropical: false, scrub: false, density: 1, treelineM: 1800 },
   "sf-bay": { tropical: false, mixed: true, scrub: true, density: 0.9, treelineM: 1200 },
   "grand-canyon": { tropical: false, scrub: true, density: 0.55, treelineM: 2800 },
-  "new-york": { tropical: false, mixed: true, scrub: false, density: 0.5, treelineM: 1200 },
+  "new-york": { tropical: false, mixed: true, scrub: false, density: 0.9, treelineM: 1200 },
   moab: { tropical: false, scrub: true, density: 0.4, treelineM: 2900 },
 };
 

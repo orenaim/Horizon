@@ -36,6 +36,8 @@ export function makeFlightData() {
     night: 0,
     power: 1,
     kollsman: 29.92,
+    rotorPct: 100, // helicopter main rotor speed, percent of flight speed
+    torquePct: 0, // helicopter torque, percent of the continuous rating
   };
 }
 
@@ -493,7 +495,58 @@ const OIL = {
   },
 };
 
-export const C172_DIALS = { AIRSPEED, ALT: ALTIMETER, ATTITUDE, TURN, HEADING, VSI, RPM: TACH, FUEL, OIL };
+// Helicopter dials: rotor speed and torque, with the usual green and red marks.
+const percentAngle = (pct, max) => -130 + clamp(pct, 0, max) * (260 / max);
+const ROTOR = {
+  omega: 5,
+  face(ctx) {
+    faceBackground(ctx);
+    arc(ctx, percentAngle(97, 120), percentAngle(104, 120), 80, 8, "#46c36b");
+    arc(ctx, percentAngle(0, 120), percentAngle(90, 120), 80, 3, "#f2cc3c");
+    ctx.strokeStyle = "#e4412e";
+    ctx.lineWidth = 4;
+    line(ctx, percentAngle(110, 120), 66, 88);
+    ctx.strokeStyle = "#d8ded6";
+    for (let r = 0; r <= 120; r += 10) {
+      ctx.lineWidth = r % 20 === 0 ? 3 : 1.4;
+      line(ctx, percentAngle(r, 120), r % 20 === 0 ? 62 : 68, 72);
+      if (r % 20 === 0) text(ctx, String(r), px(percentAngle(r, 120), 48), py(percentAngle(r, 120), 48), 16);
+    }
+    text(ctx, "ROTOR", C, 124, 15, "#aab3ab");
+    text(ctx, "% RPM", C, 142, 12, "#aab3ab");
+  },
+  track: (d, out) => { out[0] = percentAngle(d.rotorPct, 120); },
+  needles(ctx, v) {
+    needle(ctx, v[0], 14, 74, 5);
+    hub(ctx);
+  },
+};
+const TORQUE = {
+  omega: 5,
+  face(ctx) {
+    faceBackground(ctx);
+    arc(ctx, percentAngle(0, 110), percentAngle(85, 110), 80, 8, "#46c36b");
+    arc(ctx, percentAngle(85, 110), percentAngle(100, 110), 80, 8, "#f2cc3c");
+    ctx.strokeStyle = "#e4412e";
+    ctx.lineWidth = 4;
+    line(ctx, percentAngle(100, 110), 66, 88);
+    ctx.strokeStyle = "#d8ded6";
+    for (let r = 0; r <= 110; r += 10) {
+      ctx.lineWidth = r % 20 === 0 ? 3 : 1.4;
+      line(ctx, percentAngle(r, 110), r % 20 === 0 ? 62 : 68, 72);
+      if (r % 20 === 0) text(ctx, String(r), px(percentAngle(r, 110), 48), py(percentAngle(r, 110), 48), 16);
+    }
+    text(ctx, "TORQUE", C, 124, 14, "#aab3ab");
+    text(ctx, "%", C, 142, 12, "#aab3ab");
+  },
+  track: (d, out) => { out[0] = percentAngle(d.torquePct, 110); },
+  needles(ctx, v) {
+    needle(ctx, v[0], 14, 74, 5);
+    hub(ctx);
+  },
+};
+
+export const C172_DIALS = { AIRSPEED, ALT: ALTIMETER, ATTITUDE, TURN, HEADING, VSI, RPM: TACH, FUEL, OIL, ROTOR, TORQUE };
 
 // ---------------------------------------------------------------------------
 // Gauge: one canvas, one mesh material

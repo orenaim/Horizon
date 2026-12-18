@@ -29,6 +29,7 @@ const FIELD_POSITION = {
   "55S": [46.6036, -121.6745], "39P": [46.5, -122.2], KPLU: [47.1039, -122.2872],
   KCNY: [38.7587, -109.7548], UT53: [38.45, -109.7],
   KSFO: [37.6188, -122.375], KOAK: [37.7213, -122.2208], KSQL: [37.5119, -122.2495], KDVO: [38.1436, -122.5556],
+  KJFK: [40.6398, -73.7789], KLGA: [40.7772, -73.874], KEWR: [40.6925, -74.1745], KTEB: [40.8501, -74.0608],
 };
 
 const TOUR_LIGHTS = ["default", "morning", "midday", "golden"];
@@ -134,6 +135,7 @@ function deliveryFlight(random, regions) {
 
 function soarFlight(random, regions) {
   const areas = regions.filter(({ id }) => SOAR_AREAS.includes(id));
+  if (!areas.length) return null;
   const area = pick(random, areas);
   const place = pick(random, LANDMARKS[area.id].filter((entry) => !entry.hidden));
   const climbFt = 1000 + Math.round(random() * 4) * 250;
@@ -159,6 +161,42 @@ export function dateKey(date = new Date()) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+/** Dates before this keep the original draw, so flights already flown (and streaks) are untouched. */
+export const EVEN_AREAS_FROM = "2026-12-19";
+
+const dayNumber = (key) => {
+  const [y, m, d] = key.split("-").map(Number);
+  return Math.floor(Date.UTC(y, m - 1, d) / 86400000);
+};
+
+/** The areas in a seeded order for one cycle of `count` days. */
+function cycleOrder(cycle, ids) {
+  const random = seeded(`horizon-daily-cycle-${cycle}`);
+  const order = [...ids];
+  for (let i = order.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order;
+}
+
+/**
+ * The area for a date: every area once per cycle of days, in a seeded order, so
+ * all areas are drawn evenly, and never the same area on two days running.
+ * Depends only on the date and the list of areas.
+ */
+export function dailyArea(key, ids) {
+  const count = ids.length;
+  if (count < 2) return ids[0];
+  const day = dayNumber(key);
+  const cycle = Math.floor(day / count);
+  const order = cycleOrder(cycle, ids);
+  // The cycle must not open with the area the last one closed on.
+  const previous = cycleOrder(cycle - 1, ids);
+  if (order[0] === previous[count - 1]) [order[0], order[1]] = [order[1], order[0]];
+  return order[day % count];
+}
+
 /**
  * Today's flight for a date, as a mission object. `regions` is the list of
  * built areas ({id, name, airfields}).
@@ -167,8 +205,16 @@ export function dailyMission(key, regions) {
   const random = seeded(`horizon-daily-${key}`);
   const built = regions.filter((region) => LANDMARKS[region.id]);
   const roll = random();
-  const flight = (roll < 0.4 ? tourFlight(random, built)
-    : roll < 0.7 ? deliveryFlight(random, built)
-      : soarFlight(random, built)) ?? tourFlight(random, built);
+  if (key < EVEN_AREAS_FROM) {
+    const flight = (roll < 0.4 ? tourFlight(random, built)
+      : roll < 0.7 ? deliveryFlight(random, built)
+        : soarFlight(random, built)) ?? tourFlight(random, built);
+    return { id: `daily-${key}`, daily: true, date: key, rank: 1, ...flight };
+  }
+  const areaId = dailyArea(key, built.map(({ id }) => id).sort());
+  const only = built.filter(({ id }) => id === areaId);
+  const flight = (roll < 0.4 ? tourFlight(random, only)
+    : roll < 0.7 ? deliveryFlight(random, only)
+      : soarFlight(random, only)) ?? tourFlight(random, only);
   return { id: `daily-${key}`, daily: true, date: key, rank: 1, ...flight };
 }

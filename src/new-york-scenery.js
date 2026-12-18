@@ -275,11 +275,9 @@ export class NewYorkScenery extends BayScenery {
   /** Towers take lit windows: a facade whose panes glow with the dark. */
   addBuildings(walls, roofs, name, kind = "building") {
     this.windows ??= windowTextures();
-    this.towerMaterial ??= new THREE.MeshStandardMaterial({
+    this.towerMaterial ??= new THREE.MeshLambertMaterial({
       map: this.windows.map,
       vertexColors: true,
-      roughness: 0.55,
-      metalness: 0.15,
       emissive: 0xffffff,
       emissiveMap: this.windows.glow,
       emissiveIntensity: 0,

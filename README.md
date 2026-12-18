@@ -338,6 +338,35 @@ orthoimagery 16.6 MB of JPEG (the ground at 12 m per pixel and four airfield ins
 about 20.5 MB in all. Data: USGS 3DEP, NAIP, OurAirports and © OpenStreetMap
 contributors (ODbL 1.0).
 
+### New York polish
+
+- **City ground.** The 12 m orthophoto turns to a grey wash at a few hundred metres, so
+  the ground shader (`src/ground-detail.js`) has an *urban* mode (New York and San
+  Francisco): over built-up pixels it lays a block grid of dark asphalt streets and
+  individually toned lots (grey, tan, slate), lightly sooted, fading out beyond about
+  2 km, turned to Manhattan's 29 degree grid in New York. Parks stay as photographed.
+  Street trees are denser (profile density 0.9). Before and after: `docs/ny-polish/`.
+- **Midtown frame rate.** Far buildings (beyond 40% of the Graphics reach, with a
+  hysteresis band) are rebuilt as a thinner, flat-roofed set; the skyline towers use a
+  Lambert material with lit windows (was standard PBR); the four airports' meshes are
+  hidden beyond 13 km (their lights stay on). New York only. Measured on this Mac (High,
+  2000 x 1120 px, 3 s medians, two passes, main vs this branch): Midtown 1,300 ft
+  60.3 to 61.2, Downtown 58.5 to 60.9, Midtown 500 ft 55.4 to 57.4, Midtown night 62.0
+  to 62.2, Uptown 64.4 to 65. This machine was already near 60 in Midtown; the M1 drop
+  QA saw (45 to 55) did not reproduce, so the gain is a modest 1 to 2.5 fps, with most
+  of the cost at 500 ft in the ground and near-building fill rather than in geometry.
+- **Daily Flight.** From 2026-12-19 the area comes from a seeded shuffle that deals every
+  area once per cycle of N days, never the same area on consecutive days (a cycle will
+  not open with the area the last one closed on). Over 120 dates each of the 8 areas gets
+  15. Dates before that keep the old draw, so flights already flown and streaks are
+  untouched; the same date still gives the same flight for everyone. Glider flights
+  only occur in areas with soaring; in the others that day's roll becomes a tour or
+  delivery.
+- **Helicopter night panel.** The Utility Helicopter's dash carries five live backlit
+  dials (airspeed, altitude, rotor %, torque %, vertical speed) using the same
+  spring-damped gauges as the Cessna, dimmed and warmed at night.
+- **Tahoe at dawn.** New mission *Dawn above the mist* (Morning light, Valley fog).
+
 ## Scenery data
 
 All three datasets are built offline into `public/` and loaded as static files at
