@@ -1523,6 +1523,23 @@ export class AirportScenery {
    * within `reachUnits`, and the wind along and across it. Null when none is
    * near. Positive `head` is a headwind; positive `cross` blows from the right.
    */
+  /** World x/z of the nearest runway threshold within `reachUnits`, written into `out`; false if none. */
+  nearestThreshold(x, z, out, reachUnits = 1200) {
+    let best = reachUnits;
+    let found = false;
+    for (const { end } of this.runwayIndex.values()) {
+      const [tx, tz] = end.world;
+      const dist = Math.hypot(tx - x, tz - z);
+      if (dist < best) {
+        best = dist;
+        out.x = tx;
+        out.z = tz;
+        found = true;
+      }
+    }
+    return found;
+  }
+
   approachWind(x, z, heading, windFromDegrees, windKt, reachUnits = 600) {
     let best = null;
     const fx = Math.sin(heading);

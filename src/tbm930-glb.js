@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { asset } from "./asset.js";
+import { attachGlassScreens } from "./glass.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 /**
@@ -265,5 +266,13 @@ export function buildTbm930FromModel(source, modelScale = 0.1) {
     .clone()
     .add(new THREE.Vector3(0, -Math.tan(THREE.MathUtils.degToRad(6)) * reach, -reach));
   aircraft.userData.interiorBuiltIn = true;
+  // The file's PFD/MFD are textured parts (attitude card, tapes, map) that do
+  // not move. Live screens go over the same rectangles, measured in the
+  // aircraft's metres, just in front of them.
+  attachGlassScreens(aircraft, [
+    { kind: "pfd", x: [-0.42, -0.201], y: [-0.389, -0.241], z: -1.8825, speedRanges: { green: [60, 266], yellow: [266, 266], red: 266 } },
+    { kind: "mfd", x: [-0.109, 0.109], y: [-0.389, -0.241], z: -1.8825, engine: "turbine" },
+    { kind: "pfd", x: [0.202, 0.42], y: [-0.389, -0.241], z: -1.8825, speedRanges: { green: [60, 266], yellow: [266, 266], red: 266 } },
+  ], "TBM glass screen");
   return aircraft;
 }
