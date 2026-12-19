@@ -17,6 +17,11 @@
 
 const STORAGE_KEY = "horizon.sound";
 const MIX_KEY = "horizon.sound.mix";
+const OPTIONS_KEY = "horizon.sound.options";
+
+/** Spoken callouts: off, only in lessons and missions, or always. Radio chatter: off, only in Free flight, or always. */
+export const OPTION_DEFAULTS = { callouts: "lessons", radio: "free" };
+export const OPTION_CHOICES = { callouts: ["off", "lessons", "on"], radio: ["off", "free", "on"] };
 
 /** Slider defaults, 0..1. Callouts and radio are added with the voice features. */
 export const MIX_DEFAULTS = { master: 1, engine: 1, environment: 1, voice: 1, radio: 1 };
@@ -96,6 +101,15 @@ export class FlightSound {
       // Defaults.
     }
     for (const key of Object.keys(MIX_DEFAULTS)) this.mix[key] = clamp(Number(this.mix[key]) || 0, 0, 1);
+    this.options = { ...OPTION_DEFAULTS };
+    try {
+      const saved = JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? "{}");
+      for (const key of Object.keys(OPTION_DEFAULTS)) if (OPTION_CHOICES[key].includes(saved[key])) this.options[key] = saved[key];
+    } catch {
+      // Defaults.
+    }
+    this.lastEngine = null;
+    this.clackPhase = 0;
     this.voiceId = null;
     this.engine = null;
     // Things heard from a distance, by owner, and where they were last frame.
@@ -140,6 +154,16 @@ export class FlightSound {
     this.mix[key] = clamp(Number(value) || 0, 0, 1);
     try {
       localStorage.setItem(MIX_KEY, JSON.stringify(this.mix));
+    } catch {
+      // Applies for this visit.
+    }
+  }
+
+  setOption(key, value) {
+    if (!OPTION_CHOICES[key]?.includes(value)) return;
+    this.options[key] = value;
+    try {
+      localStorage.setItem(OPTIONS_KEY, JSON.stringify(this.options));
     } catch {
       // Applies for this visit.
     }
@@ -265,6 +289,27 @@ export class FlightSound {
     this.hornGain.gain.value = 0;
     this.horn.connect(this.hornGain).connect(this.voiceBus);
     this.horn.start();
+
+    // Overspeed clacker: a harsh rattle, heard through the canopy filter's bypass like the horn.
+    this.clack = ctx.createOscillator();
+    this.clack.type = "square";
+    this.clack.frequency.value = 520;
+    this.clackGain = ctx.createGain();
+    this.clackGain.gain.value = 0;
+    this.clack.connect(this.clackGain).connect(this.voiceBus);
+    this.clack.start();
+    // The hiss of an open radio channel, only while a transmission plays.
+    this.radioBed = ctx.createBufferSource();
+    this.radioBed.buffer = this.noise;
+    this.radioBed.loop = true;
+    this.radioBed.start(0, Math.random() * 1.5);
+    const bedFilter = ctx.createBiquadFilter();
+    bedFilter.type = "bandpass";
+    bedFilter.frequency.value = 1800;
+    bedFilter.Q.value = 0.9;
+    this.radioBedGain = ctx.createGain();
+    this.radioBedGain.gain.value = 0;
+    this.radioBed.connect(bedFilter).connect(this.radioBedGain).connect(this.voiceBus);
 
     // Gear and flap motor: a buzzy low hum.
     this.motor = ctx.createOscillator();
@@ -713,12 +758,31 @@ export class FlightSound {
     else if (this.lastGear !== null && this.gearTravel) {
       // Stopped: locked up or locked down.
       this.thump(this.gearTravel > 0 ? 95 : 70, 38, this.gearTravel > 0 ? 0.55 : 0.4, 0.18);
+      if (this.gearTravel > 0) this.chime([988, 1319], 0.14, 0.05);
       this.gearTravel = 0;
     }
     this.lastGear = snapshot.gearPosition;
     this.lastFlaps = snapshot.flapPosition;
     this.motorHold = gearMoving || flapsMoving ? 0.12 : Math.max(0, this.motorHold - dt);
     glide(this.motorGain.gain, this.motorHold > 0 ? 0.05 : 0, 0.05);
+
+    // Cockpit sounds: switch clicks as things start to move, a chime when the
+    // gear is down and locked, a clacker when the speed is past the limit.
+    if (this.lastEngine !== null && this.lastEngine !== snapshot.engineRunning) this.click(1);
+    this.lastEngine = snapshot.engineRunning;
+    if (gearMoving && !this.gearWasMoving) this.click(0.8);
+    if (flapsMoving && !this.flapsWasMoving) this.click(0.6);
+    this.gearWasMoving = gearMoving;
+    this.flapsWasMoving = flapsMoving;
+    let clack = 0;
+    if (snapshot.maxKt > 0 && kt > snapshot.maxKt * 0.99 && !snapshot.onGround) {
+      this.clackPhase = (this.clackPhase + dt * 9) % 1;
+      clack = this.clackPhase < 0.5 ? 0.06 : 0;
+    } else {
+      this.clackPhase = 0;
+    }
+    glide(this.clackGain.gain, clack, 0.004);
+    glide(this.radioBedGain.gain, this.radioOn ? 0.04 * this.mix.radio : 0, 0.05);
 
     this.updateAmbient(dt, glide, snapshot);
 
@@ -933,6 +997,85 @@ export class FlightSound {
       mkNoise("lowpass", 140, 0.5, 0.8);
     }
     return voice;
+  }
+
+  /** A switch: a dry click and a faint tick under it. `strength` 0..1. */
+  click(strength = 1) {
+    if (!this.context || !this.enabled || this.shots >= MAX_SHOTS) return;
+    const ctx = this.context;
+    const now = ctx.currentTime;
+    const source = ctx.createBufferSource();
+    source.buffer = this.noise;
+    const filter = ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.value = 2400;
+    filter.Q.value = 2;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.16 * strength, now + 0.002);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.03);
+    source.connect(filter).connect(gain).connect(this.voiceBus);
+    source.start(now, Math.random() * 1.5, 0.05);
+    this.shots += 1;
+    source.onended = () => {
+      this.shots -= 1;
+      gain.disconnect();
+    };
+  }
+
+  /** Two (or more) soft bell tones in turn: the gear-down chime, the callout fallback, a mission ping. */
+  chime(notes, gap = 0.14, level = 0.06) {
+    if (!this.context || !this.enabled || this.shots >= MAX_SHOTS) return;
+    const ctx = this.context;
+    const now = ctx.currentTime;
+    notes.forEach((hz, i) => {
+      const t = now + i * gap;
+      const osc = ctx.createOscillator();
+      osc.type = "sine";
+      osc.frequency.value = hz;
+      const gain = ctx.createGain();
+      const peak = level * this.mix.voice;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(Math.max(peak, 0.0002), t + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+      osc.connect(gain).connect(this.voiceBus);
+      osc.start(t);
+      osc.stop(t + 0.55);
+      this.shots += 1;
+      osc.onended = () => {
+        this.shots -= 1;
+        gain.disconnect();
+      };
+    });
+  }
+
+  /** A subtle autopilot-style ping for mission progress. */
+  ping() {
+    this.chime([1568], 0, 0.035);
+  }
+
+  /** A burst of radio static: a transmission keying on or off. */
+  squelch() {
+    if (!this.context || !this.enabled || this.shots >= MAX_SHOTS) return;
+    const ctx = this.context;
+    const now = ctx.currentTime;
+    const source = ctx.createBufferSource();
+    source.buffer = this.noise;
+    const filter = ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.value = 2000;
+    filter.Q.value = 0.8;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.09 * this.mix.radio, now + 0.005);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
+    source.connect(filter).connect(gain).connect(this.voiceBus);
+    source.start(now, Math.random() * 1.5, 0.12);
+    this.shots += 1;
+    source.onended = () => {
+      this.shots -= 1;
+      gain.disconnect();
+    };
   }
 
   /** A short low thud: a gear lock, a bump, a burner lighting. Falls from `from` to `to` Hz. */
