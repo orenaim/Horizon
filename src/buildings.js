@@ -318,6 +318,20 @@ export class Buildings {
     this.count += shown;
   }
 
+  /** How built-up the ground under (x, z) is, 0..1, from the baked buildings in and around its tile. Used by the sound. */
+  densityAt(x, z) {
+    const tx = Math.floor(x / TILE);
+    const tz = Math.floor(z / TILE);
+    let n = 0;
+    for (let dx = -1; dx <= 1; dx += 1) {
+      for (let dz = -1; dz <= 1; dz += 1) {
+        const tile = this.tiles.get(`${tx + dx},${tz + dz}`);
+        if (tile) n += tile.list.length * (dx === 0 && dz === 0 ? 1 : 0.4);
+      }
+    }
+    return Math.min(1, n / 220);
+  }
+
   update(dt) {
     if (!this.loaded || !this.world.running) return;
     const camera = this.world.camera.position;

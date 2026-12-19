@@ -41,7 +41,8 @@ import { preloadTbm930, tbm930Source, buildTbm930FromModel } from "./tbm930-glb.
 import { buildF35Model } from "./f35.js";
 import { preloadF35, f35Source, buildF35FromModel } from "./f35-glb.js";
 import { buildA380Model } from "./a380.js";
-import { FlightSound } from "./sound.js";
+import { FlightSound, OPTION_CHOICES } from "./sound.js";
+import { VoiceCues } from "./voice.js";
 import { preloadA380, a380Source, buildA380FromModel } from "./a380-glb.js";
 import "./styles.css";
 
@@ -1686,6 +1687,16 @@ document.querySelector("#app").innerHTML = `
         <button id="resetButton" type="button">Reset on runway</button>
         <button id="approachButton" type="button">Reset on approach</button>
         <button id="soundButton" type="button" aria-pressed="true">Sound · On</button>
+        <details class="sound-panel" id="soundPanel">
+          <summary>Sound mix</summary>
+          <label class="sound-slider"><span>Master</span><input type="range" min="0" max="100" step="1" data-mix="master" aria-label="Master volume" /></label>
+          <label class="sound-slider"><span>Engine</span><input type="range" min="0" max="100" step="1" data-mix="engine" aria-label="Engine volume" /></label>
+          <label class="sound-slider"><span>Environment</span><input type="range" min="0" max="100" step="1" data-mix="environment" aria-label="Environment volume" /></label>
+          <label class="sound-slider"><span>Voice</span><input type="range" min="0" max="100" step="1" data-mix="voice" aria-label="Voice and callout volume" /></label>
+          <label class="sound-slider"><span>Radio</span><input type="range" min="0" max="100" step="1" data-mix="radio" aria-label="Radio chatter volume" /></label>
+          <button id="calloutsButton" type="button">Callouts · Lessons</button>
+          <button id="radioButton" type="button">Radio chatter · Free flight</button>
+        </details>
         <button id="turbulenceButton" type="button" aria-pressed="false">Calm turbulence · Off</button>
         <button id="qualityButton" type="button">Graphics · Auto</button>
         <button id="cloudsButton" type="button">Clouds · High</button>
@@ -7085,8 +7096,31 @@ function updateSoundButton() {
   soundButton.setAttribute("aria-pressed", String(sound.enabled));
 }
 updateSoundButton();
+document.querySelectorAll("#soundPanel [data-mix]").forEach((input) => {
+  input.value = String(Math.round(sound.mix[input.dataset.mix] * 100));
+  input.addEventListener("input", () => sound.setMix(input.dataset.mix, Number(input.value) / 100));
+});
+const voiceCues = new VoiceCues(sound);
+const OPTION_LABELS = {
+  callouts: ["Callouts", { off: "Off", lessons: "Lessons", on: "On" }, "#calloutsButton"],
+  radio: ["Radio chatter", { off: "Off", free: "Free flight", on: "Always" }, "#radioButton"],
+};
+function updateVoiceButtons() {
+  for (const [key, [name, labels, selector]] of Object.entries(OPTION_LABELS)) {
+    document.querySelector(selector).textContent = `${name} · ${labels[sound.options[key]]}`;
+  }
+}
+updateVoiceButtons();
+for (const [key, [, , selector]] of Object.entries(OPTION_LABELS)) {
+  document.querySelector(selector).addEventListener("click", () => {
+    const choices = OPTION_CHOICES[key];
+    sound.setOption(key, choices[(choices.indexOf(sound.options[key]) + 1) % choices.length]);
+    updateVoiceButtons();
+  });
+}
 soundButton.addEventListener("click", () => {
   sound.setEnabled(!sound.enabled);
+  if (!sound.enabled) voiceCues.cancel();
   updateSoundButton();
 });
 
@@ -7395,6 +7429,10 @@ cloudsButton.addEventListener("click", () => {
   updateWeatherButtons();
 });
 world.weather.onThunder = (strength) => sound.thunder(strength);
+const soundListener = { x: 0, y: 0, z: 0, fx: 0, fz: -1 };
+const soundForward = new THREE.Vector3();
+let soundCity = 0;
+let soundCityAt = 0;
 world.onTowReady = () => showToast("2,000 ft · release with T");
 world.onTowReleased = () => showToast("Released · you're flying");
 document.querySelector("#releaseButton").addEventListener("click", () => world.releaseTow());
@@ -7402,6 +7440,7 @@ document.querySelector("#releaseButton").addEventListener("click", () => world.r
 world.onFrame = (dt) => {
   const state = world.state;
   const onGround = !world.airborne;
+  updateVoice(dt, state, onGround);
   sound.update(dt, {
     aircraftId: world.aircraftId,
     active: world.running && !world.paused,
@@ -7424,8 +7463,75 @@ world.onFrame = (dt) => {
     windKt: world.weather.active ? world.weather.windKt : 0,
     rain: world.weather.rain,
     gust: world.weather.gustKt,
+    airbrake: state.airbrake,
+    maxKt: AIRCRAFT[world.aircraftId].maxSpeed,
+    surface: onGround ? world.surfaceAt(state.position.x, state.position.z) : "none",
+    dirt: world.region?.id === "moab" || world.region?.id === "grand-canyon",
+    ...soundWorld(dt, state),
   });
 };
+
+let lastMissionLeg = null;
+/** Spoken callouts and radio lines, and the soft ping when a mission waypoint is passed. */
+function updateVoice(dt, state, onGround) {
+  const spec = AIRCRAFT[world.aircraftId];
+  const leg = missions.goal?.next ?? null;
+  if (leg !== null && lastMissionLeg !== null && leg > lastMissionLeg) sound.ping();
+  lastMissionLeg = leg;
+  let airport = null;
+  let best = Infinity;
+  for (const field of AIRPORTS) {
+    if (!field.ends?.length) continue;
+    const d = Math.hypot(field.x - state.position.x, field.z - state.position.z) * 10;
+    if (d < best) {
+      best = d;
+      airport = field;
+    }
+  }
+  const weather = world.weather;
+  const agl = (state.position.y - Math.max(0, world.getTerrainHeight(state.position.x, state.position.z))) * 10;
+  voiceCues.update(dt, {
+    active: world.running && !world.paused && !world.crashed,
+    time: performance.now() / 1000,
+    lesson: Boolean(currentLesson || currentMission),
+    free: !currentLesson && !currentMission,
+    airborne: !onGround,
+    aglFt: agl * 3.28084,
+    sinkFpm: -state.verticalSpeed * 10 * 196.85,
+    speedKt: state.velocity,
+    stallMargin: spec.takeoff > 0 ? state.velocity / spec.takeoff : 9,
+    bankDeg: THREE.MathUtils.radToDeg(state.roll ?? 0),
+    gearDown: state.gearPosition > 0.9,
+    retractable: !spec.fixedGear && !spec.glider && !spec.helicopter,
+    glider: Boolean(spec.glider),
+    helicopter: Boolean(spec.helicopter),
+    wind: weather.active ? { from: weather.windDegrees, kt: weather.windKt } : { from: 0, kt: 0 },
+    airport: airport ? { name: airport.name, distanceM: best, ends: airport.ends, runway: airport.runway } : null,
+  });
+}
+
+/** What the sound needs to know about the world around the camera: where it is, what is nearby, how built-up the ground is. */
+function soundWorld(dt, state) {
+  const camera = world.camera;
+  camera.getWorldDirection(soundForward);
+  const flat = Math.hypot(soundForward.x, soundForward.z) || 1;
+  soundListener.x = camera.position.x;
+  soundListener.y = camera.position.y;
+  soundListener.z = camera.position.z;
+  soundListener.fx = soundForward.x / flat;
+  soundListener.fz = soundForward.z / flat;
+  soundCityAt -= dt;
+  if (soundCityAt <= 0) {
+    soundCityAt = 0.5;
+    soundCity = world.buildings.densityAt(state.position.x, state.position.z);
+  }
+  return {
+    listener: soundListener,
+    ears: world.life.ears ?? [],
+    city: soundCity,
+    heightAgl: (state.position.y - Math.max(0, world.getTerrainHeight(state.position.x, state.position.z))) * 10,
+  };
+}
 world.onFuelExhausted = () => showToast("Fuel exhausted · engine shut down");
 
 document.querySelectorAll('input[name="aircraft"]').forEach((input) => {
@@ -7530,6 +7636,7 @@ function enterFlight(aircraftId, modeLabel, message) {
   startRecording(aircraftId);
   attachGhost();
   sound.start();
+  voiceCues.reset();
   quality.settling();
   document.body.classList.toggle("is-glider", Boolean(AIRCRAFT[aircraftId].glider));
   document.body.classList.toggle("is-heli", Boolean(AIRCRAFT[aircraftId].helicopter));
@@ -9473,7 +9580,7 @@ document.querySelector("#streakClose").addEventListener("click", () => streakDia
 if (import.meta.env.DEV) window.ghostDebug = { get challenge() { return challenge; }, openShare, flyGhost, bestGhosts, openCrew, showStreak };
 
 // Handy for inspecting scenery from the console while iterating on it.
-if (import.meta.env.DEV) window.horizon = { career, ui: { dailyFor, startMission, showMissionPassed, showLessonPassed, areaCompleted }, world, flightMap, AIRPORTS, AIRCRAFT, school, missions, weather: world.weather };
+if (import.meta.env.DEV) window.horizon = { sound, voiceCues, career, ui: { dailyFor, startMission, showMissionPassed, showLessonPassed, areaCompleted }, world, flightMap, AIRPORTS, AIRCRAFT, school, missions, weather: world.weather };
 
 setInterval(() => {
   if (!world.running) return;

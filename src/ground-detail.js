@@ -166,6 +166,9 @@ const DETAIL_GLSL = /* glsl */ `
     float rock = smoothstep(0.03, 0.12, g.r - g.b) * smoothstep(0.0, 0.05, g.r - g.g) * (1.0 - forest) * (1.0 - snow);
     float sand = smoothstep(0.42, 0.6, l) * smoothstep(0.04, 0.14, g.r - g.b) * (1.0 - snow) * (1.0 - rock * 0.5);
     float built = (1.0 - smoothstep(0.05, 0.14, sat)) * smoothstep(0.24, 0.42, l) * (1.0 - snow);
+    // In a city a tinge of green is a lawn or a tree-lined street, not countryside: the
+    // block-and-lot treatment below should reach it too, up to real woodland (forest).
+    float builtUrban = urban > 0.5 ? max(built, (1.0 - smoothstep(0.14, 0.34, sat)) * smoothstep(0.2, 0.4, l) * (1.0 - snow)) : built;
     float grade = mix(0.55, 1.0, near);
     float satLift = 1.0 + grade * (forest * 0.22 + rock * 0.2 + sand * 0.1 - built * 0.12);
     float contrast = 1.0 + grade * (rock * 0.14 + forest * 0.08 + built * 0.1 + sand * 0.05);
@@ -258,7 +261,7 @@ const DETAIL_GLSL = /* glsl */ `
     // or yard tone, the way a real city fabric reads from a few hundred metres up.
     if (urban > 0.5 && detailLevel > 0.3) {
       float cityReach = 1.0 - smoothstep(300.0, 1900.0, reach);
-      float fabric = built * (1.0 - forest) * cityReach * smoothstep(0.9, 0.98, n.y);
+      float fabric = builtUrban * (1.0 - forest * 0.7) * cityReach * smoothstep(0.9, 0.98, n.y);
       if (fabric > 0.02) {
         float ca = cos(urbanAngle);
         float sa = sin(urbanAngle);
@@ -273,8 +276,8 @@ const DETAIL_GLSL = /* glsl */ `
         float h2 = fract(sin(dot(lotCell, vec2(269.5, 183.3))) * 43758.5453);
         vec3 tone = h2 < 0.45 ? vec3(0.62, 0.6, 0.58) : (h2 < 0.75 ? vec3(0.78, 0.7, 0.6) : vec3(0.5, 0.52, 0.56));
         float lotLevel = 0.72 + 0.5 * h;
-        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * tone * lotLevel * 1.5, fabric * 0.62);
-        diffuseColor.rgb *= 1.0 - street * fabric * 0.38;
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * tone * lotLevel * 1.3, fabric * 0.8);
+        diffuseColor.rgb *= 1.0 - street * fabric * 0.55;
         float soot = texture2D(detailMap, vDetailWorld.xz * 0.12).r;
         diffuseColor.rgb *= 0.86 + (soot - 0.5) * 0.4 * fabric;
       }

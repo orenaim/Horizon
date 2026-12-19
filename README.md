@@ -1614,3 +1614,24 @@ A real M1 measured High at 38-47 fps and Medium at 41-47 fps, barely apart. Medi
 - **Phone layout:** under 600 px the start-up card sits just below the top bar, so it never covers the HUD tiles.
 - **Cold start on every aircraft.** The helicopter: battery, start, then the rotor spools up from zero (the rotor value on the HUD rises). The glider: canopy, ballast and trim, and tow-hook checks; the tug waits until they are done. Skip works at any step; the default (Skip) is unchanged. No flight-model change.
 - **First-flight tip:** one line on the very first flight about Cold start and `K` (stored in localStorage, shown once).
+
+## Sound realism A: engines, environment, a spatial world
+
+All of it is procedural Web Audio in `src/sound.js`; nothing is downloaded. Sound off still silences everything.
+
+- **Engines.** Piston: a second bank a hair off pitch (prop beat), blade-pass tone and an uneven tick-over that smooths as revs rise. Turboprop: spool whine plus a four-blade thrum. Jets: spool whine, plus a buzz-saw fan note on the A380 at high power and thrust-reverser noise on roll-out with the speedbrake out. F-35: afterburner roar with a flickering crackle and a light-up thump. Helicopter: blade slap that rises with collective and speed, a blade-vortex crack, and a wobble in the beat in forward flight. Glider: hiss that flutters near the stall. Engine speed follows throttle within ~0.2–0.3 s.
+- **Cabin and chase.** Cockpit view adds a low interior resonance and a darker top end; chase is open air. The switch eases over ~0.15 s.
+- **Spatial world.** `Life` reports what is making noise near the camera; the six nearest are voiced (airliners, light aircraft, helicopters, boats, ships) with pan, distance level and lowpass, and doppler from the closing speed. A city hum fades in over built-up ground at low height. Trains are not in the sim, so there are none to hear.
+- **Ground and weather.** Rumble differs on pavement (with runway joint thumps), grass and dirt (Moab, Grand Canyon). Gusts wobble the wind. Rain patters on the canopy from inside the cockpit; thunder is panned and duller when far, on top of the existing delay by distance.
+- **One-shots.** Touchdown thump scales with sink rate; gear locks thunk; surface changes bump; airbrake rush. At most 14 one-shots overlap.
+- **Sound mix** in the pause menu: Master, Engine, Environment, saved in localStorage.
+- **Cost.** Main-thread `update` per frame, 3,000-frame average: 0.011–0.016 ms before, 0.022–0.027 ms after (frame budget 16.7 ms). Audio nodes created across five aircraft builds: 90 before, 179 after; at most six ambient voices are live. I could not read the audio-thread load in Chrome, so frame rate on Low is expected unchanged but was not separately measured.
+- **Ground.** In New York and SF the block-and-lot treatment now also reaches lightly green built-up ground (lawns, tree-lined streets) and is stronger, so Bronx and Queens at 500 ft read as a street grid, not pale grey (`docs/sound/bronx-500ft-after.jpg`).
+
+## Sound realism B: callouts, cockpit sounds, radio chatter
+
+- **Spoken callouts** ("Pull up", "Sink rate", "Minimums", "Stall", "Gear", "Bank angle") use the browser's own speech synthesis (`src/voice.js`); nothing is downloaded and nothing leaves the device. Pause menu → Sound mix → Callouts: Off, Lessons (default: only in Flight school lessons and missions) or On. If the browser has no speech synthesis, a short descending chime stands in.
+- **Cockpit sounds.** Switch clicks as the gear and flaps start to move and when the engine starts or stops; a gear-down chime when the gear locks down; an overspeed clacker above the aircraft's maximum speed; the stall horn (already there) now bypasses the canopy filter so it is always clear; a soft ping when a mission waypoint is passed.
+- **Radio chatter.** On the take-off roll and when descending toward the nearest field, one short line gives the airport's name, wind and runway (on approach, the runway most into the wind), for example "Test Field information. Wind 2 5 0 at 12. Landing runway 27. Report final." Radio chatter: Off, Free flight (default) or Always. Speech cannot be filtered through Web Audio, so the radio feel is a squelch click either side and a bed of static under a slightly faster, lower voice. It never blocks flight, a callout cuts a radio line off, and one line plays at most per departure and per arrival.
+- **Settings** (Master, Engine, Environment, Voice, Radio sliders, plus the two buttons) are saved in localStorage. Sound off silences speech too.
+- Not checked: how the voices actually sound on other browsers and operating systems. I could only verify the logic (which lines fire, when, at what volume) in a headful Chrome with speech stubbed, not by ear.
