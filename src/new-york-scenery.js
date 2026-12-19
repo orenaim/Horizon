@@ -2,15 +2,10 @@ import * as THREE from "three";
 import {
   BayScenery,
   M,
-  bridgeTower,
-  cableCurve,
   merge,
-  resample,
-  ribbon,
-  smooth,
   solid,
-  tube,
 } from "./bay-scenery.js";
+import { LandmarkBridges } from "./bridge-models.js";
 import { Liberty } from "./liberty.js";
 import { BuildingTextures } from "./airport-buildings.js";
 
@@ -26,18 +21,6 @@ import { BuildingTextures } from "./airport-buildings.js";
  * Heights of 60 m and under are the streamed town tiles' job (`buildings.js`).
  * One world unit is ten metres.
  */
-
-// What the bridges are made of. Metres, from the published figures. `deck` is
-// the roadway's height over the water, `tower` the tower top, `main` the
-// suspended span between the towers.
-const BRIDGES = {
-  "Brooklyn Bridge": { kind: "suspension", main: 486, tower: 84, deck: 41, width: 2.6, truss: 0.7, color: 0xb4a48c, cable: 0x6d6459, towers: { span: 0.62, leg: 0.75, depth: 1.5, struts: 2, color: 0xa89880 } },
-  "Manhattan Bridge": { kind: "suspension", main: 448, tower: 102, deck: 41, width: 3.4, truss: 1.0, color: 0x9aa7b0, cable: 0x7d8991, towers: { span: 0.9, leg: 0.5, depth: 0.9, struts: 4, color: 0x8996a0 } },
-  "Williamsburg Bridge": { kind: "suspension", main: 488, tower: 100, deck: 40, width: 3.6, truss: 1.0, color: 0x8fa09b, cable: 0x76837f, towers: { span: 0.95, leg: 0.5, depth: 0.9, struts: 4, color: 0x7f908c } },
-  "George Washington Bridge": { kind: "suspension", main: 1067, tower: 184, deck: 65, width: 3.8, truss: 0.9, lower: true, color: 0xb9c0c5, cable: 0x9ba3a8, towers: { span: 1.1, leg: 0.5, depth: 0.9, struts: 6, color: 0xaab1b6 } },
-  "Verrazzano-Narrows Bridge": { kind: "suspension", main: 1298, tower: 211, deck: 69, width: 4.0, truss: 0.9, lower: true, color: 0xaeb7bd, cable: 0x959fa5, towers: { span: 1.15, leg: 0.5, depth: 0.9, struts: 6, color: 0x9fa9af } },
-  "Queensboro Bridge": { kind: "cantilever", main: 0, tower: 76, deck: 40, width: 3.4, truss: 1.2, color: 0xa3adb3, cable: 0x8b959b },
-};
 
 // Towers that are modelled by hand: where they are, the height the baked
 // footprint is cut to (the rest is the crown), and what is added on top.
@@ -127,9 +110,8 @@ export class NewYorkScenery extends BayScenery {
     this.trimCrowns();
 
     const lamps = [];
-    const hang = [];
-    for (const bridge of this.data.bridges ?? []) this.bridge(bridge, lamps, hang);
-    this.hangers(hang);
+    this.bridges = new LandmarkBridges(this, "new-york", lamps);
+    this.group.add(this.bridges);
     this.buildSkyline();
     this.crowns(lamps);
     this.liberty = new Liberty(this, lamps);
@@ -153,123 +135,6 @@ export class NewYorkScenery extends BayScenery {
       crown.found = best?.building ?? null;
       if (best) best.building.heightM = Math.min(best.building.heightM, crown.roofM);
     }
-  }
-
-  // -- Bridges ------------------------------------------------------------------
-
-  bridge(bridge, lamps, hang) {
-    const spec = BRIDGES[bridge.name];
-    if (!spec) return;
-    const a = bridge.a;
-    const b = bridge.b;
-    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (length < 4) return;
-    const dir = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
-    const right = [-dir[1], dir[0]];
-    const yaw = Math.atan2(-dir[0], -dir[1]);
-    const totalM = length / M;
-    const track = resample([a, b], 1.5);
-    const count = track.points.length;
-    const parts = [];
-    const deckTop = spec.deck * M;
-    const towerTop = spec.tower * M;
-
-    const mainM = Math.min(spec.main, totalM * 0.7);
-    const sideM = Math.max(0, (totalM - mainM) / 2);
-    const towerAt = [sideM, sideM + mainM];
-    const along = (metres) => [a[0] + dir[0] * metres * M, a[1] + dir[1] * metres * M];
-
-    const deckHeight = (i) => {
-      const d = (i / (count - 1)) * totalM;
-      const [x, z] = track.points[i];
-      const floor = this.ground(x, z) + 0.5;
-      const lift = Math.min(smooth(0, Math.max(60, sideM * 0.85), d), smooth(totalM, totalM - Math.max(60, sideM * 0.85), d));
-      return Math.max(floor, deckTop * lift + floor * (1 - lift));
-    };
-    parts.push(ribbon(track.points, spec.width, 0.35, deckHeight, spec.color));
-    // The stiffening truss under the deck, and a lower deck where there is one.
-    parts.push(ribbon(track.points, spec.width * 0.82, spec.truss, (i) => deckHeight(i) - 0.35, spec.color));
-    if (spec.lower) parts.push(ribbon(track.points, spec.width * 0.9, 0.3, (i) => deckHeight(i) - 1.3, spec.color));
-
-    if (spec.kind === "suspension") {
-      const style = spec.towers;
-      const towers = towerAt.map((metres) => {
-        const [x, z] = along(metres);
-        parts.push(...bridgeTower({ x, z, yaw, base: -0.4, top: towerTop, span: style.span, leg: style.leg, depth: style.depth, color: style.color, struts: style.struts, solids: this.world.solids }));
-        lamps.push([x, towerTop + 0.5, z, 1, 0.1, 0.1, "beacon"]);
-        return { x, z };
-      });
-      const sag = Math.max(1.2, towerTop - deckTop - 0.5);
-      for (const side of [-1, 1]) {
-        const off = [right[0] * side * style.span, right[1] * side * style.span];
-        const top = towers.map(({ x, z }) => new THREE.Vector3(x + off[0], towerTop, z + off[1]));
-        const main = cableCurve(top[0], top[1], sag, 36);
-        parts.push(tube(main, 0.09, spec.cable));
-        // Back-stays down to the approach spans.
-        for (const [tower, end] of [[top[0], 0.15], [top[1], 0.85]]) {
-          const i = Math.round(end * (count - 1));
-          const [x, z] = track.points[i];
-          parts.push(tube(cableCurve(tower, new THREE.Vector3(x + off[0], deckHeight(i) + 0.2, z + off[1]), 0.8, 14), 0.09, spec.cable));
-        }
-        // Suspenders every ~35 m of main span.
-        const hangers = Math.max(8, Math.round(mainM / 35));
-        for (let k = 1; k < hangers; k += 1) {
-          const t = k / hangers;
-          const cablePoint = main[Math.round(t * 36)];
-          const i = Math.min(count - 1, Math.round(((towerAt[0] + t * mainM) / totalM) * (count - 1)));
-          hang.push(cablePoint.x, cablePoint.y, cablePoint.z, cablePoint.x, deckHeight(i) + 0.1, cablePoint.z, spec.cable);
-        }
-      }
-    } else {
-      // A cantilever truss: two tall frames over the channels and arms down to the deck.
-      for (const t of [0.34, 0.66]) {
-        const i = Math.round(t * (count - 1));
-        const [x, z] = track.points[i];
-        parts.push(...bridgeTower({ x, z, yaw, base: deckHeight(i) - 0.5, top: towerTop, span: spec.width * 0.42, leg: 0.3, depth: 0.7, color: spec.color, struts: 3, solids: this.world.solids }));
-        for (const side of [-1, 1]) {
-          const j = Math.max(0, Math.min(count - 1, i + side * 22));
-          const [ex, ez] = track.points[j];
-          parts.push(tube(cableCurve(new THREE.Vector3(x, towerTop, z), new THREE.Vector3(ex, deckHeight(j) + 0.3, ez), 0.2, 8), 0.12, spec.cable));
-        }
-      }
-    }
-
-    // Piers where the deck stands over water or low ground.
-    for (let i = 0; i < count; i += 14) {
-      const [x, z] = track.points[i];
-      const top = deckHeight(i) - 0.4;
-      const base = this.ground(x, z);
-      if (top - base > 1.2 && (i / (count - 1) < 0.18 || i / (count - 1) > 0.82)) {
-        parts.push(solid(new THREE.BoxGeometry(1, 1, 1), spec.color, x, (top + base) / 2, z, 0, yaw, 0, spec.width * 0.5, top - base, 0.5));
-      }
-    }
-
-    this.mesh(merge(parts), this.steel(spec.color), `ny-${bridge.name.toLowerCase().replace(/[^a-z]+/g, "-")}`, true);
-    for (let i = 0; i < count; i += 6) {
-      const [x, z] = track.points[i];
-      for (const side of [-1, 1]) lamps.push([x + right[0] * side * (spec.width / 2 + 0.1), deckHeight(i) + 0.25, z + right[1] * side * (spec.width / 2 + 0.1), 1, 0.82, 0.5, "lamp"]);
-    }
-  }
-
-  /** All the suspenders of every bridge as one line batch. */
-  hangers(hang) {
-    if (!hang.length) return;
-    const positions = new Float32Array((hang.length / 7) * 6);
-    const colors = new Float32Array((hang.length / 7) * 6);
-    const colour = new THREE.Color();
-    for (let i = 0, p = 0; i < hang.length; i += 7) {
-      positions.set(hang.slice(i, i + 6), p);
-      colour.setHex(hang[i + 6]);
-      colors.set([colour.r, colour.g, colour.b, colour.r, colour.g, colour.b], p);
-      p += 6;
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-    const lines = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ vertexColors: true }));
-    lines.name = "ny-suspenders";
-    lines.frustumCulled = false;
-    this.group.add(lines);
   }
 
   // -- Skyline ------------------------------------------------------------------
