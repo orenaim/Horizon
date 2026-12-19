@@ -1,18 +1,18 @@
 import * as THREE from "three";
 import {
   BayScenery,
-  M,
   merge,
   solid,
 } from "./bay-scenery.js";
+import { LandmarkTowers } from "./landmark-towers.js";
 import { LandmarkBridges } from "./bridge-models.js";
 import { Liberty } from "./liberty.js";
 import { BuildingTextures } from "./airport-buildings.js";
 
 /**
  * New York Harbor's set pieces: the six great bridges, the skyline (every
- * building of 60 m and over, with lit windows at night), the Empire State,
- * Chrysler and One World Trade crowns, the Statue of Liberty, and a handful of
+ * building of 60 m and over, with lit windows at night), eight landmark
+ * buildings, the Statue of Liberty, and a handful of
  * small places worth finding (the Unisphere, two lighthouses, Yankee Stadium
  * and the Intrepid).
  *
@@ -21,14 +21,6 @@ import { BuildingTextures } from "./airport-buildings.js";
  * Heights of 60 m and under are the streamed town tiles' job (`buildings.js`).
  * One world unit is ten metres.
  */
-
-// Towers that are modelled by hand: where they are, the height the baked
-// footprint is cut to (the rest is the crown), and what is added on top.
-const CROWNS = [
-  { id: "esb", lat: 40.7484, lon: -73.9857, roofM: 320 },
-  { id: "chrysler", lat: 40.7516, lon: -73.9755, roofM: 244 },
-  { id: "wtc", lat: 40.7127, lon: -74.0134, roofM: 417 },
-];
 
 /** A window grid that matches the lit one, so the glow lands in the panes. */
 function windowTextures() {
@@ -107,34 +99,17 @@ export class NewYorkScenery extends BayScenery {
     this.metadata = metadata;
     this.disposeGroup();
     this.textures ??= new BuildingTextures();
-    this.trimCrowns();
 
     const lamps = [];
     this.bridges = new LandmarkBridges(this, "new-york", lamps);
     this.group.add(this.bridges);
+    this.towers = new LandmarkTowers(this, "new-york", lamps);
+    this.group.add(this.towers);
     this.buildSkyline();
-    this.crowns(lamps);
     this.liberty = new Liberty(this, lamps);
     this.group.add(this.liberty);
     this.smallPlaces(lamps);
     this.buildLamps(lamps);
-  }
-
-  /** Cuts the three hand-finished towers down to where their crowns start. */
-  trimCrowns() {
-    for (const crown of CROWNS) {
-      const [cx, cz] = this.at(crown.lat, crown.lon);
-      let best = null;
-      for (const building of this.data.downtown ?? []) {
-        const ring = building.polygon;
-        const x = ring.reduce((sum, p) => sum + p[0], 0) / ring.length;
-        const z = ring.reduce((sum, p) => sum + p[1], 0) / ring.length;
-        const d = Math.hypot(x - cx, z - cz);
-        if (d < 12 && building.heightM >= 150 && (!best || d < best.d)) best = { d, building };
-      }
-      crown.found = best?.building ?? null;
-      if (best) best.building.heightM = Math.min(best.building.heightM, crown.roofM);
-    }
   }
 
   // -- Skyline ------------------------------------------------------------------
@@ -157,53 +132,6 @@ export class NewYorkScenery extends BayScenery {
     );
     void kind;
     return [wallMesh, roofMesh];
-  }
-
-  /** The tower tops people look for. */
-  crowns(lamps) {
-    const parts = [];
-    const silver = 0xdde1e4;
-    const stone = 0xd7d2c4;
-    const place = (crown) => {
-      const [x, z] = this.at(crown.lat, crown.lon);
-      return { x, z, base: this.ground(x, z) - 0.3, top: this.ground(x, z) - 0.3 + crown.roofM * M };
-    };
-
-    // Empire State Building: the setbacks, the lantern and the mast.
-    const esb = place(CROWNS[0]);
-    parts.push(solid(new THREE.BoxGeometry(1, 1, 1), stone, esb.x, esb.top + 1.25, esb.z, 0, 0.51, 0, 5.2, 2.5, 3.4));
-    parts.push(solid(new THREE.BoxGeometry(1, 1, 1), stone, esb.x, esb.top + 3.4, esb.z, 0, 0.51, 0, 3.4, 1.8, 2.2));
-    parts.push(solid(new THREE.BoxGeometry(1, 1, 1), stone, esb.x, esb.top + 5.1, esb.z, 0, 0.51, 0, 1.9, 1.6, 1.9));
-    parts.push(solid(new THREE.CylinderGeometry(0.16, 0.5, 2.4, 8), silver, esb.x, esb.top + 6.9, esb.z));
-    const solids = this.world.solids;
-    solids?.addBox("scenery", { x: esb.x, z: esb.z, yaw: 0.51, hw: 2.4, hd: 1.5, base: esb.top, top: esb.top + 2.5 });
-    solids?.addBox("scenery", { x: esb.x, z: esb.z, yaw: 0.51, hw: 1.6, hd: 1.0, base: esb.top + 2.5, top: esb.top + 4.2 });
-    solids?.addBox("scenery", { x: esb.x, z: esb.z, yaw: 0.51, hw: 0.9, hd: 0.9, base: esb.top + 4.2, top: esb.top + 5.9 });
-    solids?.addBox("scenery", { x: esb.x, z: esb.z, yaw: 0, hw: 0.25, hd: 0.25, base: esb.top + 5.9, top: esb.top + 13 });
-    parts.push(solid(new THREE.CylinderGeometry(0.03, 0.05, 6.2, 5), silver, esb.x, esb.top + 10.2, esb.z));
-    lamps.push([esb.x, esb.top + 13.4, esb.z, 1, 0.1, 0.1, "beacon"]);
-
-    // Chrysler: stepped stainless arches, one inside the next, and the needle.
-    const chrysler = place(CROWNS[1]);
-    for (let k = 0; k < 4; k += 1) {
-      const radius = 1.9 - k * 0.38;
-      parts.push(solid(new THREE.ConeGeometry(1, 1, 4, 1), silver, chrysler.x, chrysler.top + 0.95 + k * 0.62, chrysler.z, 0, 0.51 + Math.PI / 4, 0, radius * 1.1, 1.9, radius * 1.1));
-    }
-    parts.push(solid(new THREE.CylinderGeometry(0.02, 0.07, 3.4, 5), silver, chrysler.x, chrysler.top + 5.6, chrysler.z));
-    solids?.addBox("scenery", { x: chrysler.x, z: chrysler.z, yaw: 0.51, hw: 1.1, hd: 1.1, base: chrysler.top, top: chrysler.top + 2.4 });
-    solids?.addBox("scenery", { x: chrysler.x, z: chrysler.z, yaw: 0, hw: 0.2, hd: 0.2, base: chrysler.top + 2.4, top: chrysler.top + 7.3 });
-    lamps.push([chrysler.x, chrysler.top + 7.4, chrysler.z, 1, 0.1, 0.1, "beacon"]);
-
-    // One World Trade Center: the tapering shaft and the spire to 1,776 ft.
-    const wtc = place(CROWNS[2]);
-    parts.push(solid(new THREE.CylinderGeometry(0.9, 2.9, 12.2, 8), 0xc9d3dc, wtc.x, wtc.top + 6.1, wtc.z, 0, 0, 0));
-    parts.push(solid(new THREE.CylinderGeometry(0.05, 0.14, 11, 6), 0xf0f2f3, wtc.x, wtc.top + 17.7, wtc.z));
-    solids?.addBox("scenery", { x: wtc.x, z: wtc.z, yaw: 0, hw: 1.8, hd: 1.8, base: wtc.top, top: wtc.top + 12.2 });
-    solids?.addBox("scenery", { x: wtc.x, z: wtc.z, yaw: 0, hw: 0.2, hd: 0.2, base: wtc.top + 12.2, top: wtc.top + 23.2 });
-    lamps.push([wtc.x, wtc.top + 23.4, wtc.z, 1, 0.1, 0.1, "beacon"]);
-    lamps.push([wtc.x, wtc.top + 12.4, wtc.z, 1, 0.95, 0.8, "lamp"]);
-
-    this.mesh(merge(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.55 }), "ny-crowns");
   }
 
   // -- Small places ---------------------------------------------------------------

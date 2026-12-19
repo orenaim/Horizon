@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { BuildingTextures, buildStructure } from "./airport-buildings.js";
+import { LandmarkTowers } from "./landmark-towers.js";
 import { LandmarkBridges } from "./bridge-models.js";
 import { landmarkToWorld } from "./landmarks.js";
 
@@ -81,6 +82,8 @@ export class BayScenery {
   }
 
   disposeGroup() {
+    this.towers?.dispose();
+    this.towers = null;
     this.bridges?.dispose();
     this.bridges = null;
     this.world.solids?.removeGroup("scenery");
@@ -115,8 +118,9 @@ export class BayScenery {
     const lamps = [];
     this.bridges = new LandmarkBridges(this, "sf-bay", lamps);
     this.group.add(this.bridges);
+    this.towers = new LandmarkTowers(this, "sf-bay", lamps);
+    this.group.add(this.towers);
     this.alcatraz();
-    this.landmarkTowers(lamps);
     this.buildSkyline();
     this.buildLamps(lamps);
   }
@@ -226,8 +230,6 @@ export class BayScenery {
     const tallRoofs = [];
     const lowRoofs = [];
     for (const raw of list.slice(0, count)) {
-      // The pyramid is its own model.
-      if (raw.name?.includes("Transamerica")) continue;
       const base = Math.max(...raw.polygon.map(([x, z]) => this.ground(x, z))) - 0.3;
       const structure = buildStructure({ ...raw, kind: raw.heightM > 60 ? "tower" : "building" }, base);
       if (!structure) continue;
@@ -251,47 +253,6 @@ export class BayScenery {
     if (detail === this.detail) return;
     this.detail = detail;
     if (this.data?.downtown?.length) this.buildSkyline();
-  }
-
-  // -- Towers people look for ---------------------------------------------------
-
-  landmarkTowers(lamps) {
-    const parts = [];
-    const white = 0xf2efe8;
-
-    // Transamerica Pyramid: 260 m, with two wings.
-    const [px, pz] = this.at(37.7952, -122.4028);
-    const pb = this.ground(px, pz) - 0.3;
-    parts.push(solid(new THREE.ConeGeometry(1, 1, 4, 1), white, px, pb + 13, pz, 0, Math.PI / 4, 0, 3.7, 26, 3.7));
-    parts.push(solid(new THREE.BoxGeometry(1, 1, 1), white, px + 0.55, pb + 13.5, pz - 0.2, 0, 0, 0, 0.5, 20, 0.5));
-    parts.push(solid(new THREE.BoxGeometry(1, 1, 1), white, px - 0.55, pb + 13.5, pz - 0.2, 0, 0, 0, 0.5, 20, 0.5));
-    parts.push(solid(new THREE.CylinderGeometry(0.05, 0.1, 5, 6), white, px, pb + 28, pz));
-    // The pyramid narrows with height: a wide base, then the slim shaft and wings.
-    this.world.solids?.addBox("scenery", { x: px, z: pz, yaw: Math.PI / 4, hw: 1.5, hd: 1.5, base: pb, top: pb + 8 });
-    this.world.solids?.addBox("scenery", { x: px, z: pz, yaw: Math.PI / 4, hw: 0.8, hd: 0.8, base: pb + 8, top: pb + 26 });
-    lamps.push([px, pb + 30.7, pz, 1, 0.1, 0.1, "beacon"]);
-
-    // Coit Tower: a fluted white column on Telegraph Hill.
-    const [cx, cz] = this.at(37.8024, -122.4058);
-    const cb = this.ground(cx, cz);
-    parts.push(solid(new THREE.CylinderGeometry(0.28, 0.34, 4.5, 10), 0xe3ddd0, cx, cb + 2.25, cz));
-    parts.push(solid(new THREE.CylinderGeometry(0.34, 0.28, 0.5, 10), 0xcfc8b8, cx, cb + 4.7, cz));
-
-    // Sutro Tower: three tapered legs, red and white bands, masts on top. 298 m, on a 270 m hill.
-    const [sx, sz] = this.at(37.7552, -122.4528);
-    const sb = this.ground(sx, sz);
-    const legHeight = 18;
-    for (let k = 0; k < 3; k += 1) {
-      const a = (k / 3) * Math.PI * 2 + 0.4;
-      const bx = Math.cos(a) * 0.7;
-      const bz = Math.sin(a) * 0.7;
-      parts.push(solid(new THREE.CylinderGeometry(0.03, 0.06, legHeight, 5), k % 2 ? 0xd9402e : white, sx + bx * 0.5, sb + legHeight / 2, sz + bz * 0.5, Math.sin(a) * 0.04, 0, -Math.cos(a) * 0.04));
-    }
-    parts.push(solid(new THREE.BoxGeometry(0.5, 0.22, 0.5), white, sx, sb + 18.2, sz));
-    parts.push(solid(new THREE.CylinderGeometry(0.02, 0.04, 8, 5), 0xd9402e, sx, sb + 22, sz));
-    lamps.push([sx, sb + 26.4, sz, 1, 0.1, 0.1, "beacon"]);
-
-    this.mesh(merge(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.1 }), "bay-towers");
   }
 
   // -- Lights -----------------------------------------------------------------
@@ -337,6 +298,7 @@ export class BayScenery {
 
   /** Night: deck lamps and slow-blinking red beacons, hidden by day. */
   update(time) {
+    this.towers?.update(this.world.nightLevel ?? 0);
     this.bridges?.update(this.world.nightLevel ?? 0);
     if (!this.lamps) return;
     const night = this.world.nightLevel ?? 0;
