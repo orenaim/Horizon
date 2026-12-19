@@ -377,6 +377,16 @@ export class Career {
       ?? null;
   }
 
+  /** The Flight school line: lessons only, nothing about places or missions. */
+  schoolGoal() {
+    if (this.progress().wingsHeld) return "Wings earned. Replay any lesson to beat your time.";
+    const next = this.school.nextUp();
+    const passed = this.lessonsPassed();
+    return passed
+      ? `${passed} of ${LESSONS.filter(({ landing }) => !landing).length} lessons passed. Next: lesson ${next.number}, ${next.title}.`
+      : "Start with lesson one and earn your wings.";
+  }
+
   /** One calm line saying what to do next. */
   nextGoal() {
     const progress = this.progress();
