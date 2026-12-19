@@ -14,8 +14,8 @@ import { landData } from "./roads.js";
  *
  * Roofs are flat, gabled or hipped, picked from a hash of the building so a
  * street does not repeat. Colours come from a small palette per area. Buildings
- * keep clear of airport ground and water. Everything is cosmetic: no collision,
- * so flying low over a town is always safe.
+ * keep clear of airport ground and water. Every building drawn is also a solid
+ * (see solids.js): flying into one is a crash, skimming a roof is not.
  *
  * One world unit is ten metres; the baked file is in integer metres.
  */
@@ -208,6 +208,7 @@ export class Buildings {
       tile[key].geometry.dispose();
       tile[key] = null;
     }
+    this.world.solids?.removeGroup(`b:${tile.key}`);
     if (tile.built) this.count -= tile.shown ?? 0;
     tile.built = false;
     tile.shown = 0;
@@ -266,6 +267,9 @@ export class Buildings {
       // Tall blocks are glassier and greyer than houses, with flat grey roofs.
       if (b.h > 2.5) colour.lerp(new THREE.Color(0x9fb0c0), 0.55);
       if (b.h > 1.2) roofColour.setHex(0x8b9094);
+      // What is drawn is what can be hit: the footprint a hair inside the walls
+      // and the top a hair under the roof, so skimming a rooftop is forgiven.
+      this.world.solids?.addPolygon(`b:${tile.key}`, c, bottom, top, { shrink: 0.1, lower: 0.12 });
       const lift = (p, y) => [p[0], y, p[1]];
       const pts = c.map((p) => [p[0], p[1]]);
       for (let i = 0; i < 4; i += 1) {

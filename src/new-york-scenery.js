@@ -193,7 +193,7 @@ export class NewYorkScenery extends BayScenery {
       const style = spec.towers;
       const towers = towerAt.map((metres) => {
         const [x, z] = along(metres);
-        parts.push(...bridgeTower({ x, z, yaw, base: -0.4, top: towerTop, span: style.span, leg: style.leg, depth: style.depth, color: style.color, struts: style.struts }));
+        parts.push(...bridgeTower({ x, z, yaw, base: -0.4, top: towerTop, span: style.span, leg: style.leg, depth: style.depth, color: style.color, struts: style.struts, solids: this.world.solids }));
         lamps.push([x, towerTop + 0.5, z, 1, 0.1, 0.1, "beacon"]);
         return { x, z };
       });
@@ -223,7 +223,7 @@ export class NewYorkScenery extends BayScenery {
       for (const t of [0.34, 0.66]) {
         const i = Math.round(t * (count - 1));
         const [x, z] = track.points[i];
-        parts.push(...bridgeTower({ x, z, yaw, base: deckHeight(i) - 0.5, top: towerTop, span: spec.width * 0.42, leg: 0.3, depth: 0.7, color: spec.color, struts: 3 }));
+        parts.push(...bridgeTower({ x, z, yaw, base: deckHeight(i) - 0.5, top: towerTop, span: spec.width * 0.42, leg: 0.3, depth: 0.7, color: spec.color, struts: 3, solids: this.world.solids }));
         for (const side of [-1, 1]) {
           const j = Math.max(0, Math.min(count - 1, i + side * 22));
           const [ex, ez] = track.points[j];
@@ -308,6 +308,11 @@ export class NewYorkScenery extends BayScenery {
     parts.push(solid(new THREE.BoxGeometry(1, 1, 1), stone, esb.x, esb.top + 3.4, esb.z, 0, 0.51, 0, 3.4, 1.8, 2.2));
     parts.push(solid(new THREE.BoxGeometry(1, 1, 1), stone, esb.x, esb.top + 5.1, esb.z, 0, 0.51, 0, 1.9, 1.6, 1.9));
     parts.push(solid(new THREE.CylinderGeometry(0.16, 0.5, 2.4, 8), silver, esb.x, esb.top + 6.9, esb.z));
+    const solids = this.world.solids;
+    solids?.addBox("scenery", { x: esb.x, z: esb.z, yaw: 0.51, hw: 2.4, hd: 1.5, base: esb.top, top: esb.top + 2.5 });
+    solids?.addBox("scenery", { x: esb.x, z: esb.z, yaw: 0.51, hw: 1.6, hd: 1.0, base: esb.top + 2.5, top: esb.top + 4.2 });
+    solids?.addBox("scenery", { x: esb.x, z: esb.z, yaw: 0.51, hw: 0.9, hd: 0.9, base: esb.top + 4.2, top: esb.top + 5.9 });
+    solids?.addBox("scenery", { x: esb.x, z: esb.z, yaw: 0, hw: 0.25, hd: 0.25, base: esb.top + 5.9, top: esb.top + 13 });
     parts.push(solid(new THREE.CylinderGeometry(0.03, 0.05, 6.2, 5), silver, esb.x, esb.top + 10.2, esb.z));
     lamps.push([esb.x, esb.top + 13.4, esb.z, 1, 0.1, 0.1, "beacon"]);
 
@@ -318,12 +323,16 @@ export class NewYorkScenery extends BayScenery {
       parts.push(solid(new THREE.ConeGeometry(1, 1, 4, 1), silver, chrysler.x, chrysler.top + 0.95 + k * 0.62, chrysler.z, 0, 0.51 + Math.PI / 4, 0, radius * 1.1, 1.9, radius * 1.1));
     }
     parts.push(solid(new THREE.CylinderGeometry(0.02, 0.07, 3.4, 5), silver, chrysler.x, chrysler.top + 5.6, chrysler.z));
+    solids?.addBox("scenery", { x: chrysler.x, z: chrysler.z, yaw: 0.51, hw: 1.1, hd: 1.1, base: chrysler.top, top: chrysler.top + 2.4 });
+    solids?.addBox("scenery", { x: chrysler.x, z: chrysler.z, yaw: 0, hw: 0.2, hd: 0.2, base: chrysler.top + 2.4, top: chrysler.top + 7.3 });
     lamps.push([chrysler.x, chrysler.top + 7.4, chrysler.z, 1, 0.1, 0.1, "beacon"]);
 
     // One World Trade Center: the tapering shaft and the spire to 1,776 ft.
     const wtc = place(CROWNS[2]);
     parts.push(solid(new THREE.CylinderGeometry(0.9, 2.9, 12.2, 8), 0xc9d3dc, wtc.x, wtc.top + 6.1, wtc.z, 0, 0, 0));
     parts.push(solid(new THREE.CylinderGeometry(0.05, 0.14, 11, 6), 0xf0f2f3, wtc.x, wtc.top + 17.7, wtc.z));
+    solids?.addBox("scenery", { x: wtc.x, z: wtc.z, yaw: 0, hw: 1.8, hd: 1.8, base: wtc.top, top: wtc.top + 12.2 });
+    solids?.addBox("scenery", { x: wtc.x, z: wtc.z, yaw: 0, hw: 0.2, hd: 0.2, base: wtc.top + 12.2, top: wtc.top + 23.2 });
     lamps.push([wtc.x, wtc.top + 23.4, wtc.z, 1, 0.1, 0.1, "beacon"]);
     lamps.push([wtc.x, wtc.top + 12.4, wtc.z, 1, 0.95, 0.8, "lamp"]);
 
