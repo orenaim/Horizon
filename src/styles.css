@@ -1286,6 +1286,33 @@ h1 {
   background: var(--navy);
 }
 
+.pause-actions .sound-panel {
+  display: grid;
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper-raised);
+}
+
+.sound-panel summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.sound-slider {
+  display: grid;
+  grid-template-columns: 7rem 1fr;
+  align-items: center;
+  gap: var(--space-sm);
+  font-size: 0.875rem;
+}
+
+.sound-slider input {
+  width: 100%;
+  accent-color: var(--navy);
+}
+
 /* Darkens the edges of the frame the moment a crash starts, before the
    outcome panel arrives. */
 .crash-vignette {

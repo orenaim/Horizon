@@ -1686,6 +1686,12 @@ document.querySelector("#app").innerHTML = `
         <button id="resetButton" type="button">Reset on runway</button>
         <button id="approachButton" type="button">Reset on approach</button>
         <button id="soundButton" type="button" aria-pressed="true">Sound · On</button>
+        <details class="sound-panel" id="soundPanel">
+          <summary>Sound mix</summary>
+          <label class="sound-slider"><span>Master</span><input type="range" min="0" max="100" step="1" data-mix="master" aria-label="Master volume" /></label>
+          <label class="sound-slider"><span>Engine</span><input type="range" min="0" max="100" step="1" data-mix="engine" aria-label="Engine volume" /></label>
+          <label class="sound-slider"><span>Environment</span><input type="range" min="0" max="100" step="1" data-mix="environment" aria-label="Environment volume" /></label>
+        </details>
         <button id="turbulenceButton" type="button" aria-pressed="false">Calm turbulence · Off</button>
         <button id="qualityButton" type="button">Graphics · Auto</button>
         <button id="cloudsButton" type="button">Clouds · High</button>
@@ -7085,6 +7091,10 @@ function updateSoundButton() {
   soundButton.setAttribute("aria-pressed", String(sound.enabled));
 }
 updateSoundButton();
+document.querySelectorAll("#soundPanel [data-mix]").forEach((input) => {
+  input.value = String(Math.round(sound.mix[input.dataset.mix] * 100));
+  input.addEventListener("input", () => sound.setMix(input.dataset.mix, Number(input.value) / 100));
+});
 soundButton.addEventListener("click", () => {
   sound.setEnabled(!sound.enabled);
   updateSoundButton();
@@ -7395,6 +7405,10 @@ cloudsButton.addEventListener("click", () => {
   updateWeatherButtons();
 });
 world.weather.onThunder = (strength) => sound.thunder(strength);
+const soundListener = { x: 0, y: 0, z: 0, fx: 0, fz: -1 };
+const soundForward = new THREE.Vector3();
+let soundCity = 0;
+let soundCityAt = 0;
 world.onTowReady = () => showToast("2,000 ft · release with T");
 world.onTowReleased = () => showToast("Released · you're flying");
 document.querySelector("#releaseButton").addEventListener("click", () => world.releaseTow());
@@ -7424,8 +7438,35 @@ world.onFrame = (dt) => {
     windKt: world.weather.active ? world.weather.windKt : 0,
     rain: world.weather.rain,
     gust: world.weather.gustKt,
+    airbrake: state.airbrake,
+    surface: onGround ? world.surfaceAt(state.position.x, state.position.z) : "none",
+    dirt: world.region?.id === "moab" || world.region?.id === "grand-canyon",
+    ...soundWorld(dt, state),
   });
 };
+
+/** What the sound needs to know about the world around the camera: where it is, what is nearby, how built-up the ground is. */
+function soundWorld(dt, state) {
+  const camera = world.camera;
+  camera.getWorldDirection(soundForward);
+  const flat = Math.hypot(soundForward.x, soundForward.z) || 1;
+  soundListener.x = camera.position.x;
+  soundListener.y = camera.position.y;
+  soundListener.z = camera.position.z;
+  soundListener.fx = soundForward.x / flat;
+  soundListener.fz = soundForward.z / flat;
+  soundCityAt -= dt;
+  if (soundCityAt <= 0) {
+    soundCityAt = 0.5;
+    soundCity = world.buildings.densityAt(state.position.x, state.position.z);
+  }
+  return {
+    listener: soundListener,
+    ears: world.life.ears ?? [],
+    city: soundCity,
+    heightAgl: (state.position.y - Math.max(0, world.getTerrainHeight(state.position.x, state.position.z))) * 10,
+  };
+}
 world.onFuelExhausted = () => showToast("Fuel exhausted · engine shut down");
 
 document.querySelectorAll('input[name="aircraft"]').forEach((input) => {
@@ -9473,7 +9514,7 @@ document.querySelector("#streakClose").addEventListener("click", () => streakDia
 if (import.meta.env.DEV) window.ghostDebug = { get challenge() { return challenge; }, openShare, flyGhost, bestGhosts, openCrew, showStreak };
 
 // Handy for inspecting scenery from the console while iterating on it.
-if (import.meta.env.DEV) window.horizon = { career, ui: { dailyFor, startMission, showMissionPassed, showLessonPassed, areaCompleted }, world, flightMap, AIRPORTS, AIRCRAFT, school, missions, weather: world.weather };
+if (import.meta.env.DEV) window.horizon = { sound, career, ui: { dailyFor, startMission, showMissionPassed, showLessonPassed, areaCompleted }, world, flightMap, AIRPORTS, AIRCRAFT, school, missions, weather: world.weather };
 
 setInterval(() => {
   if (!world.running) return;

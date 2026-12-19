@@ -1614,3 +1614,16 @@ A real M1 measured High at 38-47 fps and Medium at 41-47 fps, barely apart. Medi
 - **Phone layout:** under 600 px the start-up card sits just below the top bar, so it never covers the HUD tiles.
 - **Cold start on every aircraft.** The helicopter: battery, start, then the rotor spools up from zero (the rotor value on the HUD rises). The glider: canopy, ballast and trim, and tow-hook checks; the tug waits until they are done. Skip works at any step; the default (Skip) is unchanged. No flight-model change.
 - **First-flight tip:** one line on the very first flight about Cold start and `K` (stored in localStorage, shown once).
+
+## Sound realism A: engines, environment, a spatial world
+
+All of it is procedural Web Audio in `src/sound.js`; nothing is downloaded. Sound off still silences everything.
+
+- **Engines.** Piston: a second bank a hair off pitch (prop beat), blade-pass tone and an uneven tick-over that smooths as revs rise. Turboprop: spool whine plus a four-blade thrum. Jets: spool whine, plus a buzz-saw fan note on the A380 at high power and thrust-reverser noise on roll-out with the speedbrake out. F-35: afterburner roar with a flickering crackle and a light-up thump. Helicopter: blade slap that rises with collective and speed, a blade-vortex crack, and a wobble in the beat in forward flight. Glider: hiss that flutters near the stall. Engine speed follows throttle within ~0.2–0.3 s.
+- **Cabin and chase.** Cockpit view adds a low interior resonance and a darker top end; chase is open air. The switch eases over ~0.15 s.
+- **Spatial world.** `Life` reports what is making noise near the camera; the six nearest are voiced (airliners, light aircraft, helicopters, boats, ships) with pan, distance level and lowpass, and doppler from the closing speed. A city hum fades in over built-up ground at low height. Trains are not in the sim, so there are none to hear.
+- **Ground and weather.** Rumble differs on pavement (with runway joint thumps), grass and dirt (Moab, Grand Canyon). Gusts wobble the wind. Rain patters on the canopy from inside the cockpit; thunder is panned and duller when far, on top of the existing delay by distance.
+- **One-shots.** Touchdown thump scales with sink rate; gear locks thunk; surface changes bump; airbrake rush. At most 14 one-shots overlap.
+- **Sound mix** in the pause menu: Master, Engine, Environment, saved in localStorage.
+- **Cost.** Main-thread `update` per frame, 3,000-frame average: 0.011–0.016 ms before, 0.022–0.027 ms after (frame budget 16.7 ms). Audio nodes created across five aircraft builds: 90 before, 179 after; at most six ambient voices are live. I could not read the audio-thread load in Chrome, so frame rate on Low is expected unchanged but was not separately measured.
+- **Ground.** In New York and SF the block-and-lot treatment now also reaches lightly green built-up ground (lawns, tree-lined streets) and is stronger, so Bronx and Queens at 500 ft read as a street grid, not pale grey (`docs/sound/bronx-500ft-after.jpg`).

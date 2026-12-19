@@ -203,6 +203,9 @@ const _s = new THREE.Vector3();
 const _m = new THREE.Matrix4();
 const _c = new THREE.Color();
 
+/** How far each kind of thing can be heard, in world units (10 m). */
+const EAR_RANGE = { jet: 1400, prop: 600, heli: 500, boat: 90, ship: 220 };
+
 class Pool {
   constructor(geometry, material, capacity, { colored = false, order = 0 } = {}) {
     this.mesh = new THREE.InstancedMesh(geometry, material, capacity);
@@ -527,6 +530,15 @@ export class Life {
     ctx.clear = (x, y, z, near) => smooth(near, near * 1.7, Math.hypot(x - player.x, y - player.y, z - player.z));
     for (const pool of Object.values(this.pools)) pool.begin();
     this.lightCount = 0;
+    // Everything that makes a noise, for the sound: the nearest few within earshot.
+    const ears = (this.ears = []);
+    ctx.ear = (owner, kind, x, y, z) => {
+      const range = EAR_RANGE[kind];
+      const dx = x - camera.x;
+      const dz = z - camera.z;
+      if (dx * dx + dz * dz > range * range) return;
+      ears.push({ owner, kind, x, y, z });
+    };
 
     this.updateAirliners(ctx);
     this.updateCircuits(ctx);
@@ -609,6 +621,7 @@ export class Life {
         z = craft.z0;
       }
       const y = craft.alt;
+      ctx.ear(craft, "jet", x, y, z);
       const grow = ctx.clear(x, y, z, 600);
       if (!ctx.seen(y) || grow <= 0) continue;
       const yaw = yawOf(craft.dx, craft.dz);
@@ -627,6 +640,7 @@ export class Life {
       const z = craft.cz + Math.sin(craft.theta) * craft.radius;
       if (Math.hypot(x - ctx.camera.x, z - ctx.camera.z) > 6000) continue;
       const y = craft.ground + craft.alt;
+      ctx.ear(craft, "prop", x, y, z);
       const grow = ctx.clear(x, y, z, 45);
       if (!ctx.seen(y) || grow <= 0) continue;
       // Tangent of the circle gives the heading; a gentle bank into the turn.
@@ -712,6 +726,7 @@ export class Life {
       }
       const ground = Math.max(world.getTerrainHeight(x, z), 0);
       const y = ground + (field.big ? 0.32 : 0.1) + rise;
+      ctx.ear(e, field.big ? "jet" : "prop", x, y, z);
       const grow = ctx.clear(x, y, z, 45);
       if (!ctx.seen(y) || grow <= 0) continue;
       const yaw = yawOf(e.dx, e.dz);
@@ -754,6 +769,7 @@ export class Life {
       const x = pad.x + Math.cos(heli.theta) * radius;
       const z = pad.z + Math.sin(heli.theta) * radius;
       const y = pad.y + 0.1 + heli.alt * lift;
+      if (flying) ctx.ear(heli, "heli", x, y, z);
       const grow = ctx.clear(x, y, z, 35);
       if (!ctx.seen(y) || grow <= 0) continue;
       const yaw = flying && spread > 0.05 ? yawOf(-Math.sin(heli.theta), Math.cos(heli.theta)) : (pad.heading ?? 0);
@@ -874,6 +890,7 @@ export class Life {
       if (!boat.on) boat.trail = null;
       if (!boat.on && !this.seedWater(boat, ctx.camera, RING.boat)) continue;
       const moving = this.wander(boat, ctx.dt, ctx.t, boat.speed * 8 + 10);
+      ctx.ear(boat, "boat", boat.x, boat.y, boat.z);
       const grow = ctx.clear(boat.x, boat.y, boat.z, 20);
       if (grow <= 0) continue;
       const yaw = -boat.h;
@@ -890,6 +907,7 @@ export class Life {
       if (ship.on && Math.hypot(ship.x - this.anchor.x, ship.z - this.anchor.z) > 450) ship.on = false;
       if (!ship.on && !this.seedWater(ship, this.anchor, [60, 260])) continue;
       const moving = this.wander(ship, ctx.dt, ctx.t, 60);
+      ctx.ear(ship, "ship", ship.x, ship.y, ship.z);
       const grow = ctx.clear(ship.x, ship.y, ship.z, 40);
       if (grow <= 0) continue;
       const yaw = -ship.h;
