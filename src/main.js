@@ -1271,6 +1271,7 @@ document.querySelector("#app").innerHTML = `
                 <p class="career-goal" id="careerGoal"></p>
               </div>
             </div>
+            <button type="button" class="continue-button" id="continueLesson"></button>
             <div class="lesson-list">
               ${LESSONS.map((lesson, index) => `
                 <label class="choice">
@@ -1290,6 +1291,7 @@ document.querySelector("#app").innerHTML = `
 
           <fieldset class="choice-group" data-missions-only hidden>
             <legend class="section-label">Missions</legend>
+            <button type="button" class="continue-button" id="continueMission"></button>
             <label class="choice daily-choice">
               <input type="radio" name="mission" value="daily" />
               <span class="lesson-option mission-option daily-option">
@@ -8036,8 +8038,61 @@ function updateSchoolLaunch() {
     : "Loading Honolulu…";
 }
 
+/** One shortcut above the school list: the next lesson in order, started directly. */
+function updateContinueLesson() {
+  const button = document.querySelector("#continueLesson");
+  const required = LESSONS.filter(({ optional }) => !optional);
+  const finished = required.every(({ id }) => school.passed(id));
+  const next = school.nextUp();
+  const started = required.some(({ id }) => school.passed(id));
+  button.dataset.replay = String(finished);
+  button.textContent = finished
+    ? "Replay a lesson"
+    : `${started ? "Continue" : "Start"}: Lesson ${next.number} – ${next.title}`;
+  button.title = button.textContent;
+}
+
+function updateContinueMission() {
+  const button = document.querySelector("#continueMission");
+  const finished = MISSIONS.every(({ id }) => missions.done(id));
+  const next = career.recommended() ?? missions.nextUp();
+  const started = MISSIONS.some(({ id }) => missions.done(id));
+  const replay = finished && !career.recommended();
+  button.dataset.replay = String(replay);
+  button.textContent = replay ? "Replay a mission" : `${started ? "Continue" : "Start"}: ${next.title}`;
+  button.title = button.textContent;
+}
+
+document.querySelector("#continueLesson").addEventListener("click", (event) => {
+  const lesson = event.currentTarget.dataset.replay === "true" ? null : school.nextUp();
+  if (!lesson) {
+    document.querySelector('input[name="lesson"]:checked')?.scrollIntoView({ block: "center" });
+    document.querySelector('input[name="lesson"]:checked')?.focus();
+    return;
+  }
+  const input = document.querySelector(`input[name="lesson"][value="${lesson.id}"]`);
+  if (input) input.checked = true;
+  if (!document.querySelector("#launchButton").disabled) startLesson(lesson);
+});
+
+document.querySelector("#continueMission").addEventListener("click", (event) => {
+  if (event.currentTarget.dataset.replay === "true") {
+    document.querySelector('input[name="mission"]:checked')?.scrollIntoView({ block: "center" });
+    document.querySelector('input[name="mission"]:checked')?.focus();
+    return;
+  }
+  const next = career.recommended() ?? missions.nextUp();
+  const input = document.querySelector(`input[name="mission"][value="${next.id}"]`);
+  if (input) {
+    input.checked = true;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  if (!document.querySelector("#launchButton").disabled) startMission(selectedMission());
+});
+
 function refreshLessonList({ pickNext = false } = {}) {
   updateWings();
+  updateContinueLesson();
   for (const lesson of LESSONS) {
     const status = document.querySelector(`[data-lesson-status="${lesson.id}"]`);
     const best = school.best(lesson.id);
@@ -8736,6 +8791,7 @@ function refreshMissionList({ pickNext = false } = {}) {
   document.querySelector("#recommendedRow").textContent = recommended
     ? `Recommended next: ${recommended.title}. Any mission is open to you.`
     : "";
+  updateContinueMission();
   if (pickNext) {
     const next = recommended ?? missions.nextUp();
     const input = document.querySelector(`input[name="mission"][value="${next.id}"]`);

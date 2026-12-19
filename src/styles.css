@@ -3743,3 +3743,37 @@ h1 {
     bottom: auto;
   }
 }
+
+/* One quiet shortcut at the top of Flight school and Missions. */
+.continue-button {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  margin-bottom: var(--space-md);
+  padding: 0 var(--space-lg);
+  overflow: hidden;
+  border: 0.0625rem solid var(--navy);
+  border-radius: var(--radius-sm);
+  background: var(--navy);
+  color: var(--paper-raised);
+  cursor: pointer;
+  font-weight: 600;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.continue-button:hover {
+  background: var(--navy-dark);
+}
+
+.continue-button[data-replay="true"] {
+  border-color: var(--line);
+  background: transparent;
+  color: var(--ink);
+}
+
+.continue-button:focus-visible {
+  outline: 0.1875rem solid var(--orange);
+  outline-offset: 0.1875rem;
+}
