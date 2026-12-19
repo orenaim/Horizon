@@ -106,7 +106,7 @@ export const LEVELS = {
     roadReach: 200,
     roadMarks: false,
     roadLamps: 0.3,
-    roadCars: 0,
+    roadCars: 0.15,
     buildingReach: 150,
     buildingKeep: 0.3,
     waveLayers: 6,
