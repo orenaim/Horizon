@@ -2192,6 +2192,19 @@ h1 {
   display: none;
 }
 
+.assist-cue {
+  position: absolute;
+  z-index: 5;
+  top: clamp(4.5rem, 10vh, 6.5rem);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-sm);
+  background: oklch(98% 0.01 90 / 0.88);
+  backdrop-filter: blur(0.4rem);
+  pointer-events: none;
+}
+
 .cue-chip {
   padding: 0.125rem var(--space-md);
   border: 0.0625rem solid var(--line);

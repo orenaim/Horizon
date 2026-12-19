@@ -1635,3 +1635,25 @@ All of it is procedural Web Audio in `src/sound.js`; nothing is downloaded. Soun
 - **Radio chatter.** On the take-off roll and when descending toward the nearest field, one short line gives the airport's name, wind and runway (on approach, the runway most into the wind), for example "Test Field information. Wind 2 5 0 at 12. Landing runway 27. Report final." Radio chatter: Off, Free flight (default) or Always. Speech cannot be filtered through Web Audio, so the radio feel is a squelch click either side and a bed of static under a slightly faster, lower voice. It never blocks flight, a callout cuts a radio line off, and one line plays at most per departure and per arrival.
 - **Settings** (Master, Engine, Environment, Voice, Radio sliders, plus the two buttons) are saved in localStorage. Sound off silences speech too.
 - Not checked: how the voices actually sound on other browsers and operating systems. I could only verify the logic (which lines fire, when, at what volume) in a headful Chrome with speech stubbed, not by ear.
+
+## Landing: thresholds, per-aircraft lessons and Landing assist
+
+**What I measured.** A hands-off stabilised 3° approach (`Reset on approach`, no input) arrives at: C172 ~400 ft/min, A5 ~405, TBM ~500, glider ~560, but **A380 ~1,100 and F-35 ~1,000 ft/min**, because the approach is flown at 1.25 × the rotation speed (188 kt for both jets) and a 3° path at that speed is already 1,000 ft/min. Every aircraft was judged by the same limits (hard touchdown above 1.8 m/s = 355 ft/min, **wreck above 4.2 m/s = 830 ft/min**, destroyed above 9 m/s), so both jets crashed hands-off and had to find a flare that takes about 20 % off the sink to survive. Two other rules were also harsh for light aircraft: touching down on grass or dirt at more than 45 kt was always a wreck ("came down away from a runway"), however gentle, and bank over 22° or nose-low over 13° at touchdown was a wreck. Landing on water was a wreck at any speed over 12 kt for every aircraft, the amphibious A5 included.
+
+**What changed** (`src/crash.js`, judgement only, flight model untouched):
+
+| Aircraft | Leniency | Wreck above (m/s, ft/min) | Destroyed above |
+|---|---|---|---|
+| Heli | 1.0 | 4.2, 830 | 9 |
+| C172 | 1.2 | 5.0, 990 | 10.8 |
+| Glider | 1.15 | 4.8, 950 | 10.4 |
+| A5 | 1.25 | 5.3, 1,030 | 11.3 |
+| TBM 930 | 1.35 | 5.7, 1,120 | 12.2 |
+| F-35 | 1.6 | 6.7, 1,320 | 14.4 |
+| A380 | 1.7 | 7.1, 1,400 | 15.3 |
+
+Angle limits stretch by half as much. A gentle (wheels-down, wings-level, under 2.4 m/s) arrival on grass or dirt is a rough roll-out up to about 80 kt scaled by leniency, no longer a wreck. The A5 can land on water (wreck only above 3.2 m/s, banked over 18° or nose-low over 15°; the hull slows it). A real crash is still a crash: the destroyed tier, a wing in the ground, gear up at speed, a fast arrival off the runway and flying into buildings are unchanged.
+
+**Landing lessons.** Flight school has eight new optional lessons (11–18, no rank points; wings and ranks are unaffected): Landing the C172, the TBM 930, the Icon A5, the A5 on water (the sea lane beside Honolulu), the F-35, the A380, the helicopter (settle onto the marked spot) and the glider (airbrakes, put it inside the box). Each starts on a stabilised approach and uses the existing glidepath / speed / flare cues with per-aircraft target speeds, flare height and copy. Pass is a safe arrival within a gentle sink limit; **Perfect** (a star in the lesson list) adds a gentler sink, a touchdown near the centreline and speed on the target.
+
+**Landing assist.** Pause menu → *Landing assist* (saved, off by default) shows the same path / speed / flare cues in Free flight and missions when lined up on a runway at landing height.

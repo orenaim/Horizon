@@ -19,6 +19,23 @@ export const OUTCOME = {
 /** Fastest ground speed at which leaving the pavement level is survivable. */
 const ROLLOFF_MAX_KT = 60;
 
+/**
+ * How forgiving the judgement is, by aircraft. 1 is the original strictness
+ * (every threshold below is written for it). Light aircraft have strong gear and
+ * slow approaches; jets come in at 190 kt, where a plain 3-degree glidepath is
+ * already 1,000 ft/min down, so their sink limits scale with it. A real crash
+ * (the destroyed tier, a wing in the ground, gear up at speed) stays a crash.
+ */
+export const LANDING_LENIENCY = {
+  c172: 1.2,
+  a5: 1.25,
+  tbm: 1.35,
+  glider: 1.15,
+  f35: 1.6,
+  a380: 1.7,
+  heli: 1,
+};
+
 const SEVERITY = [OUTCOME.FIRM, OUTCOME.HARD, OUTCOME.WRECK, OUTCOME.DESTROYED];
 
 /**
@@ -38,7 +55,16 @@ export function classifyImpact({
   gearDown,
   surface,
   sinkFpm = Infinity,
+  leniency = 1,
+  amphibious = false,
 }) {
+  // Speeds into the ground are judged against thresholds stretched by the
+  // aircraft's leniency; angles by half as much.
+  const reported = normalSpeed;
+  normalSpeed /= leniency;
+  const angle = 1 + (leniency - 1) * 0.5;
+  bankDeg /= angle;
+  pitchDeg = pitchDeg < 0 ? pitchDeg / angle : pitchDeg / angle;
   let level = 0;
   const causes = [];
   // Causes are tracked by the severity they imply, so the headline reason is
@@ -52,7 +78,17 @@ export function classifyImpact({
     byLevel.get(to).push(cause);
   };
 
-  if (surface === "water") {
+  if (surface === "water" && amphibious) {
+    // A flying boat or amphibian alights on water: a firm landing is a hard one,
+    // a really hard one breaks the hull, and a wing in the water or the nose
+    // dug in is a wreck. There is no "off the airport" about it.
+    if (normalSpeed > 5.5) raise(3, `hit the water at ${Math.round(normalSpeed)} m/s`);
+    else if (normalSpeed > 3.2) raise(2, `heavy water landing at ${Math.round(normalSpeed)} m/s`);
+    else if (normalSpeed > 1.6) raise(1, "hard water landing");
+    if (bankDeg > 30) raise(3, "wing dug into the water");
+    else if (bankDeg > 18) raise(2, `banked ${Math.round(bankDeg)}° on the water`);
+    if (pitchDeg < -15) raise(3, "nose-first into the water");
+  } else if (surface === "water") {
     // A ditching is survivable a good deal faster than a ground impact; the
     // water gives way. Hitting it nose-down at speed does not.
     if (normalSpeed > 11) raise(3, `ditched at ${Math.round(normalSpeed)} m/s`);
@@ -73,7 +109,10 @@ export function classifyImpact({
     else if (pitchDeg < -13) raise(2, "nose-low arrival");
     else if (pitchDeg > 26) raise(2, "tail struck first");
 
-    if (surface === "rough" && groundSpeedKt > 45) raise(2, "came down away from a runway");
+    // Coming down on grass or dirt is a wreck only if it is fast and anything but a
+    // gentle, wheels-down, wings-level arrival; a smooth one is a rough roll-out.
+    const gentle = gearDown && bankDeg < 12 && pitchDeg > -9 && pitchDeg < 20 && normalSpeed < 2.4;
+    if (surface === "rough" && groundSpeedKt > 45 * leniency && !(gentle && groundSpeedKt < ROLLOFF_MAX_KT * leniency * 1.3)) raise(2, "came down away from a runway");
     if (!gearDown && groundSpeedKt > 35) raise(2, "landed gear up");
   }
 
@@ -83,11 +122,11 @@ export function classifyImpact({
   // arrival, is judged by the rules above.
   const rolloff = surface === "rough"
     && gearDown
-    && groundSpeedKt < ROLLOFF_MAX_KT
+    && groundSpeedKt < ROLLOFF_MAX_KT * leniency * 1.3
     && bankDeg < 10
     && pitchDeg > -13
     && pitchDeg < 26
-    && sinkFpm < 200
+    && sinkFpm < 200 * leniency
     && normalSpeed < 4.2;
   if (rolloff) level = 0;
 
@@ -98,13 +137,14 @@ export function classifyImpact({
     outcome: SEVERITY[level],
     cause: byLevel.get(level)?.[0] ?? causes[0] ?? "hard touchdown",
     causes,
-    normalSpeed,
+    normalSpeed: reported,
     groundSpeedKt,
-    bankDeg,
-    pitchDeg,
+    bankDeg: bankDeg * angle,
+    pitchDeg: pitchDeg * angle,
     surface,
     gearDown,
     rolloff,
+    waterRun: surface === "water" && amphibious && level <= 1,
   };
 }
 
