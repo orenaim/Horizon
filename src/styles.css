@@ -1077,6 +1077,55 @@ h1 {
   background: var(--map-surround);
 }
 
+.map-controls {
+  position: absolute;
+  left: var(--space-md);
+  bottom: var(--space-md);
+  max-width: calc(100% - 14rem);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  background: oklch(98% 0.01 90 / 0.88);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.6;
+  pointer-events: none;
+  backdrop-filter: blur(0.4rem);
+}
+
+.map-controls kbd {
+  display: inline-block;
+  margin: 0 0.2rem 0 0.5rem;
+  padding: 0 0.35rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.25rem;
+  background: var(--paper-raised);
+  font: inherit;
+  font-weight: 750;
+}
+
+.map-controls kbd:first-child {
+  margin-left: 0;
+}
+
+.map-controls-touch {
+  display: none;
+}
+
+@media (hover: none) {
+  .map-controls-desktop {
+    display: none;
+  }
+
+  .map-controls-touch {
+    display: inline;
+  }
+}
+
+.map-stage canvas {
+  cursor: grab;
+}
+
 .map-key {
   position: absolute;
   right: var(--space-md);

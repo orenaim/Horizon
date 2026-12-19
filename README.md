@@ -1657,3 +1657,13 @@ Angle limits stretch by half as much. A gentle (wheels-down, wings-level, under 
 **Landing lessons.** Flight school has eight new optional lessons (11–18, no rank points; wings and ranks are unaffected): Landing the C172, the TBM 930, the Icon A5, the A5 on water (the sea lane beside Honolulu), the F-35, the A380, the helicopter (settle onto the marked spot) and the glider (airbrakes, put it inside the box). Each starts on a stabilised approach and uses the existing glidepath / speed / flare cues with per-aircraft target speeds, flare height and copy. Pass is a safe arrival within a gentle sink limit; **Perfect** (a star in the lesson list) adds a gentler sink, a touchdown near the centreline and speed on the target.
 
 **Landing assist.** Pause menu → *Landing assist* (saved, off by default) shows the same path / speed / flare cues in Free flight and missions when lined up on a runway at landing height.
+
+## Owner feedback fixes: setup preview, map controls, cut-off roads
+
+- **Setup preview.** The preview looks down from many kilometres up, and the clear-air haze (and, over Hawaiʻi, the open sea) washed the ground out to blue. The haze is now thinned to 15 % for the preview frames only (restored for flight), and the camera orbits lower and closer. Checked for all 8 areas by default light, plus morning, dusk and night in SF and Rainier.
+- **Map controls.** The expanded nav map used to be a fixed picture. It now pans (drag), zooms (scroll, pinch, + / −), centres on the aircraft (C or double-click / double-tap) and resets (0), and a hint strip on the map lists those controls (a touch version on phones). Esc still resumes.
+- **Cut-off roads.** Causes found and fixed in `src/roads.js`:
+  1. A road was only given to the 2 km tiles that held one of its vertices, so a long straight segment skipped the tiles in between and left a hole in the road. Roads are now registered along every segment (before the fix: 19 Hawaiʻi, 152 SF, 138 New York, 34 Moab and 23 Teton road chunks were missing this way).
+  2. Roads stopped at the Graphics reach (5 km High, 3.5 km Medium, 2 km Low), visible from altitude. Motorways, trunks and primaries now carry 2.6× / 2.2× / 1.8× further, as plain ribbons without markings or lamps; secondary and local streets keep the old reach, so Low stays cheap.
+  3. Short stretches of water on a road not tagged as a bridge (creeks, culverts, inlets, under 80 m) broke the road; they are now crossed at the level of the far bank.
+  Not fixed: tunnels are dropped at bake time, so roads still end at tunnel mouths (it needs a re-bake with tunnel portals); I did not re-bake because the Overpass bake takes hours.
