@@ -101,10 +101,13 @@ function tourFlight(random, regions) {
   };
 }
 
-function deliveryFlight(random, regions) {
+/** Fields added after the original draw; legacy dates ignore them so past flights stay the same. */
+const NEWER_FIELDS = new Set(["KJFK", "KLGA", "KEWR", "KTEB"]);
+
+function deliveryFlight(random, regions, legacy = false) {
   const options = [];
   for (const area of regions) {
-    const fields = (area.airfields ?? []).filter((field) => FIELD_POSITION[field.code]);
+    const fields = (area.airfields ?? []).filter((field) => FIELD_POSITION[field.code] && !(legacy && NEWER_FIELDS.has(field.code)));
     for (const from of fields) {
       for (const to of fields) {
         const km = from === to ? 0 : kmBetween(FIELD_POSITION[from.code], FIELD_POSITION[to.code]);
@@ -207,7 +210,7 @@ export function dailyMission(key, regions) {
   const roll = random();
   if (key < EVEN_AREAS_FROM) {
     const flight = (roll < 0.4 ? tourFlight(random, built)
-      : roll < 0.7 ? deliveryFlight(random, built)
+      : roll < 0.7 ? deliveryFlight(random, built, true)
         : soarFlight(random, built)) ?? tourFlight(random, built);
     return { id: `daily-${key}`, daily: true, date: key, rank: 1, ...flight };
   }
