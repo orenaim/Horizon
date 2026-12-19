@@ -268,7 +268,7 @@ export class Traffic {
 
     // Dusk: the lights come on while the bodies are still seen; deep night, only the lights.
     const lightsOn = THREE.MathUtils.smoothstep(night, 0.08, 0.45);
-    const bodiesOn = 1 - THREE.MathUtils.smoothstep(night, 0.55, 0.85);
+    const bodiesOn = 1 - THREE.MathUtils.smoothstep(night, 0.9, 1);
     this.bodies.visible = bodiesOn > 0.01 && n > 0;
     this.lights.visible = lightsOn > 0.01 && n > 0;
     this.lights.material.opacity = lightsOn;

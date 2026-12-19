@@ -1703,7 +1703,7 @@ Flying into a building, a skyline block, a bridge tower or the crown of the Empi
 Cars drive the road ribbons the roads module already built, so they sit on bridges and hills exactly as the asphalt does. Cosmetic only: no collision, and nothing reads them back.
 
 - **By day**: one InstancedMesh (body plus cabin, tinted per car; a taxi share in New York, a few long vans). Cars are drawn about twice true size, because a real 4.5 m car is a speck from 500 ft.
-- **At night**: the bodies fade out (night level 0.55 to 0.85) and each car becomes a white point at the nose and a red one at the tail, drawn additively. The lights come on from 0.08 to 0.45, so dusk shows both.
+- **At night**: the bodies fade out (night level 0.9 to 1) and each car becomes a white point at the nose and a red one at the tail, drawn additively. The lights come on from 0.08 to 0.45, so dusk shows both.
 - **Where**: only within about 3 km of the player and below about 3,000 ft above the ground. Above that the traffic is not simulated or drawn. Cars are recycled onto a random road as the player moves, weighted toward the roads near them.
 - **Mix**: motorways carry the most traffic and the fastest (about 85–110 km/h), then primaries, secondaries and finally local streets (sparse, 25–45 km/h). Driving on the right.
 - **Graphics**: High runs up to 360 cars, Medium about half, Low about 15% (the `roadCars` setting).
