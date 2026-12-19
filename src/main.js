@@ -1128,7 +1128,7 @@ const REGIONS = [
     heading: "The Hudson corridor",
     blurb: "Take off from Teterboro or Newark, or start over Lady Liberty, and follow the Hudson past the Manhattan skyline to the George Washington Bridge.",
     // Start 1.2 km south and a little west, so the statue is ahead on the nose and not under the wing.
-    scenic: { lat: 40.6785, lon: -74.0465, altitudeFt: 1100, heading: 8, place: "Statue of Liberty", line: "South of the Statue of Liberty with the statue ahead and Manhattan beyond" },
+    scenic: { lat: 40.6785, lon: -74.0465, altitudeFt: 1100, heading: 8, place: "Statue of Liberty", line: "South of the Statue of Liberty with the statue ahead and Manhattan beyond", hoverOnWater: true },
   },
 ];
 
@@ -6932,7 +6932,8 @@ function airStartPose(aircraftId) {
   if (helicopter) {
     // Where the spot is open water, hover over the nearest pad on the shore instead.
     const pads = world.helipads?.pads ?? [];
-    if (world.surfaceAt(x, z) === "water" && pads.length) {
+    // Not in New York: the nearest pad there is downtown, among the towers, with the statue out of sight.
+    if (!scenic.hoverOnWater && world.surfaceAt(x, z) === "water" && pads.length) {
       const pad = pads.reduce((a, b) => (Math.hypot(a.x - x, a.z - z) <= Math.hypot(b.x - x, b.z - z) ? a : b));
       return { x: pad.x, z: pad.z, y: pad.y + HELI_SCENIC_AGL / FEET_PER_UNIT, heading: scenic.heading, speed };
     }
