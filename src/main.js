@@ -30,7 +30,7 @@ import { Traffic } from "./traffic.js";
 import { CityGlow } from "./city-glow.js";
 import { Wingman } from "./wingman.js";
 import { PerfOverlay, perfRequested } from "./perf.js";
-import { LEVELS, MODES, QualityManager } from "./quality.js";
+import { QualityManager } from "./quality.js";
 import { FrameLog, buildReport, copyText } from "./report.js";
 import { FlightRecorder, Ghost, GhostFlight, decodeFlight, displayName, encodeFlight, cleanName } from "./ghost.js";
 import { SHARE_TOP, addRuns, boardRuns, byTime, decodeCrew, encodeCrew } from "./crew.js";
@@ -1249,21 +1249,7 @@ document.querySelector("#app").innerHTML = `
         <header class="brand">
           <span class="brand-mark" aria-hidden="true"></span>
           <span class="brand-name">Horizon</span>
-          <span class="wings-badge" id="setupWings" hidden>${WINGS_SVG}<span>Student Pilot</span></span>
         </header>
-
-        <section class="career" id="careerPanel" aria-label="Pilot career">
-          <span class="rank-badge" id="rankBadge" aria-hidden="true"></span>
-          <div class="career-copy">
-            <div class="career-title"><strong id="rankName">Student</strong><span id="rankPoints"></span></div>
-            <div class="career-meter" id="rankMeter" role="progressbar" aria-labelledby="rankName" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="rankFill"></span></div>
-            <p class="career-goal" id="careerGoal"></p>
-          </div>
-          <div class="career-actions">
-            <button type="button" class="career-link" id="atlasButton">Atlas</button>
-            <button type="button" class="career-link" id="logbookButton">Logbook</button>
-          </div>
-        </section>
 
         <div class="setup-heading">
           <div class="mode-switch" role="group" aria-label="Mode">
@@ -1277,6 +1263,14 @@ document.querySelector("#app").innerHTML = `
         <form class="setup-form" id="flightForm">
           <fieldset class="choice-group" data-school-only hidden>
             <legend class="section-label">Lessons · Cessna 172 · Honolulu</legend>
+            <div class="career" id="careerPanel" aria-label="Pilot progress">
+              <span class="rank-badge" id="rankBadge" aria-hidden="true"></span>
+              <div class="career-copy">
+                <div class="career-title"><strong id="rankName">Student</strong><span id="rankPoints"></span><span class="wings-badge" id="setupWings" hidden>${WINGS_SVG}<span>Wings earned</span></span></div>
+                <div class="career-meter" id="rankMeter" role="progressbar" aria-labelledby="rankName" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="rankFill"></span></div>
+                <p class="career-goal" id="careerGoal"></p>
+              </div>
+            </div>
             <div class="lesson-list">
               ${LESSONS.map((lesson, index) => `
                 <label class="choice">
@@ -1358,25 +1352,30 @@ document.querySelector("#app").innerHTML = `
           <fieldset class="choice-group" data-free-only>
             <legend class="section-label">02 · Departure</legend>
             <div class="location-row">
-              <button class="select-like" id="airportButton" type="button" aria-label="Change departure airport">
-                <span class="airport-copy">
-                  <strong class="airport-code" id="airportCode">PHNL · Runway 08R</strong>
-                  <span class="airport-name" id="airportName">Daniel K. Inouye International</span>
-                </span>
-                <span class="cycle-icon" aria-hidden="true">↻</span>
-              </button>
-              <button class="toggle" id="runwayButton" type="button" aria-label="Use runway start or change departure runway" aria-pressed="true">
-                <span aria-hidden="true">⇥</span> Runway
-              </button>
-              <button class="toggle" id="airStartButton" type="button" aria-pressed="false">
-                <span aria-hidden="true">↗</span> Air start
-              </button>
-              <button class="toggle" id="wingmanButton" type="button" aria-pressed="false" title="A lead aircraft flies the area's best route; form up on its wing">
-                <span aria-hidden="true">⇉</span> Wingman
-              </button>
-              <button class="toggle heli-start" id="padStartButton" type="button" aria-pressed="false" hidden>
-                <span aria-hidden="true">Ⓗ</span> Helipad
-              </button>
+              <div class="airport-picker">
+                <button class="select-like" id="airportButton" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="airportList" aria-label="Choose departure">
+                  <span class="airport-copy">
+                    <strong class="airport-code" id="airportCode">PHNL · Runway 08L</strong>
+                    <span class="airport-name" id="airportName">Daniel K. Inouye International</span>
+                  </span>
+                  <span class="cycle-icon" aria-hidden="true"></span>
+                </button>
+                <ul class="airport-list" id="airportList" role="listbox" aria-label="Departures" hidden></ul>
+              </div>
+              <div class="start-row">
+                <button class="toggle" id="runwayButton" type="button" aria-label="Use runway start or change departure runway" aria-pressed="true">
+                  <span aria-hidden="true">⇥</span> Runway
+                </button>
+                <button class="toggle" id="airStartButton" type="button" aria-pressed="false">
+                  <span aria-hidden="true">↗</span> Air start
+                </button>
+                <button class="toggle" id="wingmanButton" type="button" aria-pressed="false" title="A lead aircraft flies the area's best route; form up on its wing">
+                  <span aria-hidden="true">⇉</span> Wingman
+                </button>
+                <button class="toggle heli-start" id="padStartButton" type="button" aria-pressed="false" hidden>
+                  <span aria-hidden="true">Ⓗ</span> Helipad
+                </button>
+              </div>
             </div>
           </fieldset>
 
@@ -1388,7 +1387,7 @@ document.querySelector("#app").innerHTML = `
                   <input type="radio" name="aircraft" value="${id}" ${index === 0 ? "checked" : ""} />
                   <span class="aircraft-option">
                     ${planeSvg(id)}
-                    <span>
+                    <span class="aircraft-label" title="${plane.code} · ${plane.type}">
                       <span class="aircraft-code">${plane.code}</span>
                       <span class="aircraft-type">${plane.type}</span>
                     </span>
@@ -1457,12 +1456,12 @@ document.querySelector("#app").innerHTML = `
             </div>
           </fieldset>
 
-          <fieldset class="choice-group quality-group">
-            <legend class="section-label">Graphics</legend>
-            <div class="quality-row" role="group" aria-label="Graphics quality">
-              ${MODES.map((id) => `<button class="toggle" type="button" data-quality="${id}" aria-pressed="false">${id === "auto" ? "Auto" : LEVELS[id].label}</button>`).join("")}
+          <fieldset class="choice-group" data-free-only>
+            <legend class="section-label">Explorer</legend>
+            <div class="explorer-row">
+              <button type="button" class="career-link" id="atlasButton">Atlas</button>
+              <button type="button" class="career-link" id="logbookButton">Logbook</button>
             </div>
-            <p class="quality-note" id="qualityNote"></p>
           </fieldset>
 
           <label class="race-best" id="raceBestRow" hidden>
@@ -1483,7 +1482,6 @@ document.querySelector("#app").innerHTML = `
         </form>
 
         <footer class="setup-footer">
-          <span>Keyboard + mouse · Assisted flight</span>
           <span>
             USGS terrain · Preview ·
             <button type="button" class="credits-link" data-credits-open>Credits</button>
@@ -7039,6 +7037,8 @@ function selectRegion(id) {
 }
 
 function updateAirport() {
+  document.querySelector("#airportList")?.setAttribute("hidden", "");
+  document.querySelector("#airportButton")?.setAttribute("aria-expanded", "false");
   const region = activeRegion();
   const airport = AIRPORTS[airportIndex] ?? null;
   const code = document.querySelector("#airportCode");
@@ -7431,9 +7431,6 @@ function updateQualityControls() {
   for (const button of document.querySelectorAll("[data-quality]")) {
     button.setAttribute("aria-pressed", String(button.dataset.quality === quality.mode));
   }
-  document.querySelector("#qualityNote").textContent = quality.mode === "auto"
-    ? `Auto picks the smoothest settings for this device (now ${LEVELS[quality.auto].label}).`
-    : { high: "The full picture.", medium: "Lighter on the GPU: sharper than Low.", low: "The lightest: for phones and older laptops." }[quality.mode];
 }
 quality.onChange(updateQualityControls);
 updateQualityControls();
@@ -7815,15 +7812,87 @@ for (const input of document.querySelectorAll('input[name="area"]')) {
 }
 syncWeatherRow();
 
-document.querySelector("#airportButton").addEventListener("click", () => {
+// The departure control opens a list of every departure in the area, rather
+// than stepping through them one click at a time.
+const airportButton = document.querySelector("#airportButton");
+const airportList = document.querySelector("#airportList");
+
+function departureChoices() {
   if (padStart && world.helipads?.pads.length) {
-    padIndex = (padIndex + 1) % world.helipads.pads.length;
-    updateAirport();
-    return;
+    const kinds = { hospital: "Hospital", lodge: "Lodge", viewpoint: "Viewpoint" };
+    return world.helipads.pads.map((pad) => ({ code: `Helipad · ${pad.name}`, name: kinds[pad.kind] ?? "Helipad", selected: false }))
+      .map((item, index) => ({ ...item, index, selected: index === padIndex % world.helipads.pads.length }));
   }
-  if (!AIRPORTS.length) return;
-  airportIndex = (airportIndex + 1) % AIRPORTS.length;
+  return AIRPORTS.map((airport, index) => ({
+    code: `${airport.code} · Runway ${airport.runway}`,
+    name: `${airport.locale} · ${airport.name}`,
+    index,
+    selected: index === airportIndex,
+  }));
+}
+
+function closeAirportList({ focus = false } = {}) {
+  if (airportList.hidden) return;
+  airportList.hidden = true;
+  airportButton.setAttribute("aria-expanded", "false");
+  if (focus) airportButton.focus();
+}
+
+function openAirportList() {
+  const rows = departureChoices().map((choice) => {
+    const item = document.createElement("li");
+    item.setAttribute("role", "option");
+    item.setAttribute("aria-selected", String(choice.selected));
+    item.tabIndex = -1;
+    item.dataset.index = String(choice.index);
+    item.innerHTML = `<strong></strong><span></span>`;
+    item.firstChild.textContent = choice.code;
+    item.lastChild.textContent = choice.name;
+    return item;
+  });
+  airportList.replaceChildren(...rows);
+  airportList.hidden = false;
+  airportButton.setAttribute("aria-expanded", "true");
+  const current = airportList.querySelector('[aria-selected="true"]') ?? rows[0];
+  current?.scrollIntoView({ block: "nearest" });
+  current?.focus({ preventScroll: true });
+}
+
+function chooseDeparture(index) {
+  if (padStart && world.helipads?.pads.length) padIndex = index;
+  else airportIndex = index;
+  closeAirportList({ focus: true });
   updateAirport();
+}
+
+airportButton.addEventListener("click", () => {
+  if (airportList.hidden) openAirportList();
+  else closeAirportList();
+});
+airportList.addEventListener("click", (event) => {
+  const item = event.target.closest("[role=option]");
+  if (item) chooseDeparture(Number(item.dataset.index));
+});
+airportList.addEventListener("keydown", (event) => {
+  const items = [...airportList.children];
+  const at = items.indexOf(document.activeElement);
+  const move = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[event.key];
+  if (move !== undefined) {
+    event.preventDefault();
+    items[Math.max(0, Math.min(items.length - 1, move))]?.focus();
+  } else if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    if (at >= 0) chooseDeparture(Number(items[at].dataset.index));
+  } else if (event.key === "Escape") {
+    event.preventDefault();
+    event.stopPropagation();
+    closeAirportList({ focus: true });
+  } else if (event.key === "Tab") {
+    closeAirportList();
+  }
+});
+document.addEventListener("pointerdown", (event) => {
+  if (!airportList.hidden && !event.target.closest(".airport-picker")) closeAirportList();
 });
 
 document.querySelector("#runwayButton").addEventListener("click", () => {
@@ -8011,7 +8080,7 @@ function setMode(next) {
   for (const element of document.querySelectorAll("[data-school-only]")) element.hidden = !schoolMode;
   updateFuelPlanner();
   for (const element of document.querySelectorAll("[data-missions-only]")) element.hidden = !missionMode;
-  document.querySelector("#setup-title").textContent = schoolMode ? "Learn to fly." : missionMode ? "Go somewhere." : "Wheels up.";
+  document.querySelector("#setup-title").textContent = schoolMode ? "Learn to fly." : missionMode ? "Build hours." : "Wheels up.";
   if (missionMode) {
     refreshMissionList({ pickNext: true });
     followMissionArea();
@@ -8305,7 +8374,7 @@ function refreshCareer() {
   const percent = Math.round(progress.fraction * 100);
   document.querySelector("#rankFill").style.width = `${percent}%`;
   document.querySelector("#rankMeter").setAttribute("aria-valuenow", String(percent));
-  document.querySelector("#careerGoal").textContent = career.nextGoal();
+  document.querySelector("#careerGoal").textContent = career.schoolGoal();
 }
 
 const aircraftName = (id) => AIRCRAFT[id]?.name ?? id;
