@@ -315,11 +315,18 @@ axes to `public/scenery/new-york-scenery.json`, and `src/new-york-scenery.js`
 extrudes them as two merged meshes with a window facade whose panes are lit at night.
 It also builds the six bridges (Brooklyn, Manhattan, Williamsburg, Queensboro,
 George Washington, Verrazzano) from the real axes with published span and height
-figures, using the San Francisco bridge helpers; the Empire State, Chrysler and One
-World Trade crowns; the Statue of Liberty on Fort Wood (drawn 1.5 times true size so
-it reads from the Hudson); and small places: the Unisphere, the Little Red and
-Robbins Reef lighthouses, Yankee Stadium and the Intrepid. Central Park, Liberty
-and Governors Island are in the orthophoto rather than modelled.
+figures, using the San Francisco bridge helpers. Other landmarks include the
+Empire State, Chrysler and One World Trade crowns, the Unisphere, the Little Red
+and Robbins Reef lighthouses, Yankee Stadium and the Intrepid.
+
+**[Statue of Liberty](docs/new-york/liberty.jpg).** The [sculpture](docs/new-york/liberty-detail.jpg),
+pedestal and [Fort Wood](docs/new-york/liberty-aerial.jpg) share a pair of
+[credited models](public/models/CREDITS.md). The 5,196-triangle model loads
+with New York. Within 3.5 km, `src/liberty.js` starts loading the textured
+143,616-triangle model for passes inside 1.8 km. The monument retains the
+1.5× scale for visibility from the Hudson. At [dusk](docs/new-york/liberty-dusk.jpg)
+the floodlights come on and the flame brightens. The rest of Liberty Island,
+Central Park and Governors Island use the orthophoto.
 
 **Flying it.** Scenic air start over the Statue of Liberty heading up the Hudson;
 six missions (Hudson River tour, Skyscraper tour, KTEB to KJFK delivery, night
@@ -1667,3 +1674,23 @@ Angle limits stretch by half as much. A gentle (wheels-down, wings-level, under 
   2. Roads stopped at the Graphics reach (5 km High, 3.5 km Medium, 2 km Low), visible from altitude. Motorways, trunks and primaries now carry 2.6× / 2.2× / 1.8× further, as plain ribbons without markings or lamps; secondary and local streets keep the old reach, so Low stays cheap.
   3. Short stretches of water on a road not tagged as a bridge (creeks, culverts, inlets, under 80 m) broke the road; they are now crossed at the level of the far bank.
   Not fixed: tunnels are dropped at bake time, so roads still end at tunnel mouths (it needs a re-bake with tunnel portals); I did not re-bake because the Overpass bake takes hours.
+
+## Owner feedback batch 2: building variety and solid buildings
+
+### Building variety (`src/buildings.js`)
+
+Every baked building is now one of four kinds, judged from its footprint and height: house, shop/office (commercial), shed/warehouse (industrial) or tower. A building's wall material and tint come from a hash of its position, so a street keeps its character from visit to visit.
+
+- **Eight wall materials** in one 256×128 atlas (stucco, brick, clapboard, concrete, glass curtain wall, banded glass, metal, cut stone). Each is scaled to real bay and floor sizes, and each has its own lit-window pattern at night (offices and glass towers keep more windows on than houses, warehouses almost none). A small `onBeforeCompile` patch tiles each cell inside the atlas, using `textureGrad` so there are no mip seams. All walls are still one merged mesh per tile, so there is no extra draw call.
+- **Mix by region and kind**, e.g. New York: brick, stone and glass; Honolulu: stucco, clapboard and concrete; Tahoe, Teton and Rainier: clapboard; Moab: stucco and stone; industrial: metal.
+- **Shapes**: L-shaped houses and shops (the wing lower than the bar), U-shaped courtyard offices, towers with a podium and a set-back shaft, pitched or flat roofs, and rooftop plant (lift motor rooms, air handlers) on flat roofs.
+- **Frame budget**: Medium and Low (`buildingKeep < 0.9`) skip rooftop plant and courtyard shapes, and far New York tiles stay single flat prisms. Headless numbers for the same Honolulu view (13 tiles built): building triangles went from about 54k to about 133k before the Medium/Low trim above, which I did not re-measure. At High the tile counts differed between runs, so I have no clean comparison. Headless software GL is fill-bound and noisy (about 2–3 fps in both builds), so those fps figures say nothing about real GPUs. Real-hardware numbers are still unknown.
+
+### Solid buildings (`src/solids.js`)
+
+Flying into a building, a skyline block, a bridge tower or the crown of the Empire State, Chrysler or One World Trade now crashes the aircraft (the existing "flew into a building" outcome, with the crash sound). Aircraft extremities are tested against upright prisms in a 200 m grid.
+
+- **What is solid**: every building drawn (a tile's solids appear and disappear with its mesh), the NY and SF skyline blocks, each bridge tower leg, cross-strut and cap, the Transamerica Pyramid, and the NY crowns and masts.
+- **Tolerance**: footprints are pulled in 1 m and tops lowered 1.2 m, so a wingtip grazing a wall or skimming a roof is not a crash. A slow, gentle arrival on a roof (under 20 kt and 3 m/s down, within 2 m of the roof) is a landing rather than a collision. Both numbers are `ROOF_*` constants in `main.js`.
+- **Not solid**: trees, bridge decks and cables, hand-built landmarks other than the above. Flying under a bridge stays safe.
+- **Pads and airports** are unaffected: buildings already keep clear of every helipad and airfield, and there are no rooftop helipads in the game. Ghosts, missions and the wingman do not collide.

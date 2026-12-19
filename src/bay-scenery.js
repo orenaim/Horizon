@@ -127,7 +127,7 @@ export const smooth = (a, b, x) => {
 };
 
 /** A tower for a suspension bridge: two tapered legs, portal struts and a cap. */
-export function bridgeTower({ x, z, yaw, base, top, span, leg, depth, color, struts = 4 }) {
+export function bridgeTower({ x, z, yaw, base, top, span, leg, depth, color, struts = 4, solids = null }) {
   const parts = [];
   const rx = Math.cos(yaw);
   const rz = -Math.sin(yaw);
@@ -142,6 +142,17 @@ export function bridgeTower({ x, z, yaw, base, top, span, leg, depth, color, str
     parts.push(solid(new THREE.BoxGeometry(1, 1, 1), color, x, y, z, 0, yaw, 0, span * 2, leg * 0.7, depth * 0.8));
   }
   parts.push(solid(new THREE.BoxGeometry(1, 1, 1), color, x, top + leg * 0.15, z, 0, yaw, 0, span * 2 + leg, leg * 0.4, depth));
+  if (solids) {
+    // The same boxes, as things to fly into: the two legs and each cross-strut.
+    for (const side of [-1, 1]) {
+      solids.addBox("scenery", { x: x + rx * side * span, z: z + rz * side * span, yaw, hw: leg / 2, hd: depth / 2, base, top });
+    }
+    for (let i = 0; i < struts; i += 1) {
+      const y = base + height * (0.52 + (i / Math.max(1, struts - 1)) * 0.46);
+      solids.addBox("scenery", { x, z, yaw, hw: span + leg / 2, hd: depth * 0.4, base: y - leg * 0.35, top: y + leg * 0.35 });
+    }
+    solids.addBox("scenery", { x, z, yaw, hw: span + leg, hd: depth / 2, base: top, top: top + leg * 0.35 });
+  }
   return parts;
 }
 
@@ -188,6 +199,8 @@ export class BayScenery {
   }
 
   disposeGroup() {
+    this.world.solids?.removeGroup("scenery");
+    this.world.solids?.removeGroup("skyline");
     for (const child of [...this.group.children]) {
       this.group.remove(child);
       child.geometry?.dispose?.();
@@ -286,7 +299,7 @@ export class BayScenery {
     // Towers, with their legs 13 m either side of the axis.
     const towers = [towerSouth, towerNorth].map((metres) => {
       const [x, z] = at(metres);
-      parts.push(...bridgeTower({ x, z, yaw, base: -0.3, top: towerTop, span: 1.35, leg: 0.5, depth: 0.55, color: INTERNATIONAL_ORANGE, struts: 5 }));
+      parts.push(...bridgeTower({ x, z, yaw, base: -0.3, top: towerTop, span: 1.35, leg: 0.5, depth: 0.55, color: INTERNATIONAL_ORANGE, struts: 5, solids: this.world.solids }));
       return { x, z };
     });
 
@@ -374,7 +387,7 @@ export class BayScenery {
     const westTowerTop = 152 * M;
     const westTowers = [0.28, 0.72].map((t) => {
       const [x, z] = westPath.points[Math.round(t * (westPath.points.length - 1))];
-      parts.push(...bridgeTower({ x, z, yaw: westYaw, base: -0.3, top: westTowerTop, span: 0.95, leg: 0.55, depth: 0.5, color: BRIDGE_GREY, struts: 3 }));
+      parts.push(...bridgeTower({ x, z, yaw: westYaw, base: -0.3, top: westTowerTop, span: 0.95, leg: 0.55, depth: 0.5, color: BRIDGE_GREY, struts: 3, solids: this.world.solids }));
       return { x, z, t };
     });
     // The central anchorage between the two suspension spans.
@@ -495,6 +508,7 @@ export class BayScenery {
       mesh.material.dispose();
     }
     this.skyline = null;
+    this.world.solids?.removeGroup("skyline");
     const list = this.data?.downtown ?? [];
     if (!list.length) return;
     const count = Math.max(80, Math.ceil(list.length * this.detail));
@@ -508,6 +522,8 @@ export class BayScenery {
       const base = Math.max(...raw.polygon.map(([x, z]) => this.ground(x, z))) - 0.3;
       const structure = buildStructure({ ...raw, kind: raw.heightM > 60 ? "tower" : "building" }, base);
       if (!structure) continue;
+      // The same block, as something to fly into: a hair inside the walls and under the roof.
+      this.world.solids?.addPolygon("skyline", raw.polygon, base, base + raw.heightM * M, { shrink: 0.1, lower: 0.15 });
       const drift = ((raw.polygon[0][0] * 37 + raw.polygon[0][1] * 17) % 1000) / 1000;
       const wall = new THREE.Color(raw.heightM > 90 ? 0xc4d0dc : 0xeee8dc).offsetHSL(0, 0, (drift - 0.5) * 0.12);
       const into = raw.heightM > 60 ? [tall, tallRoofs] : [low, lowRoofs];
@@ -541,6 +557,9 @@ export class BayScenery {
     parts.push(solid(new THREE.BoxGeometry(1, 1, 1), white, px + 0.55, pb + 13.5, pz - 0.2, 0, 0, 0, 0.5, 20, 0.5));
     parts.push(solid(new THREE.BoxGeometry(1, 1, 1), white, px - 0.55, pb + 13.5, pz - 0.2, 0, 0, 0, 0.5, 20, 0.5));
     parts.push(solid(new THREE.CylinderGeometry(0.05, 0.1, 5, 6), white, px, pb + 28, pz));
+    // The pyramid narrows with height: a wide base, then the slim shaft and wings.
+    this.world.solids?.addBox("scenery", { x: px, z: pz, yaw: Math.PI / 4, hw: 1.5, hd: 1.5, base: pb, top: pb + 8 });
+    this.world.solids?.addBox("scenery", { x: px, z: pz, yaw: Math.PI / 4, hw: 0.8, hd: 0.8, base: pb + 8, top: pb + 26 });
     lamps.push([px, pb + 30.7, pz, 1, 0.1, 0.1, "beacon"]);
 
     // Coit Tower: a fluted white column on Telegraph Hill.

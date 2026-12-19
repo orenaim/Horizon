@@ -25,6 +25,7 @@ import { AIR_GLSL, AirFog, CLOUD_SHADE_GLSL, CLOUD_SHADE_UNIFORMS, installAtmosp
 
 installAtmosphere();
 import { Buildings } from "./buildings.js";
+import { Solids } from "./solids.js";
 import { Wingman } from "./wingman.js";
 import { PerfOverlay, perfRequested } from "./perf.js";
 import { LEVELS, MODES, QualityManager } from "./quality.js";
@@ -380,6 +381,10 @@ const ROLLING_RESISTANCE_G = 0.018;
 // steering input at speed cannot spin it.
 const GROUND_STEER_LIMIT = 0.42;
 // How close a contact point has to be to the surface to count as touching it.
+// A roof is a landing surface, not a wall, below this speed and sink rate.
+const ROOF_BAND = 0.2;
+const ROOF_MAX_KT = 20;
+const ROOF_MAX_SINK = 3;
 const CONTACT_BAND = 0.012;
 // Furthest an aircraft already rolling will follow the ground down in a single
 // frame — the step at a pavement edge, not a cliff. 2 m.
@@ -1516,6 +1521,15 @@ document.querySelector("#app").innerHTML = `
             contributors, licensed ODbL 1.0. The derived data in <code>public/land</code> stays under that licence.
           </dd>
 
+          <dt>Statue of Liberty</dt>
+          <dd>
+            <a href="https://sketchfab.com/3d-models/statue-of-liberty-84094e8d5e724b5c882cf576ca12e44e" target="_blank" rel="noopener">“Statue Of Liberty”</a>
+            by Gravity Jack, licensed
+            <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.
+            Adapted with new shading, torch lighting and distance detail, mounted on the pedestal and Fort Wood from
+            <a href="https://immersivemap.dev/models/9644/12322/statue-of-liberty/" target="_blank" rel="noopener">ImmersiveMap contributors</a> (CC0).
+          </dd>
+
           <dt>Cessna 172</dt>
           <dd>
             <a href="https://skfb.ly/pwATP" target="_blank" rel="noopener">“FREE Cessna 172SP”</a>
@@ -2290,6 +2304,7 @@ class FlightWorld {
       },
     };
     this.nightLights = new NightLights(this);
+    this.solids = new Solids();
     this.helipads = new Helipads(this);
     // Flights are recorded quietly; a ghost, when there is one, is replayed against the same clock.
     this.life = new Life(this);
@@ -5657,12 +5672,20 @@ class FlightWorld {
       sample.copy(offset).applyQuaternion(attitude).add(position);
       const groundHere = this.getTerrainHeight(sample.x, sample.z);
       const structure = this.airfieldGround?.obstacleHeightAt(sample.x, sample.z) ?? 0;
-      const surfaceTop = groundHere + (structure > 0 ? structure : 0);
+      let structureTop = structure > 0 ? groundHere + structure : groundHere;
+      // Buildings and towers: anything solid under this point of the airframe.
+      let solidTop = this.solids.topAt(sample.x, sample.z, sample.y);
+      if (solidTop !== null && solidTop > structureTop) structureTop = solidTop;
+      else solidTop = null;
+      const surfaceTop = structureTop;
       const penetration = surfaceTop + clearance - sample.y;
       if (penetration > deepest) {
         deepest = penetration;
         contact = sample.clone();
-        hitObstacle = structure > 0 && sample.y < groundHere + structure + clearance;
+        hitObstacle = structureTop > groundHere && sample.y < structureTop + clearance;
+        // Settling gently onto a roof is a landing, not a collision.
+        if (hitObstacle && solidTop !== null && structureTop - sample.y < ROOF_BAND
+          && speedWorld < ROOF_MAX_KT * KNOTS_TO_WORLD && -this.state.verticalSpeed * 10 < ROOF_MAX_SINK) hitObstacle = false;
       }
     }
 
