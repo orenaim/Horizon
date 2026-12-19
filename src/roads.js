@@ -117,6 +117,7 @@ export class Roads {
     this.tiles = new Map(); // key -> {lines, mesh, marks, lamps, built}
     this.loaded = false;
     this.reach = 500;
+    this.majorReach = 1300;
     this.marks = true;
     this.lamps = 1;
     this.cars = 1;
@@ -148,6 +149,8 @@ export class Roads {
   /** Graphics: `reach` in world units, `marks` for centre lines, `lamps` and `cars` 0..1. */
   setLevel({ reach, marks, lamps, cars }) {
     this.reach = reach;
+    // How far the main roads carry: well past the full detail on High, a little on Low.
+    this.majorReach = reach * (reach >= 450 ? 2.6 : reach >= 300 ? 2.2 : 1.8);
     this.marks = marks;
     this.lamps = lamps;
     this.cars = cars;
@@ -175,8 +178,19 @@ export class Roads {
       }
       const line = { c: road.c, bridge: road.b === 1, points };
       // A line goes into every tile its points touch.
+      // A long straight segment can cross a tile with none of its vertices in it, so
+      // walk along every segment and register each tile it passes through.
       const seen = new Set();
-      for (const [x, z] of points) {
+      const visits = [];
+      for (let i = 0; i < points.length; i += 1) {
+        visits.push(points[i]);
+        if (i === points.length - 1) break;
+        const [ax, az] = points[i];
+        const [bx, bz] = points[i + 1];
+        const steps = Math.ceil(Math.hypot(bx - ax, bz - az) / (TILE / 4));
+        for (let s = 1; s < steps; s += 1) visits.push([ax + ((bx - ax) * s) / steps, az + ((bz - az) * s) / steps]);
+      }
+      for (const [x, z] of visits) {
         const key = `${Math.floor(x / TILE)},${Math.floor(z / TILE)}`;
         if (seen.has(key)) continue;
         seen.add(key);
@@ -209,7 +223,8 @@ export class Roads {
     return true;
   }
 
-  buildTile(tile) {
+  /** `majorOnly` builds just the motorways and primaries (no markings or lamps): the far ring seen from altitude. */
+  buildTile(tile, majorOnly = false) {
     const world = this.world;
     const tx0 = tile.tx * TILE;
     const tz0 = tile.tz * TILE;
@@ -220,6 +235,7 @@ export class Roads {
     const own = (x, z) => x >= tx0 && x < tx0 + TILE && z >= tz0 && z < tz0 + TILE;
     for (const line of tile.lines) {
       if (line.c > 2 && this.reach < 300) continue;
+      if (majorOnly && line.c > 1) continue;
       const pts = line.points;
       // Resample so the ribbon follows the terrain: a vertex about every 30 m.
       const out = [];
@@ -252,18 +268,45 @@ export class Roads {
       }
       // Break the line wherever it would cross water or airport ground.
       let run = [];
+      let wet = 0;
       const flush = () => {
         if (run.length > 1 && run.some(([x, , z]) => own(x, z))) surface.push({ points: run, width: WIDTH[line.c], colour: COLOUR[line.c], cls: line.c });
         run = [];
       };
-      for (const [x, z] of out) {
-        if (!this.usable(x, z) || world.waterAt?.(x, z) != null) {
+      for (let i = 0; i < out.length; i += 1) {
+        const [x, z] = out[i];
+        const water = world.waterAt?.(x, z);
+        if (!this.usable(x, z) || water != null) {
+          if (water != null && run.length) {
+            // A short stretch of water on a road that is not tagged as a bridge (a creek, a
+            // culvert, a tidal inlet) is crossed, not left as a gap: carry the road across at
+            // the level of the far bank.
+            let next = -1;
+            for (let k = i + 1; k < Math.min(out.length, i + 9); k += 1) {
+              if (world.waterAt?.(out[k][0], out[k][1]) == null && this.usable(out[k][0], out[k][1])) {
+                next = k;
+                break;
+              }
+            }
+            if (next > 0) {
+              const from = run[run.length - 1][1];
+              const to = world.getTerrainHeight(out[next][0], out[next][1]) + LIFT;
+              for (let k = i; k < next; k += 1) {
+                const t = (k - i + 1) / (next - i + 1);
+                run.push([out[k][0], Math.max(from + (to - from) * t, water + 0.3), out[k][1]]);
+              }
+              i = next - 1;
+              wet += 1;
+              continue;
+            }
+          }
           flush();
           continue;
         }
         run.push([x, world.getTerrainHeight(x, z) + LIFT, z]);
       }
       flush();
+      void wet;
     }
     // Lines are shared between tiles, so each tile keeps only what lies in it.
     const clipped = (parts) =>
@@ -294,7 +337,7 @@ export class Roads {
       tile.bridges.renderOrder = 2;
       this.group.add(tile.bridges);
     }
-    if (this.marks) {
+    if (this.marks && !majorOnly) {
       // Dashes along the centre of the marked roads, a little above the asphalt.
       const marked = flat.filter((part) => part.cls <= 2).map((part) => ({
         points: part.points.map(([x, y, z]) => [x, y + 0.025, z]),
@@ -312,7 +355,7 @@ export class Roads {
       }
     }
     // Streetlights, thinned by the Graphics setting.
-    if (this.lamps > 0) {
+    if (this.lamps > 0 && !majorOnly) {
       for (const part of [...flat, ...bridges]) {
         const every = LAMP_EVERY[part.cls ?? 0] / this.lamps;
         if (!every || !isFinite(every)) continue;
@@ -340,8 +383,8 @@ export class Roads {
         this.group.add(tile.lamps);
       }
     }
-    tile.built = 1;
-    tile.drive = flat.filter((part) => part.cls <= 1);
+    tile.built = majorOnly ? 2 : 1;
+    tile.drive = majorOnly ? [] : flat.filter((part) => part.cls <= 1);
     void centre;
   }
 
@@ -395,22 +438,28 @@ export class Roads {
       if (moved > 25) {
         this.lastAt.copy(camera);
         this.pending = [];
-        const r = this.reach;
-        // Higher up, fewer, wider things are worth drawing: the reach shrinks with height.
+        // Everything out to `reach`; beyond it only the motorways and primaries, out to
+        // `majorReach`, so a main road does not stop in mid-air from a few thousand feet up.
         const reach = this.reach;
+        const far = this.majorReach;
         for (const tile of this.tiles.values()) {
           const cx = (tile.tx + 0.5) * TILE;
           const cz = (tile.tz + 0.5) * TILE;
           const d = Math.hypot(cx - camera.x, cz - camera.z) - TILE * 0.7;
-          if (d < reach) this.pending.push({ tile, d });
-          else if (tile.built && d > r * 1.35) this.dropTile(tile);
+          if (d < reach) {
+            if (tile.built !== 1) this.pending.push({ tile, d, major: false });
+          } else if (d < far) {
+            if (!tile.built) this.pending.push({ tile, d, major: true });
+          } else if (tile.built && d > far * 1.2) this.dropTile(tile);
         }
         this.pending.sort((a, b) => a.d - b.d);
       }
       // Build a couple of tiles a frame, nearest first.
       for (let n = 0; n < 2 && this.pending.length; n += 1) {
-        const { tile } = this.pending.shift();
-        if (!tile.built) this.buildTile(tile);
+        const { tile, major } = this.pending.shift();
+        if (major ? tile.built : tile.built === 1) continue;
+        if (tile.built) this.dropTile(tile);
+        this.buildTile(tile, major);
       }
     }
     // Night: streetlights and cars.
