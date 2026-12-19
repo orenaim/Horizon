@@ -1663,6 +1663,10 @@ document.querySelector("#app").innerHTML = `
       </header>
       <div class="map-stage">
         <canvas id="fullMapCanvas" role="img" aria-label="Map of the flying area showing the aircraft and nearby airports"></canvas>
+        <div class="map-controls" id="mapControls">
+          <span class="map-controls-desktop"><kbd>Drag</kbd> pan <kbd>Scroll</kbd> or <kbd>+</kbd><kbd>−</kbd> zoom <kbd>C</kbd> / double-click centre on aircraft <kbd>0</kbd> reset <kbd>Esc</kbd> resume</span>
+          <span class="map-controls-touch">Drag to pan · pinch to zoom · double-tap to centre on aircraft · tap Resume to fly</span>
+        </div>
         <div class="map-key" aria-hidden="true">
           <span><i class="key-aircraft"></i>Aircraft</span>
           <span><i class="key-airport"></i>Airport</span>
@@ -4293,7 +4297,7 @@ class FlightWorld {
       if (["ArrowUp", "ArrowDown", " "].includes(event.key)) event.preventDefault();
       this.keys.add(event.key.toLowerCase());
       if (event.repeat) return;
-      if (event.key.toLowerCase() === "c" && this.running) toggleCamera();
+      if (event.key.toLowerCase() === "c" && this.running && !mapOpen) toggleCamera();
       if (event.key === "Escape" && mapOpen) closeExpandedMap();
       else if (event.key.toLowerCase() === "p" || event.key === "Escape") togglePause();
       if (event.key.toLowerCase() === "g") this.toggleGear();
@@ -5818,10 +5822,11 @@ class FlightWorld {
       this.previewOrbit += dt * 0.035;
       const { centre, radius, height } = this.previewCircuit;
       const target = new THREE.Vector3(...centre);
+      // Lower and closer than the framing was drawn for, so the ground, not the haze, fills the view.
       this.camera.position.set(
-        target.x + Math.sin(this.previewOrbit) * radius,
-        height,
-        target.z + Math.cos(this.previewOrbit) * radius,
+        target.x + Math.sin(this.previewOrbit) * radius * 0.6,
+        height * 0.62,
+        target.z + Math.cos(this.previewOrbit) * radius * 0.6,
       );
       this.camera.lookAt(target);
       this.plane.visible = false;
@@ -6327,7 +6332,13 @@ class FlightWorld {
       this.shadowTick = ((this.shadowTick ?? 0) + 1) % this.shadowEvery;
       this.renderer.shadowMap.needsUpdate = this.shadowTick === 0;
     }
+    // The setup preview looks down from many kilometres up; thin the haze for that
+    // one frame so the ground shows, and put it back for the flight.
+    const fog = this.scene.fog;
+    const keptDensity = fog.density;
+    if (!this.running) fog.density = keptDensity * 0.15;
     this.renderer.render(this.scene, this.camera);
+    fog.density = keptDensity;
     this.perf?.frame(performance.now() - began);
   }
 }
@@ -6339,8 +6350,108 @@ class FlightMap {
     this.fullCanvas = fullCanvas;
     this.baseCanvas = document.createElement("canvas");
     this.ready = false;
+    // The expanded map can be zoomed and panned; `cu`/`cv` are the map point at the centre of the view.
+    this.view = { zoom: 1, cu: 0.5, cv: 0.5 };
+    this.pointers = new Map();
+    this.bindFullMap();
     this.frame = this.frame.bind(this);
     requestAnimationFrame(this.frame);
+  }
+
+  resetView() {
+    this.view = { zoom: 1, cu: 0.5, cv: 0.5 };
+  }
+
+  /** Zooms to `zoom` (1..8) keeping the map point under (px, py), in canvas pixels, where it is. */
+  zoomAt(zoom, px, py) {
+    const view = this.view;
+    const next = Math.min(8, Math.max(1, zoom));
+    const frame = this.fullFrame;
+    if (frame) {
+      const u = view.cu + (px - frame.width / 2) / (frame.mapW0 * view.zoom);
+      const v = view.cv + (py - frame.height / 2) / (frame.mapH0 * view.zoom);
+      view.cu = u - (px - frame.width / 2) / (frame.mapW0 * next);
+      view.cv = v - (py - frame.height / 2) / (frame.mapH0 * next);
+    }
+    view.zoom = next;
+    this.clampView();
+  }
+
+  clampView() {
+    const view = this.view;
+    const half = 0.5 / view.zoom;
+    view.cu = view.zoom <= 1 ? 0.5 : Math.min(1 - half, Math.max(half, view.cu));
+    view.cv = view.zoom <= 1 ? 0.5 : Math.min(1 - half, Math.max(half, view.cv));
+  }
+
+  centreOnAircraft() {
+    const { u, v } = this.coordinates();
+    this.view.zoom = Math.max(this.view.zoom, 3);
+    this.view.cu = u;
+    this.view.cv = v;
+    this.clampView();
+  }
+
+  /** Drag to pan, wheel or pinch to zoom, double-click or double-tap to centre, keys for the rest. */
+  bindFullMap() {
+    const canvas = this.fullCanvas;
+    const local = (event) => {
+      const box = canvas.getBoundingClientRect();
+      return { x: event.clientX - box.left, y: event.clientY - box.top };
+    };
+    canvas.style.touchAction = "none";
+    canvas.addEventListener("wheel", (event) => {
+      event.preventDefault();
+      const at = local(event);
+      this.zoomAt(this.view.zoom * Math.exp(-event.deltaY * 0.0015), at.x, at.y);
+    }, { passive: false });
+    canvas.addEventListener("pointerdown", (event) => {
+      canvas.setPointerCapture(event.pointerId);
+      this.pointers.set(event.pointerId, local(event));
+      this.pinch = null;
+    });
+    canvas.addEventListener("pointermove", (event) => {
+      if (!this.pointers.has(event.pointerId)) return;
+      const previous = this.pointers.get(event.pointerId);
+      const now = local(event);
+      this.pointers.set(event.pointerId, now);
+      const frame = this.fullFrame;
+      if (!frame) return;
+      if (this.pointers.size === 1) {
+        this.view.cu -= (now.x - previous.x) / (frame.mapW0 * this.view.zoom);
+        this.view.cv -= (now.y - previous.y) / (frame.mapH0 * this.view.zoom);
+        this.clampView();
+      } else if (this.pointers.size === 2) {
+        const [a, b] = [...this.pointers.values()];
+        const distance = Math.hypot(a.x - b.x, a.y - b.y);
+        if (this.pinch) this.zoomAt(this.view.zoom * (distance / this.pinch), (a.x + b.x) / 2, (a.y + b.y) / 2);
+        this.pinch = distance;
+      }
+    });
+    const lift = (event) => {
+      this.pointers.delete(event.pointerId);
+      this.pinch = null;
+    };
+    canvas.addEventListener("pointerup", lift);
+    canvas.addEventListener("pointercancel", lift);
+    canvas.addEventListener("dblclick", () => this.centreOnAircraft());
+    window.addEventListener("keydown", (event) => {
+      if (!mapOpen || event.ctrlKey || event.metaKey) return;
+      const frame = this.fullFrame;
+      const key = event.key.toLowerCase();
+      const step = 0.12 / this.view.zoom;
+      if (key === "+" || key === "=") this.zoomAt(this.view.zoom * 1.4, (frame?.width ?? 0) / 2, (frame?.height ?? 0) / 2);
+      else if (key === "-" || key === "_") this.zoomAt(this.view.zoom / 1.4, (frame?.width ?? 0) / 2, (frame?.height ?? 0) / 2);
+      else if (key === "c") this.centreOnAircraft();
+      else if (key === "0") this.resetView();
+      else if (key === "arrowleft") this.view.cu -= step;
+      else if (key === "arrowright") this.view.cu += step;
+      else if (key === "arrowup") this.view.cv -= step;
+      else if (key === "arrowdown") this.view.cv += step;
+      else return;
+      this.clampView();
+      event.preventDefault();
+    });
   }
 
   buildBaseMap() {
@@ -6569,10 +6680,13 @@ class FlightMap {
     context.fillRect(0, 0, width, height);
     if (!this.ready) return;
     const scale = Math.min(width / this.baseCanvas.width, height / this.baseCanvas.height);
-    const mapWidth = this.baseCanvas.width * scale;
-    const mapHeight = this.baseCanvas.height * scale;
-    const left = (width - mapWidth) / 2;
-    const top = (height - mapHeight) / 2;
+    const mapW0 = this.baseCanvas.width * scale;
+    const mapH0 = this.baseCanvas.height * scale;
+    this.fullFrame = { width, height, mapW0, mapH0 };
+    const mapWidth = mapW0 * this.view.zoom;
+    const mapHeight = mapH0 * this.view.zoom;
+    const left = width / 2 - this.view.cu * mapWidth;
+    const top = height / 2 - this.view.cv * mapHeight;
     context.drawImage(this.baseCanvas, left, top, mapWidth, mapHeight);
     context.strokeStyle = "rgba(255,255,255,.22)";
     context.lineWidth = 1;
@@ -6989,6 +7103,7 @@ function openExpandedMap() {
   if (!world.running || mapOpen) return;
   mapOpen = true;
   setPaused(true, false);
+  flightMap.resetView();
   mapOverlay.classList.add("is-visible");
   mapOverlay.setAttribute("aria-hidden", "false");
   hud.setAttribute("inert", "");
