@@ -824,6 +824,7 @@ export class AirportScenery {
     // One atlas and one pair of meshes for every sign on every field.
     this.signage = new SignageBuilder();
     this.runwayIndex = new Map();
+    this.waterLanes = new Map();
 
     for (const airport of data.airports) this.buildAirport(airport);
 
@@ -876,6 +877,7 @@ export class AirportScenery {
     this.signage?.atlas?.texture?.dispose();
     this.lightTexture?.dispose();
     this.runwayIndex.clear();
+    this.waterLanes.clear();
   }
 
   buildAirport(airport) {
@@ -961,7 +963,12 @@ export class AirportScenery {
   buildRunways(airport, base, group) {
     const shoulders = [];
     for (const runway of airport.runways) {
-      if (runway.water) continue;
+      if (runway.water) {
+        // Not drawn as pavement, but a lesson can still start an approach on it.
+        const frame = runwayFrame(runway);
+        for (const end of runway.ends) this.waterLanes.set(`${airport.code}/${end.ident}`, { airport, runway, end, frame });
+        continue;
+      }
       const frame = runwayFrame(runway);
 
       shoulders.push(
@@ -1597,7 +1604,7 @@ export class AirportScenery {
    * beyond the threshold bars and designation numbers.
    */
   runwayStart(code, ident) {
-    const entry = this.runwayIndex.get(`${code}/${ident}`);
+    const entry = this.runwayIndex.get(`${code}/${ident}`) ?? this.waterLanes.get(`${code}/${ident}`);
     if (!entry) return null;
     const { runway, end, frame } = entry;
     const index = runway.ends.indexOf(end);

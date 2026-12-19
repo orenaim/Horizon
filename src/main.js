@@ -3,14 +3,14 @@ import { CanopyDrops } from "./canopy.js";
 import { AirfieldGround, AirportScenery, loadAirports } from "./airports.js";
 import { asset } from "./asset.js";
 import { LIGHT_PRESETS, LandingLight, NightLights, applyLightPreset, skyUniforms } from "./daylight.js";
-import { classifyImpact, CrashEffects, CrashSequence, OUTCOME } from "./crash.js";
+import { classifyImpact, CrashEffects, CrashSequence, OUTCOME, LANDING_LENIENCY } from "./crash.js";
 import { buildC172Model } from "./c172.js";
 import { makeFlightData } from "./instruments.js";
 import { HeadUpDisplay } from "./hud.js";
 import { preloadC172, c172Source, buildC172FromModel } from "./c172-glb.js";
 import { LANDMARKS, LandmarkCallouts, landmarkToWorld } from "./landmarks.js";
 import { enableModelInspector } from "./model-inspector.js";
-import { FlightSchool, LESSONS, formatLessonTime, loadProgress } from "./school.js";
+import { FlightSchool, LESSONS, formatLessonTime, loadProgress, againstRunway, GLIDEPATH, FEET_PER_METRE } from "./school.js";
 import { buildGliderModel, TowTug } from "./glider.js";
 import { buildHelicopterModel, spinRotors } from "./helicopter.js";
 import { Helipads } from "./helipads.js";
@@ -1705,6 +1705,7 @@ document.querySelector("#app").innerHTML = `
         <button id="qualityButton" type="button">Graphics · Auto</button>
         <button id="cloudsButton" type="button">Clouds · High</button>
         <button id="windCueButton" type="button">Wind cue · Lessons</button>
+        <button id="landingAssistButton" type="button" aria-pressed="false">Landing assist · Off</button>
         <button id="headMotionButton" type="button" aria-pressed="false">Camera feel · Off</button>
         <button id="startupModeButton" type="button" aria-pressed="false">Start-up · Skip</button>
         <button id="checklistButton" type="button">Checklist (K)</button>
@@ -1812,6 +1813,11 @@ document.querySelector("#app").innerHTML = `
         <span class="cue-chip" data-cue-speed hidden></span>
         <span class="cue-prompt" data-cue-prompt hidden></span>
       </div>
+    </div>
+    <div class="assist-cue approach-cue" id="assistCue" hidden aria-live="polite">
+      <span class="cue-chip" data-assist-path hidden></span>
+      <span class="cue-chip" data-assist-speed hidden></span>
+      <span class="cue-prompt" data-assist-prompt hidden></span>
     </div>
     <aside id="lessonCard" class="lesson-card" aria-labelledby="lesson-card-title" aria-hidden="true">
       <div class="crash-heading">
@@ -5706,6 +5712,8 @@ class FlightWorld {
       surface: hitObstacle ? "obstacle" : this.surfaceAt(contact.x, contact.z),
       // World units per second to feet per minute.
       sinkFpm: Math.max(0, -this.state.verticalSpeed) * 10 * 196.85,
+      leniency: LANDING_LENIENCY[this.aircraftId] ?? 1,
+      amphibious: this.aircraftId === "a5",
     });
 
     if (impact.surface === "pavement") this.offRunway = false;
@@ -5718,6 +5726,11 @@ class FlightWorld {
         this.offRunway = true;
         this.onRunOff?.(impact);
       }
+    }
+    if (impact.waterRun) {
+      // An amphibian on the water: the hull drags it to a stop, harder the faster it goes.
+      const drag = 0.2 * GRAVITY_WORLD * Math.min(1, this.state.velocity / 12);
+      this.state.velocity = Math.max(0, this.state.velocity - (drag * dt) / KNOTS_TO_WORLD);
     }
     this.lastSurface = impact.surface;
 
@@ -7506,6 +7519,86 @@ windCueButton.addEventListener("click", () => {
   updateWindCueButton();
 });
 
+// ---------------------------------------------------------------------------
+// Landing assist: the same approach coaching the landing lessons show (glidepath,
+// speed, flare), for Free flight and missions. Off by default; the choice is kept.
+// ---------------------------------------------------------------------------
+
+const LANDING_ASSIST_KEY = "horizon.landingAssist.v1";
+let landingAssist = (() => {
+  try {
+    return localStorage.getItem(LANDING_ASSIST_KEY) === "on";
+  } catch {
+    return false;
+  }
+})();
+const landingAssistButton = document.querySelector("#landingAssistButton");
+function updateLandingAssistButton() {
+  landingAssistButton.textContent = `Landing assist · ${landingAssist ? "On" : "Off"}`;
+  landingAssistButton.setAttribute("aria-pressed", String(landingAssist));
+}
+updateLandingAssistButton();
+landingAssistButton.addEventListener("click", () => {
+  landingAssist = !landingAssist;
+  try {
+    localStorage.setItem(LANDING_ASSIST_KEY, landingAssist ? "on" : "off");
+  } catch {
+    // Still applies for this visit.
+  }
+  updateLandingAssistButton();
+});
+
+/** Where each aircraft's flare cue starts, in feet above the runway. */
+const ASSIST_FLARE_FT = { c172: 40, tbm: 50, a5: 30, f35: 60, a380: 70, glider: 25 };
+const assistCue = document.querySelector("#assistCue");
+const assistPath = assistCue.querySelector("[data-assist-path]");
+const assistSpeed = assistCue.querySelector("[data-assist-speed]");
+const assistPrompt = assistCue.querySelector("[data-assist-prompt]");
+
+function setAssistChip(element, state, text) {
+  element.hidden = !text;
+  if (!text) return;
+  element.dataset.state = state;
+  if (element.textContent !== text) element.textContent = text;
+}
+
+/** Shows glidepath, speed and flare cues while lined up on a runway at landing height. */
+function updateLandingAssist(state) {
+  let cue = null;
+  const spec = AIRCRAFT[world.aircraftId];
+  if (landingAssist && !currentLesson && world.running && !world.paused && world.airborne && !spec.helicopter) {
+    const agl = (state.position.y - Math.max(0, world.getTerrainHeight(state.position.x, state.position.z))) * 10 * FEET_PER_METRE;
+    let best = null;
+    for (const airport of AIRPORTS) {
+      for (const end of airport.ends ?? []) {
+        const runway = { x: end.position.x, z: end.position.z, heading: end.heading };
+        const { along, across } = againstRunway(runway, state.position.x, state.position.z);
+        const distance = -along;
+        if (distance < 0 || distance > 9000 || Math.abs(across) > distance * 0.25 + 200) continue;
+        const turn = Math.abs(((THREE.MathUtils.radToDeg(state.heading - end.heading) + 540) % 360) - 180);
+        if (turn > 30) continue;
+        if (!best || distance < best.distance) best = { distance, end };
+      }
+    }
+    if (best && agl < 2500) {
+      const target = spec.takeoff * APPROACH_SPEED_FACTOR;
+      const ideal = best.distance * GLIDEPATH * FEET_PER_METRE;
+      const off = agl - ideal;
+      const band = Math.max(40, ideal * 0.15);
+      const path = agl < 60 ? null : off > band ? "high" : off < -band ? "low" : "on";
+      const speed = state.velocity > target + 8 ? "fast" : state.velocity < target - 6 ? "slow" : "good";
+      const flare = agl < (ASSIST_FLARE_FT[world.aircraftId] ?? 40);
+      cue = { path, speed, prompt: flare ? "Flare · ease the nose up, power to idle" : null };
+    }
+  }
+  assistCue.hidden = !cue;
+  if (!cue) return;
+  setAssistChip(assistPath, cue.path === "on" ? "ok" : "warn", cue.path ? `Path · ${cue.path === "on" ? "on path" : cue.path}` : "");
+  setAssistChip(assistSpeed, cue.speed === "good" ? "ok" : "warn", `Speed · ${cue.speed}`);
+  assistPrompt.hidden = !cue.prompt;
+  if (cue.prompt && assistPrompt.textContent !== cue.prompt) assistPrompt.textContent = cue.prompt;
+}
+
 /** Updates the approach wind cue: shown near a runway you are lined up on, low and slow enough to be landing. */
 function updateWindCue(state) {
   const cue = document.querySelector("#windCue");
@@ -7556,6 +7649,7 @@ world.onFrame = (dt) => {
   const state = world.state;
   const onGround = !world.airborne;
   updateVoice(dt, state, onGround);
+  updateLandingAssist(state);
   sound.update(dt, {
     aircraftId: world.aircraftId,
     active: world.running && !world.paused,
@@ -7843,9 +7937,9 @@ function refreshLessonList({ pickNext = false } = {}) {
   for (const lesson of LESSONS) {
     const status = document.querySelector(`[data-lesson-status="${lesson.id}"]`);
     const best = school.best(lesson.id);
-    status.textContent = school.passed(lesson.id) ? `✓ ${best != null ? formatLessonTime(best) : ""}` : "";
+    status.textContent = school.passed(lesson.id) ? `${school.perfect(lesson.id) ? "★ " : "✓ "}${best != null ? formatLessonTime(best) : ""}` : "";
     status.classList.toggle("is-passed", school.passed(lesson.id));
-    status.setAttribute("aria-label", school.passed(lesson.id) ? "Passed" : "");
+    status.setAttribute("aria-label", school.passed(lesson.id) ? (school.perfect(lesson.id) ? "Passed with a perfect landing" : "Passed") : "");
   }
   if (pickNext) {
     const next = school.nextUp();
@@ -7935,15 +8029,22 @@ function startLesson(lesson) {
   if (!place) return;
   const { index, airport } = place;
   const identity = lesson.start.runway ?? "08R";
-  const end = airport.ends.find(({ ident }) => ident === identity) ?? airport.ends[airport.selected ?? 0];
+  let end = airport.ends.find(({ ident }) => ident === identity) ?? airport.ends[airport.selected ?? 0];
   // Remember the pilot's own runway so leaving the lesson hands it back.
   if (!lessonRunwayRestore.has(airport)) lessonRunwayRestore.set(airport, airport.selected ?? 0);
-  airport.selected = airport.ends.indexOf(end);
+  if (lesson.start.water) {
+    // A water lane is not in the runway picker; build its end from the airport data.
+    const lane = world.airports.runwayStart(airport.code, identity);
+    if (lane) end = { ident: identity, ...lane };
+  } else {
+    airport.selected = airport.ends.indexOf(end);
+  }
   world.applyRunway(airport, end);
   airportIndex = index;
-  const aircraft = document.querySelector('input[name="aircraft"][value="c172"]');
+  const lessonAircraft = lesson.aircraft ?? "c172";
+  const aircraft = document.querySelector(`input[name="aircraft"][value="${lessonAircraft}"]`);
   if (aircraft) aircraft.checked = true;
-  world.selectAircraft("c172");
+  world.selectAircraft(lessonAircraft);
   updateFuelPlanner();
   closeLessonCard();
   hideCrashPanel();
@@ -8012,7 +8113,7 @@ function startLesson(lesson) {
   currentLesson = lesson;
   school.begin(lesson, lessonSetup);
   updatePauseLabels();
-  enterFlight("c172", "FLIGHT SCHOOL");
+  enterFlight(lessonAircraft, "FLIGHT SCHOOL");
   // The instrument-scan lesson is flown from the seat, reading the PFD.
   if (lesson.start.cockpit && world.cameraMode !== "cockpit") toggleCamera();
 }
@@ -8076,8 +8177,8 @@ function updateWings() {
   document.querySelector("#setupWings").hidden = !school.hasWings();
 }
 
-function showLessonPassed(lesson, { time, best, newBest, detail }) {
-  const rankUp = career.lessonPassed(lesson, { time });
+function showLessonPassed(lesson, { time, best, newBest, detail, perfect }) {
+  const rankUp = career.lessonPassed(lesson, { time, aircraft: lesson.aircraft ?? "c172" });
   refreshCareer();
   const following = LESSONS[LESSONS.indexOf(lesson) + 1];
   const next = following?.optional ? undefined : following;
@@ -8093,7 +8194,7 @@ function showLessonPassed(lesson, { time, best, newBest, detail }) {
     ? "That's your Student Pilot wings. Take her anywhere you like."
     : lastLesson ? "That's every lesson. Take her anywhere you like." : `Next up: ${next.title.toLowerCase()}.`;
   openLessonCard({
-    kicker: lesson.wings ? "You're a pilot" : `Lesson ${lesson.number} passed`,
+    kicker: lesson.wings ? "You're a pilot" : perfect ? `Lesson ${lesson.number} · Perfect landing` : `Lesson ${lesson.number} passed`,
     tone: "survived",
     title: lesson.wings ? "Student Pilot" : lesson.title,
     cause: detail ? `${detail} ${wrapUp}` : wrapUp,
@@ -9695,7 +9796,7 @@ document.querySelector("#streakClose").addEventListener("click", () => streakDia
 if (import.meta.env.DEV) window.ghostDebug = { get challenge() { return challenge; }, openShare, flyGhost, bestGhosts, openCrew, showStreak };
 
 // Handy for inspecting scenery from the console while iterating on it.
-if (import.meta.env.DEV) window.horizon = { sound, voiceCues, career, ui: { dailyFor, startMission, showMissionPassed, showLessonPassed, areaCompleted }, world, flightMap, AIRPORTS, AIRCRAFT, school, missions, weather: world.weather };
+if (import.meta.env.DEV) window.horizon = { sound, voiceCues, career, ui: { dailyFor, startLesson, startMission, showMissionPassed, showLessonPassed, areaCompleted }, world, flightMap, AIRPORTS, AIRCRAFT, school, missions, weather: world.weather };
 
 setInterval(() => {
   if (!world.running) return;

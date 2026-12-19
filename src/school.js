@@ -463,6 +463,219 @@ class LandingGoal {
   }
 }
 
+
+// ---------------------------------------------------------------------------
+// Landing lessons, one per aircraft family
+// ---------------------------------------------------------------------------
+
+/**
+ * What a good landing is for each aircraft, and how the instructor talks about
+ * it. `speedKt` is filled in from the stabilised approach the lesson starts on.
+ * `hardFpm` is the gentle pass limit (the aircraft's own crash limits are
+ * further out); `perfectFpm` and `perfectAcross` (metres off the centreline) are
+ * the Perfect tier. `flareAgl` is where the cue says to start the flare.
+ */
+const LANDING_PROFILES = {
+  c172: {
+    flareAgl: 40, hardFpm: 600, perfectFpm: 250, perfectAcross: 5, fast: 8, slow: 6,
+    final: (kt) => `On the path. Hold ${kt} kt with a little power and aim for the runway numbers.`,
+    flare: (k) => `Flare. Ease the nose up (${k.back}) and bring the power to idle.`,
+    flarePrompt: "Flare · nose up, power to idle",
+    hold: "Hold it off, let it settle. Keep the nose gently up and the power at idle.",
+  },
+  tbm: {
+    flareAgl: 50, hardFpm: 650, perfectFpm: 300, perfectAcross: 6, fast: 8, slow: 6,
+    final: (kt) => `On the path. Hold ${kt} kt. The turboprop is slow to spool, so make small, early power changes.`,
+    flare: (k) => `Flare. Ease the nose up (${k.back}) and bring the power to idle; the propeller will bring the speed down.`,
+    flarePrompt: "Flare · nose up, power idle",
+    hold: "Hold the nose up and let the speed bleed off. Keep it straight with the rudder.",
+  },
+  a5: {
+    flareAgl: 30, hardFpm: 500, perfectFpm: 250, perfectAcross: 5, fast: 8, slow: 5,
+    final: (kt) => `On the path. Hold ${kt} kt. The A5 is light and floaty: small changes only.`,
+    flare: (k) => `Flare. Ease the nose up (${k.back}), power to idle, and let it settle. Keep the nose up through touchdown.`,
+    flarePrompt: "Flare · nose up, hold it off",
+    hold: "Keep the nose up and let it settle. It will slow quickly.",
+  },
+  a5water: {
+    flareAgl: 25, hardFpm: 400, perfectFpm: 200, perfectAcross: 25, fast: 8, slow: 5, water: true,
+    final: (kt) => `On the path to the water lane. Hold ${kt} kt and keep the nose pointed down the lane, not at the shore.`,
+    flare: (k) => `Flare. Ease the nose up (${k.back}), power to idle, and hold the nose up as it meets the water.`,
+    flarePrompt: "Flare · hold the nose up for the water",
+    hold: "Keep the nose up as the hull settles. The water will slow you.",
+  },
+  f35: {
+    flareAgl: 60, hardFpm: 900, perfectFpm: 500, perfectAcross: 8, fast: 10, slow: 8,
+    final: (kt) => `On the path. Hold ${kt} kt: the speed cue stands in for angle of attack. Fast floats you long, slow drops you.`,
+    flare: (k) => `Flare. A small, firm pull (${k.back}) to hold the nose a few degrees up; ease the power to idle.`,
+    flarePrompt: "Flare · hold the nose a few degrees up",
+    hold: "Hold the nose up. Aerodynamic braking will bleed the speed off before the wheel brakes.",
+  },
+  a380: {
+    flareAgl: 70, hardFpm: 800, perfectFpm: 450, perfectAcross: 10, fast: 10, slow: 8,
+    final: (kt) => `Stabilised: on the path at ${kt} kt, gear and flaps set. Heavy jets want gentle, early corrections. Do not chase the path.`,
+    flare: (k) => `Flare. A long, gentle pull (${k.back}), and bring the thrust to idle as the wheels near the runway.`,
+    flarePrompt: "Flare · long and gentle, thrust to idle",
+    hold: "Hold the attitude and let it settle. Brakes after the nose is down.",
+  },
+  glider: {
+    flareAgl: 25, hardFpm: 550, perfectFpm: 300, perfectAcross: 8, fast: 8, slow: 5, spot: [150, 550],
+    final: (kt, k) => `Hold ${kt} kt. Too high? Open the airbrakes (${k.brakes}); too low, close them. The aim is the box ahead.`,
+    flare: (k) => `Flare. Ease the nose up (${k.back}) and level the wings. Keep the brakes where they are.`,
+    flarePrompt: "Flare · level the wings, ease back",
+    hold: "Hold it level and let it settle, then brake.",
+  },
+};
+
+/**
+ * A landing lesson for one aircraft: the approach is already stabilised, so the
+ * lesson is about the last 100 feet. Pass is a safe arrival on the right surface
+ * within the aircraft's sink limit; Perfect adds a gentle sink, a touchdown near
+ * the centreline and speed on the target.
+ */
+class TypeLandingGoal {
+  constructor({ runway, targetSpeed, profile, water }) {
+    this.runway = runway;
+    this.targetSpeed = targetSpeed;
+    this.profile = LANDING_PROFILES[profile];
+    this.water = Boolean(water);
+    this.startDistance = null;
+    this.settled = 0;
+    this.touchSpeed = null;
+  }
+
+  rewound() {
+    this.settled = 0;
+    this.touchSpeed = null;
+  }
+
+  update(dt, flight) {
+    const keys = { ...controlNames(), brakes: "B" };
+    const p = this.profile;
+    const { along, across } = againstRunway(this.runway, flight.x, flight.z);
+    const td = flight.touchdown;
+
+    if (td) {
+      this.touchSpeed ??= flight.speed;
+      if (td.sinkFpm > p.hardFpm * 1.6) {
+        return { fail: `That was a hard landing, ${feet(td.sinkFpm)} ft/min down. Start the flare at ${p.flareAgl} ft, hold the nose up, and let it settle.` };
+      }
+      if (this.water ? td.onPavement : !td.onPavement) {
+        return { fail: this.water ? "That touched down on the runway, not the water. The lane is the strip of water ahead; line up on it." : "That touched down beside the runway. Line up with the centreline early, and keep the glidepath steady." };
+      }
+      if (p.spot && (td.along + RUNWAY_START_OFFSET_M < p.spot[0] - 100 || td.along + RUNWAY_START_OFFSET_M > p.spot[1] + 150)) {
+        return { fail: `That landed outside the box, about ${feet(Math.round(Math.max(0, (td.along + RUNWAY_START_OFFSET_M) * FEET_PER_METRE) / 50) * 50)} ft past the start. Use the airbrakes (${keys.brakes}) to steer the descent, then aim for the box.` };
+      }
+      if (td.sinkFpm > p.hardFpm) {
+        return { fail: `That was a firm one, ${feet(td.sinkFpm)} ft/min down; the limit here is ${feet(p.hardFpm)}. Start the flare a little higher and hold the nose up as long as you can.` };
+      }
+      this.settled = flight.airborne ? 0 : this.settled + dt;
+      if (this.settled >= 2) {
+        const sink = Math.round(td.sinkFpm / 10) * 10;
+        const past = Math.max(0, Math.round(((td.along + RUNWAY_START_OFFSET_M) * FEET_PER_METRE) / 50) * 50);
+        const onSpeed = this.touchSpeed <= this.targetSpeed + p.fast && this.touchSpeed >= this.targetSpeed - p.slow - 8;
+        const perfect = td.sinkFpm <= p.perfectFpm && Math.abs(td.across) <= p.perfectAcross && onSpeed;
+        const where = this.water ? "on the water" : `about ${feet(past)} ft past the threshold`;
+        const detail = perfect
+          ? `Perfect. ${feet(sink)} ft/min down, ${where}, right on the centreline and on speed.`
+          : `You touched down at ${feet(sink)} ft/min, ${where}. A good, safe landing. For Perfect: under ${feet(p.perfectFpm)} ft/min, within ${p.perfectAcross} m of the centreline, and at ${Math.round(this.targetSpeed)} kt.`;
+        return { pass: true, perfect, detail };
+      }
+      return {
+        line: p.hold,
+        label: "Rolling out",
+        value: `${Math.round(flight.speed)} kt`,
+        progress: this.settled / 2,
+        coach: { prompt: "Hold it off, let it settle" },
+      };
+    }
+
+    const distance = Math.max(0, -along);
+    this.startDistance ??= Math.max(distance, 1);
+    const idealAgl = distance * GLIDEPATH * FEET_PER_METRE;
+    const off = flight.agl - idealAgl;
+    const band = Math.max(40, idealAgl * 0.15);
+    const path = flight.agl < 60 ? null : off > band ? "high" : off < -band ? "low" : "on";
+    const speed = flight.speed > this.targetSpeed + p.fast ? "fast" : flight.speed < this.targetSpeed - p.slow ? "slow" : "good";
+    const flare = flight.agl < p.flareAgl && flight.airborne;
+    const kt = Math.round(this.targetSpeed);
+    let line;
+    if (flare) line = p.flare(keys);
+    else if (p.spot && path === "high") line = `A little high. Open the airbrakes (${keys.brakes}) to steepen the descent.`;
+    else if (p.spot && path === "low") line = `A little low. Close the airbrakes, and ease the nose down a touch for speed.`;
+    else if (p.spot && speed === "fast") line = `A touch fast. Ease back a little (${keys.back}), or open the airbrakes (${keys.brakes}).`;
+    else if (p.spot && speed === "slow") line = `A touch slow. Lower the nose slightly (${keys.forward}).`;
+    else if (path === "high") line = `A little high. Ease the power back (${keys.less}) and let the nose settle.`;
+    else if (path === "low") line = `A little low. Add some power (${keys.power}), then go back to the path.`;
+    else if (speed === "fast") line = `A touch fast. Ease the power back (${keys.less}).`;
+    else if (speed === "slow") line = `A touch slow. Add some power (${keys.power}) and lower the nose slightly.`;
+    else line = p.final(kt, keys);
+    return {
+      line,
+      label: "Height above runway",
+      value: `${feet(flight.agl)} ft`,
+      progress: 1 - Math.min(1, distance / this.startDistance),
+      coach: { path, speed, prompt: flare ? p.flarePrompt : null },
+    };
+  }
+}
+
+/**
+ * Helicopter landing: settle onto the marked spot at the runway start from a
+ * hover. Pass is a gentle touchdown close to the spot; Perfect is a very gentle
+ * one almost on it.
+ */
+class HoverLandGoal {
+  constructor({ runway }) {
+    this.runway = runway;
+    this.settled = 0;
+    this.touchSpeed = null;
+  }
+
+  rewound() {
+    this.settled = 0;
+  }
+
+  update(dt, flight) {
+    const keys = controlNames();
+    const { along, across } = againstRunway(this.runway, flight.x, flight.z);
+    const td = flight.touchdown;
+    const off = Math.hypot(along, across);
+    if (td) {
+      const miss = Math.hypot(td.along, td.across);
+      if (td.sinkFpm > 450) return { fail: `That was a hard landing, ${feet(td.sinkFpm)} ft/min down. Come down slowly (${keys.less} on the collective) and cushion the last few feet.` };
+      if (miss > 60) return { fail: `That settled about ${feet(miss * FEET_PER_METRE)} ft from the marked spot. Line up over it first, then come straight down.` };
+      this.settled = flight.airborne ? 0 : this.settled + dt;
+      if (this.settled >= 2) {
+        const perfect = td.sinkFpm <= 150 && miss <= 15;
+        const sink = Math.round(td.sinkFpm / 10) * 10;
+        return {
+          pass: true,
+          perfect,
+          detail: perfect
+            ? `Perfect. ${feet(sink)} ft/min down and ${feet(miss * FEET_PER_METRE)} ft from the spot.`
+            : `Down safely at ${feet(sink)} ft/min, ${feet(miss * FEET_PER_METRE)} ft from the spot. For Perfect: under 150 ft/min and within 50 ft.`,
+        };
+      }
+      return { line: "Down. Lower the collective fully and let it settle.", label: "On the ground", value: `${Math.round(flight.agl)} ft`, progress: this.settled / 2 };
+    }
+    const gap = Math.hypot(along, across);
+    let line;
+    if (gap > 25) line = `Move over the spot: it is ${feet(gap * FEET_PER_METRE)} ft ${along > 0 ? "behind" : "ahead"} you. Small cyclic inputs (${keys.back}/${keys.forward}), then stop.`;
+    else if (flight.agl > 60) line = `Over the spot. Lower the collective gently (${keys.less}) and hold position.`;
+    else line = "Almost down. Keep it level, keep it over the spot, and slow the descent for the last few feet.";
+    const slow = Math.abs(flight.climbFpm) < 400;
+    return {
+      line,
+      label: "Height above ground",
+      value: `${feet(flight.agl)} ft`,
+      progress: 1 - Math.min(1, flight.agl / 130),
+      coach: { speed: slow ? "good" : "fast", prompt: flight.agl < 25 ? "Cushion · slow the descent" : null },
+      off,
+    };
+  }
+}
+
 /**
  * Lesson 6: on short final the instructor calls "Runway not clear". The
  * answer is full power and a climb to 1,000 ft above the ground. Landing
@@ -707,6 +920,105 @@ export const LESSONS = [
     optional: true,
     goal: () => new ScanGoal(),
   },
+  // Landing lessons, one for each aircraft family. They start on a stabilised
+  // approach so the lesson is about the landing itself. They are optional and
+  // carry no rank points, so wings and ranks work as before.
+  {
+    id: "landing-c172",
+    number: 11,
+    title: "Landing the Cessna 172",
+    summary: "Stabilised final, flare at 40 ft, a gentle touchdown on 08L. Aim for Perfect.",
+    aircraft: "c172",
+    landing: true,
+    optional: true,
+    start: { kind: "approach", runway: "08L", seconds: 90 },
+    coaching: true,
+    goal: (setup) => new TypeLandingGoal({ ...setup, profile: "c172" }),
+  },
+  {
+    id: "landing-tbm",
+    number: 12,
+    title: "Landing the TBM 930",
+    summary: "A faster turboprop: hold the speed, small power changes, flare at 50 ft.",
+    aircraft: "tbm",
+    landing: true,
+    optional: true,
+    start: { kind: "approach", runway: "08L", seconds: 90 },
+    coaching: true,
+    goal: (setup) => new TypeLandingGoal({ ...setup, profile: "tbm" }),
+  },
+  {
+    id: "landing-a5",
+    number: 13,
+    title: "Landing the Icon A5",
+    summary: "A light, floaty amphibian on the runway: flare early and hold the nose up.",
+    aircraft: "a5",
+    landing: true,
+    optional: true,
+    start: { kind: "approach", runway: "08L", seconds: 90 },
+    coaching: true,
+    goal: (setup) => new TypeLandingGoal({ ...setup, profile: "a5" }),
+  },
+  {
+    id: "landing-a5-water",
+    number: 14,
+    title: "Icon A5: a water landing",
+    summary: "Alight on the water lane beside Honolulu: nose up, hold it off, and let the hull settle.",
+    aircraft: "a5",
+    landing: true,
+    optional: true,
+    start: { kind: "approach", runway: "08W", seconds: 90, water: true },
+    coaching: true,
+    goal: (setup) => new TypeLandingGoal({ ...setup, profile: "a5water", water: true }),
+  },
+  {
+    id: "landing-f35",
+    number: 15,
+    title: "Landing the F-35",
+    summary: "A fast jet on final: hold the approach speed, a firm flare, aerodynamic braking.",
+    aircraft: "f35",
+    landing: true,
+    optional: true,
+    start: { kind: "approach", runway: "08L", seconds: 60 },
+    coaching: true,
+    goal: (setup) => new TypeLandingGoal({ ...setup, profile: "f35" }),
+  },
+  {
+    id: "landing-a380",
+    number: 16,
+    title: "Landing the A380",
+    summary: "A heavy jet: a stabilised approach, a long flare, and thrust to idle at the last moment.",
+    aircraft: "a380",
+    landing: true,
+    optional: true,
+    start: { kind: "approach", runway: "08L", seconds: 60 },
+    coaching: true,
+    goal: (setup) => new TypeLandingGoal({ ...setup, profile: "a380" }),
+  },
+  {
+    id: "landing-heli",
+    number: 17,
+    title: "Landing the helicopter",
+    summary: "From a hover, move over the marked spot and settle onto it gently.",
+    aircraft: "heli",
+    landing: true,
+    optional: true,
+    start: { kind: "approach", runway: "08L", seconds: 1 },
+    coaching: true,
+    goal: (setup) => new HoverLandGoal(setup),
+  },
+  {
+    id: "landing-glider",
+    number: 18,
+    title: "Landing the glider",
+    summary: "Use the airbrakes to steer the descent and put it down inside the box.",
+    aircraft: "glider",
+    landing: true,
+    optional: true,
+    start: { kind: "approach", runway: "08L", seconds: 90 },
+    coaching: true,
+    goal: (setup) => new TypeLandingGoal({ ...setup, profile: "glider" }),
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -851,10 +1163,14 @@ export class FlightSchool {
     return LESSONS.find(({ id, optional }) => !optional && !this.passed(id)) ?? LESSONS[0];
   }
 
-  record(lesson, seconds) {
+  perfect(lessonId) {
+    return Boolean(this.progress.lessons[lessonId]?.perfect);
+  }
+
+  record(lesson, seconds, perfect = false) {
     const previous = this.progress.lessons[lesson.id];
     const best = previous?.best != null ? Math.min(previous.best, seconds) : seconds;
-    this.progress.lessons[lesson.id] = { passed: true, best };
+    this.progress.lessons[lesson.id] = { passed: true, best, ...(perfect || previous?.perfect ? { perfect: true } : {}) };
     if (lesson.wings) this.progress.badges.studentPilot = true;
     saveProgress(this.progress);
     // Only beating an earlier time counts as a new best; a first pass is just a time.
@@ -929,10 +1245,10 @@ export class FlightSchool {
     if (result.pass) {
       this.finished = true;
       const lesson = this.lesson;
-      const { best, newBest } = this.record(lesson, this.elapsed);
+      const { best, newBest } = this.record(lesson, this.elapsed, result.perfect);
       this.render({ line: "Nicely done.", label: "", value: "", progress: 1 });
       this.renderCue(null);
-      this.onPass?.(lesson, { time: this.elapsed, best, newBest, detail: result.detail });
+      this.onPass?.(lesson, { time: this.elapsed, best, newBest, detail: result.detail, perfect: Boolean(result.perfect) });
       return;
     }
     if (result.fail) {

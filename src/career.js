@@ -181,7 +181,8 @@ export class Career {
   // -- Points and rank -----------------------------------------------------
 
   lessonsPassed() {
-    return LESSONS.filter(({ id }) => this.school.passed(id)).length;
+    // The per-aircraft landing lessons are practice: no points, no rank.
+    return LESSONS.filter(({ id, landing }) => !landing && this.school.passed(id)).length;
   }
 
   missionStars() {
@@ -385,7 +386,7 @@ export class Career {
       const more = Math.max(0, EXPLORER_STAMPS - this.stampCount());
       const or = ` Or find ${more} more place${more === 1 ? "" : "s"} for your Atlas.`;
       return passed
-        ? `${passed} of ${LESSONS.length} lessons passed. Next: lesson ${next.number}, ${next.title}.${or}`
+        ? `${passed} of ${LESSONS.filter(({ landing }) => !landing).length} lessons passed. Next: lesson ${next.number}, ${next.title}.${or}`
         : `Start with Flight school and earn your wings.${or}`;
     }
     const mission = this.recommended();
@@ -474,7 +475,7 @@ export class Career {
     const earlier = [];
     for (const lesson of LESSONS) {
       if (this.school.passed(lesson.id) && !seen.has(`lesson:${lesson.id}`)) {
-        earlier.push({ kind: "lesson", id: lesson.id, title: `Lesson ${lesson.number} · ${lesson.title}`, aircraft: "c172", area: "hawaii", time: this.school.best(lesson.id), date: null });
+        earlier.push({ kind: "lesson", id: lesson.id, title: `Lesson ${lesson.number} · ${lesson.title}`, aircraft: lesson.aircraft ?? "c172", area: "hawaii", time: this.school.best(lesson.id), date: null });
       }
     }
     for (const mission of MISSIONS) {
