@@ -601,6 +601,10 @@ class TypeLandingGoal {
     const kt = Math.round(this.targetSpeed);
     let line;
     if (flare) line = p.flare(keys);
+    else if (p.spot && path === "high") line = `A little high. Open the airbrakes (${keys.brakes}) to steepen the descent.`;
+    else if (p.spot && path === "low") line = `A little low. Close the airbrakes, and ease the nose down a touch for speed.`;
+    else if (p.spot && speed === "fast") line = `A touch fast. Ease back a little (${keys.back}), or open the airbrakes (${keys.brakes}).`;
+    else if (p.spot && speed === "slow") line = `A touch slow. Lower the nose slightly (${keys.forward}).`;
     else if (path === "high") line = `A little high. Ease the power back (${keys.less}) and let the nose settle.`;
     else if (path === "low") line = `A little low. Add some power (${keys.power}), then go back to the path.`;
     else if (speed === "fast") line = `A touch fast. Ease the power back (${keys.less}).`;
