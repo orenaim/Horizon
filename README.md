@@ -270,10 +270,11 @@ runways), KOAK, KSQL and Gnoss Field (KDVO); hospital pads for rescues.
 The set pieces are not in the elevation data. `scripts/build-bay-scenery.mjs`
 bakes OpenStreetMap bridge lines, Alcatraz and about 700 downtown footprints to
 `public/scenery/sf-bay-scenery.json` (about 0.2 MB), and `src/bay-scenery.js`
-builds them as a few merged meshes: the Golden Gate and Bay Bridge from the real
-deck lines (towers, cables and suspenders, red tower beacons and deck lamps at
-night), extruded footprints for Alcatraz and the skyline, and hand-modelled
-Transamerica, Coit and Sutro towers. The skyline thins with Graphics quality,
+builds the Alcatraz and skyline footprints, with hand-modelled Transamerica,
+Coit and Sutro towers. The Golden Gate and both Bay Bridge spans now use the
+[detailed landmark bridge models](docs/bridges/README.md), with mapped tower
+centres, distinct tower architecture, cables, deck trusses and two geometry
+levels for close passes and distant views. The skyline thins with Graphics quality,
 tallest blocks first. Rebuild with
 `node scripts/build-area-terrain.mjs sf-bay`, `node scripts/build-airports.mjs sf-bay`,
 `node scripts/build-imagery.mjs sf-bay` (set `RESUME=1` to skip images already
@@ -315,7 +316,7 @@ axes to `public/scenery/new-york-scenery.json`, and `src/new-york-scenery.js`
 extrudes them as two merged meshes with a window facade whose panes are lit at night.
 It also builds the six bridges (Brooklyn, Manhattan, Williamsburg, Queensboro,
 George Washington, Verrazzano) from the real axes with published span and height
-figures, using the San Francisco bridge helpers. Other landmarks include the
+figures, using the [landmark bridge models](docs/bridges/README.md). Other landmarks include the
 Empire State, Chrysler and One World Trade crowns, the Unisphere, the Little Red
 and Robbins Reef lighthouses, Yankee Stadium and the Intrepid.
 

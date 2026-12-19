@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { BuildingTextures, buildStructure } from "./airport-buildings.js";
+import { LandmarkBridges } from "./bridge-models.js";
 import { landmarkToWorld } from "./landmarks.js";
 
 /**
@@ -16,7 +17,6 @@ import { landmarkToWorld } from "./landmarks.js";
 
 export const M = 0.1;
 const INTERNATIONAL_ORANGE = 0xc2392b;
-const BRIDGE_GREY = 0xd6d9dc;
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -55,124 +55,6 @@ export function solid(geometry, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz =
   return tint(out, new THREE.Color(color));
 }
 
-/** A beam along a polyline: `width` across, `depth` thick, the top surface at `top(i)`. */
-export function ribbon(points, width, depth, top, color) {
-  const positions = [];
-  const indices = [];
-  const half = width / 2;
-  const sides = [];
-  for (let i = 0; i < points.length; i += 1) {
-    const a = points[Math.max(0, i - 1)];
-    const b = points[Math.min(points.length - 1, i + 1)];
-    let dx = b[0] - a[0];
-    let dz = b[1] - a[1];
-    const length = Math.hypot(dx, dz) || 1;
-    dx /= length;
-    dz /= length;
-    const nx = -dz * half;
-    const nz = dx * half;
-    const y = top(i);
-    const p = points[i];
-    // Left top, right top, right bottom, left bottom.
-    positions.push(p[0] + nx, y, p[1] + nz, p[0] - nx, y, p[1] - nz, p[0] - nx, y - depth, p[1] - nz, p[0] + nx, y - depth, p[1] + nz);
-    sides.push(i * 4);
-  }
-  for (let i = 0; i < points.length - 1; i += 1) {
-    const a = i * 4;
-    const b = (i + 1) * 4;
-    // Top, bottom and both sides.
-    indices.push(a, b, b + 1, a, b + 1, a + 1);
-    indices.push(a + 3, a + 2, b + 2, a + 3, b + 2, b + 3);
-    indices.push(a, a + 3, b + 3, a, b + 3, b);
-    indices.push(a + 1, b + 1, b + 2, a + 1, b + 2, a + 2);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  return solid(geometry, color);
-}
-
-export function polylineLength(points) {
-  let total = 0;
-  for (let i = 1; i < points.length; i += 1) total += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
-  return total;
-}
-
-/** Resamples a polyline to roughly `step` units apart, returning points and arc length. */
-export function resample(points, step) {
-  const total = polylineLength(points);
-  const count = Math.max(2, Math.ceil(total / step));
-  const out = [];
-  let seg = 0;
-  let before = 0;
-  for (let i = 0; i <= count; i += 1) {
-    const target = (i / count) * total;
-    while (seg < points.length - 2 && before + Math.hypot(points[seg + 1][0] - points[seg][0], points[seg + 1][1] - points[seg][1]) < target) {
-      before += Math.hypot(points[seg + 1][0] - points[seg][0], points[seg + 1][1] - points[seg][1]);
-      seg += 1;
-    }
-    const a = points[seg];
-    const b = points[seg + 1];
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    const t = Math.min(1, Math.max(0, (target - before) / len));
-    out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
-  }
-  return { points: out, total };
-}
-
-export const smooth = (a, b, x) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-
-/** A tower for a suspension bridge: two tapered legs, portal struts and a cap. */
-export function bridgeTower({ x, z, yaw, base, top, span, leg, depth, color, struts = 4, solids = null }) {
-  const parts = [];
-  const rx = Math.cos(yaw);
-  const rz = -Math.sin(yaw);
-  const height = top - base;
-  for (const side of [-1, 1]) {
-    parts.push(
-      solid(new THREE.BoxGeometry(1, 1, 1), color, x + rx * side * span, base + height / 2, z + rz * side * span, 0, yaw, 0, leg, height, depth),
-    );
-  }
-  for (let i = 0; i < struts; i += 1) {
-    const y = base + height * (0.52 + (i / Math.max(1, struts - 1)) * 0.46);
-    parts.push(solid(new THREE.BoxGeometry(1, 1, 1), color, x, y, z, 0, yaw, 0, span * 2, leg * 0.7, depth * 0.8));
-  }
-  parts.push(solid(new THREE.BoxGeometry(1, 1, 1), color, x, top + leg * 0.15, z, 0, yaw, 0, span * 2 + leg, leg * 0.4, depth));
-  if (solids) {
-    // The same boxes, as things to fly into: the two legs and each cross-strut.
-    for (const side of [-1, 1]) {
-      solids.addBox("scenery", { x: x + rx * side * span, z: z + rz * side * span, yaw, hw: leg / 2, hd: depth / 2, base, top });
-    }
-    for (let i = 0; i < struts; i += 1) {
-      const y = base + height * (0.52 + (i / Math.max(1, struts - 1)) * 0.46);
-      solids.addBox("scenery", { x, z, yaw, hw: span + leg / 2, hd: depth * 0.4, base: y - leg * 0.35, top: y + leg * 0.35 });
-    }
-    solids.addBox("scenery", { x, z, yaw, hw: span + leg, hd: depth / 2, base: top, top: top + leg * 0.35 });
-  }
-  return parts;
-}
-
-/** A cable between points on a parabola sagging to `sag` below the straight line. */
-export function cableCurve(from, to, sag, samples = 24) {
-  const points = [];
-  for (let i = 0; i <= samples; i += 1) {
-    const t = i / samples;
-    const hang = 4 * t * (1 - t) * sag;
-    points.push(new THREE.Vector3(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t - hang, from.z + (to.z - from.z) * t));
-  }
-  return points;
-}
-
-export function tube(points, radius, color) {
-  const curve = new THREE.CatmullRomCurve3(points);
-  const geometry = new THREE.TubeGeometry(curve, Math.max(8, points.length), radius, 4, false);
-  return solid(geometry, color);
-}
-
 // ---------------------------------------------------------------------------
 // The scenery
 // ---------------------------------------------------------------------------
@@ -199,6 +81,8 @@ export class BayScenery {
   }
 
   disposeGroup() {
+    this.bridges?.dispose();
+    this.bridges = null;
     this.world.solids?.removeGroup("scenery");
     this.world.solids?.removeGroup("skyline");
     for (const child of [...this.group.children]) {
@@ -229,8 +113,8 @@ export class BayScenery {
     this.textures ??= new BuildingTextures();
 
     const lamps = [];
-    this.goldenGate(lamps);
-    this.bayBridge(lamps);
+    this.bridges = new LandmarkBridges(this, "sf-bay", lamps);
+    this.group.add(this.bridges);
     this.alcatraz();
     this.landmarkTowers(lamps);
     this.buildSkyline();
@@ -259,181 +143,6 @@ export class BayScenery {
 
   steel(color = INTERNATIONAL_ORANGE) {
     return new THREE.MeshStandardMaterial({ vertexColors: true, color: 0xffffff, roughness: 0.55, metalness: 0.35, name: String(color) });
-  }
-
-  // -- Golden Gate ------------------------------------------------------------
-
-  goldenGate(lamps) {
-    const ways = this.data.bridges.filter((bridge) => bridge.name.startsWith("Golden Gate Bridge") && bridge.highway?.startsWith("motorway"));
-    let points = ways.flatMap((way) => way.path);
-    // Fall back to the published endpoints if the baked data is missing.
-    if (points.length < 4) points = [this.at(37.8118, -122.4762), this.at(37.8324, -122.4795)];
-    const south = points.reduce((best, p) => (p[1] > best[1] ? p : best));
-    const north = points.reduce((best, p) => (p[1] < best[1] ? p : best));
-    const length = Math.hypot(north[0] - south[0], north[1] - south[1]);
-    const dir = [(north[0] - south[0]) / length, (north[1] - south[1]) / length];
-    const at = (metres) => [south[0] + dir[0] * metres * M, south[1] + dir[1] * metres * M];
-    const yaw = Math.atan2(-dir[0], -dir[1]);
-    const total = length / M;
-    // 2,737 m overall: a viaduct, a 343 m side span, the 1,280 m main span, and the same again.
-    const approach = Math.max(200, (total - 1280 - 686) / 2);
-    const towerSouth = approach + 343;
-    const towerNorth = towerSouth + 1280;
-    const deckTop = 67 * M;
-    const towerTop = 227 * M;
-    const parts = [];
-
-    // Deck: at 67 m across the spans, easing down onto the shore at each end.
-    const track = resample([south, north], 1.6);
-    const metresAlong = (i) => (i / (track.points.length - 1)) * total;
-    const deckHeight = (i) => {
-      const d = metresAlong(i);
-      const [x, z] = track.points[i];
-      const ramp = Math.min(smooth(approach * 0.15, towerSouth - 343, d), smooth(total - approach * 0.15, towerNorth + 343, d));
-      return Math.max(this.ground(x, z) + 0.5, deckTop * ramp + (this.ground(x, z) + 0.5) * (1 - ramp));
-    };
-    parts.push(ribbon(track.points, 2.8, 0.45, deckHeight, INTERNATIONAL_ORANGE));
-    // Stiffening truss under the deck.
-    parts.push(ribbon(track.points, 2.2, 0.35, (i) => deckHeight(i) - 0.45, INTERNATIONAL_ORANGE));
-
-    // Towers, with their legs 13 m either side of the axis.
-    const towers = [towerSouth, towerNorth].map((metres) => {
-      const [x, z] = at(metres);
-      parts.push(...bridgeTower({ x, z, yaw, base: -0.3, top: towerTop, span: 1.35, leg: 0.5, depth: 0.55, color: INTERNATIONAL_ORANGE, struts: 5, solids: this.world.solids }));
-      return { x, z };
-    });
-
-    // Main cables: tower top to tower top, sagging to just above mid-span deck, and the side spans.
-    const side = [-1, 1];
-    const right = [-dir[1], dir[0]];
-    const hang = [];
-    for (const s of side) {
-      const offset = [right[0] * s * 1.35, right[1] * s * 1.35];
-      const top = (tower) => new THREE.Vector3(tower.x + offset[0], towerTop, tower.z + offset[1]);
-      const south0 = top(towers[0]);
-      const north0 = top(towers[1]);
-      const mainSag = towerTop - deckTop - 0.55;
-      const main = cableCurve(south0, north0, mainSag, 40);
-      parts.push(tube(main, 0.12, INTERNATIONAL_ORANGE));
-      const endAt = (metres) => {
-        const [x, z] = at(metres);
-        return new THREE.Vector3(x + offset[0], deckTop + 0.3, z + offset[1]);
-      };
-      parts.push(tube(cableCurve(south0, endAt(towerSouth - 343), 0.9, 16), 0.12, INTERNATIONAL_ORANGE));
-      parts.push(tube(cableCurve(north0, endAt(towerNorth + 343), 0.9, 16), 0.12, INTERNATIONAL_ORANGE));
-      // Suspenders every 30 m of the main span.
-      for (let k = 1; k < 42; k += 1) {
-        const t = k / 42;
-        const index = Math.round(t * 40);
-        const cablePoint = main[index];
-        const y0 = deckHeight(Math.min(track.points.length - 1, Math.round(((towerSouth + t * 1280) / total) * (track.points.length - 1))));
-        hang.push(cablePoint.x, cablePoint.y, cablePoint.z, cablePoint.x, y0 + 0.1, cablePoint.z);
-      }
-    }
-    const material = this.steel();
-    this.mesh(merge(parts), material, "golden-gate", true);
-    const lines = new THREE.BufferGeometry();
-    lines.setAttribute("position", new THREE.Float32BufferAttribute(hang, 3));
-    const suspenders = new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: INTERNATIONAL_ORANGE }));
-    suspenders.name = "golden-gate-suspenders";
-    suspenders.frustumCulled = false;
-    this.group.add(suspenders);
-
-    // Lights: red beacons on the tower tops and a string of deck lamps.
-    for (const tower of towers) {
-      for (const s of side) lamps.push([tower.x + right[0] * s * 1.35, towerTop + 0.45, tower.z + right[1] * s * 1.35, 1, 0.1, 0.1, "beacon"]);
-    }
-    for (let i = 0; i < track.points.length; i += 5) {
-      const [x, z] = track.points[i];
-      for (const s of side) lamps.push([x + right[0] * s * 1.45, deckHeight(i) + 0.25, z + right[1] * s * 1.45, 1, 0.82, 0.5, "lamp"]);
-    }
-  }
-
-  // -- Bay Bridge -------------------------------------------------------------
-
-  bayBridge(lamps) {
-    const bridges = this.data.bridges;
-    const named = (name) => bridges.filter((bridge) => bridge.name === name && bridge.highway === "motorway");
-    const longest = (list) => list.sort((a, b) => polylineLength(b.path) - polylineLength(a.path))[0]?.path;
-    const trail = bridges.find((bridge) => bridge.name.includes("Bay Bridge Trail"))?.path;
-    const eisenhower = named("Dwight D. Eisenhower Highway").filter((bridge) => polylineLength(bridge.path) > 280);
-    // West span (the double suspension bridge) runs from the city to Yerba Buena Island.
-    const west = eisenhower.find((bridge) => {
-      const [a, b] = [bridge.path[0], bridge.path.at(-1)];
-      return Math.min(a[0], b[0]) < -1200;
-    })?.path ?? [this.at(37.7886, -122.3915), this.at(37.8127, -122.364)];
-    const east = trail ?? longest(eisenhower.filter((bridge) => bridge.path !== west)) ?? [this.at(37.8185, -122.356), this.at(37.8265, -122.33)];
-    const parts = [];
-    const material = this.steel(BRIDGE_GREY);
-
-    // West: the western end is the city; heights follow the span, 58 m over the water.
-    const westPath = resample(west[0][0] < west.at(-1)[0] ? west : [...west].reverse(), 1.6);
-    const westTotal = westPath.total;
-    // Order the path from the city (lowest x) to the island.
-    const deckWest = (i) => {
-      const t = i / (westPath.points.length - 1);
-      const [x, z] = westPath.points[i];
-      const lift = smooth(0.02, 0.2, t) * (1 - smooth(0.9, 1, t));
-      return Math.max(this.ground(x, z) + 0.5, 58 * M * lift + (this.ground(x, z) + 0.5) * (1 - lift));
-    };
-    parts.push(ribbon(westPath.points, 3.6, 0.7, deckWest, BRIDGE_GREY));
-    const westDir = (() => {
-      const a = westPath.points[0];
-      const b = westPath.points.at(-1);
-      const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      return [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
-    })();
-    const westYaw = Math.atan2(-westDir[0], -westDir[1]);
-    const westTowerTop = 152 * M;
-    const westTowers = [0.28, 0.72].map((t) => {
-      const [x, z] = westPath.points[Math.round(t * (westPath.points.length - 1))];
-      parts.push(...bridgeTower({ x, z, yaw: westYaw, base: -0.3, top: westTowerTop, span: 0.95, leg: 0.55, depth: 0.5, color: BRIDGE_GREY, struts: 3, solids: this.world.solids }));
-      return { x, z, t };
-    });
-    // The central anchorage between the two suspension spans.
-    const [mx, mz] = westPath.points[Math.round(0.5 * (westPath.points.length - 1))];
-    parts.push(solid(new THREE.BoxGeometry(1, 1, 1), BRIDGE_GREY, mx, 3.2, mz, 0, westYaw, 0, 1.8, 6.4, 1.4));
-    const westRight = [-westDir[1], westDir[0]];
-    for (const s of [-1, 1]) {
-      const off = [westRight[0] * s * 0.95, westRight[1] * s * 0.95];
-      const topAt = (tower) => new THREE.Vector3(tower.x + off[0], westTowerTop, tower.z + off[1]);
-      const anchor = new THREE.Vector3(mx + off[0], 5, mz + off[1]);
-      parts.push(tube(cableCurve(topAt(westTowers[0]), anchor, 6.5, 24), 0.1, BRIDGE_GREY));
-      parts.push(tube(cableCurve(anchor, topAt(westTowers[1]), 6.5, 24), 0.1, BRIDGE_GREY));
-      const first = westPath.points[Math.round(0.05 * (westPath.points.length - 1))];
-      const last = westPath.points[Math.round(0.95 * (westPath.points.length - 1))];
-      parts.push(tube(cableCurve(topAt(westTowers[0]), new THREE.Vector3(first[0] + off[0], deckWest(Math.round(0.05 * (westPath.points.length - 1))) + 0.2, first[1] + off[1]), 1.5, 14), 0.1, BRIDGE_GREY));
-      parts.push(tube(cableCurve(topAt(westTowers[1]), new THREE.Vector3(last[0] + off[0], deckWest(Math.round(0.95 * (westPath.points.length - 1))) + 0.2, last[1] + off[1]), 1.5, 14), 0.1, BRIDGE_GREY));
-    }
-    for (const tower of westTowers) lamps.push([tower.x, westTowerTop + 0.45, tower.z, 1, 0.1, 0.1, "beacon"]);
-
-    // East span: the island end is high and the Oakland end low; a single white tower carries the cable.
-    const eastPath = resample(east[0][0] < east.at(-1)[0] ? east : [...east].reverse(), 1.6);
-    const deckEast = (i) => {
-      const t = i / (eastPath.points.length - 1);
-      const [x, z] = eastPath.points[i];
-      const want = (58 - 38 * smooth(0.12, 0.6, t)) * M;
-      return Math.max(this.ground(x, z) + 0.5, want);
-    };
-    parts.push(ribbon(eastPath.points, 3.6, 0.7, deckEast, BRIDGE_GREY));
-    const eastTowerIndex = Math.round(0.1 * (eastPath.points.length - 1));
-    const [ex, ez] = eastPath.points[eastTowerIndex];
-    const next = eastPath.points[Math.min(eastPath.points.length - 1, eastTowerIndex + 2)];
-    const eastYaw = Math.atan2(-(next[0] - ex), -(next[1] - ez));
-    const eastTop = 160 * M;
-    parts.push(solid(new THREE.BoxGeometry(1, 1, 1), 0xe8eaec, ex, eastTop / 2, ez, 0, eastYaw, 0, 0.5, eastTop, 0.5));
-    lamps.push([ex, eastTop + 0.4, ez, 1, 0.1, 0.1, "beacon"]);
-    const cableTop = new THREE.Vector3(ex, eastTop - 0.4, ez);
-    const sa = eastPath.points[Math.max(0, eastTowerIndex - 4)];
-    const sb = eastPath.points[Math.min(eastPath.points.length - 1, eastTowerIndex + 9)];
-    parts.push(tube(cableCurve(cableTop, new THREE.Vector3(sb[0], deckEast(Math.min(eastPath.points.length - 1, eastTowerIndex + 9)) + 0.2, sb[1]), 1.2, 16), 0.09, 0xe8eaec));
-    parts.push(tube(cableCurve(cableTop, new THREE.Vector3(sa[0], deckEast(Math.max(0, eastTowerIndex - 4)) + 0.2, sa[1]), 0.5, 10), 0.09, 0xe8eaec));
-    // Deck lamps along both spans.
-    for (const [path, deck] of [[westPath, deckWest], [eastPath, deckEast]]) {
-      for (let i = 0; i < path.points.length; i += 6) lamps.push([path.points[i][0], deck(i) + 0.25, path.points[i][1], 1, 0.82, 0.5, "lamp"]);
-    }
-    this.mesh(merge(parts), material, "bay-bridge", true);
-    void westTotal;
   }
 
   // -- Alcatraz ---------------------------------------------------------------
@@ -628,6 +337,7 @@ export class BayScenery {
 
   /** Night: deck lamps and slow-blinking red beacons, hidden by day. */
   update(time) {
+    this.bridges?.update(this.world.nightLevel ?? 0);
     if (!this.lamps) return;
     const night = this.world.nightLevel ?? 0;
     this.lamps.visible = night > 0.04;

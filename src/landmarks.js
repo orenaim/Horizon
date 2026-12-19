@@ -117,7 +117,7 @@ export const LANDMARKS = {
     { name: "Manhattan Bridge", fact: "Opened 1909 · twin stone-and-steel towers beside the Brooklyn", lat: 40.7075, lon: -73.9908, radius: 1000 },
     { name: "Williamsburg Bridge", fact: "Opened 1903 · the longest suspension span in the world, for a time", lat: 40.7133, lon: -73.9722, radius: 1100 },
     { name: "Queensboro Bridge", fact: "A cantilever bridge over Roosevelt Island · 1909", lat: 40.757, lon: -73.9544, radius: 1100 },
-    { name: "George Washington Bridge", fact: "The busiest bridge in the world · 4,760 ft main span", lat: 40.8517, lon: -73.9528, radius: 1500 },
+    { name: "George Washington Bridge", fact: "Two decks over the Hudson · a 3,500 ft main span", lat: 40.8517, lon: -73.9528, radius: 1500 },
     { name: "Verrazzano-Narrows Bridge", fact: "The Narrows' gate · 4,260 ft main span, 1964", lat: 40.6066, lon: -74.0447, radius: 1800 },
     { name: "Central Park", fact: "843 acres of green, 2.5 miles long, in the middle of Manhattan", lat: 40.7829, lon: -73.9654, radius: 2200 },
     { name: "Governors Island", fact: "A former Army post and Coast Guard base in the harbour", lat: 40.6895, lon: -74.0168, radius: 1100 },
