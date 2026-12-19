@@ -255,8 +255,11 @@ class Mesher {
     this.uvs = [];
     this.colours = [];
     this.styles = [];
+    this.lits = [];
     // Which wall material the next triangles belong to (an atlas cell).
     this.cell = 0;
+    // How lit this building's windows are at night, 0..1.2: some are dark, some blaze.
+    this.occupancy = 1;
   }
 
   tri(a, b, c, colour, uva = [0, 0], uvb = [0, 0], uvc = [0, 0]) {
@@ -279,6 +282,7 @@ class Mesher {
       this.uvs.push(uv[0], uv[1]);
       this.colours.push(colour.r, colour.g, colour.b);
       this.styles.push(this.cell);
+      this.lits.push(this.occupancy);
     }
   }
 
@@ -298,6 +302,7 @@ class Mesher {
     geometry.setAttribute("uv", new THREE.Float32BufferAttribute(this.uvs, 2));
     geometry.setAttribute("color", new THREE.Float32BufferAttribute(this.colours, 3));
     geometry.setAttribute("aStyle", new THREE.Float32BufferAttribute(this.styles, 1));
+    geometry.setAttribute("aLit", new THREE.Float32BufferAttribute(this.lits, 1));
     return geometry;
   }
 }
@@ -401,11 +406,11 @@ export class Buildings {
     this.wallMaterial.customProgramCacheKey = () => "building-atlas";
     this.wallMaterial.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", "#include <common>\nattribute float aStyle;\nvarying float vStyle;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvStyle = aStyle;");
+        .replace("#include <common>", "#include <common>\nattribute float aStyle;\nattribute float aLit;\nvarying float vStyle;\nvarying float vLit;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvStyle = aStyle;\nvLit = aLit;");
       const atlas = "vec2(" + ATLAS_COLUMNS.toFixed(1) + ", " + ATLAS_ROWS.toFixed(1) + ")";
       shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying float vStyle;")
+        .replace("#include <common>", "#include <common>\nvarying float vStyle;\nvarying float vLit;")
         .replace(
           "#include <map_fragment>",
           `vec2 atlasCell = vec2(floor(mod(vStyle + 0.5, ${ATLAS_COLUMNS.toFixed(1)})), floor((vStyle + 0.5) / ${ATLAS_COLUMNS.toFixed(1)}));
@@ -416,7 +421,7 @@ export class Buildings {
         )
         .replace(
           "#include <emissivemap_fragment>",
-          "totalEmissiveRadiance *= textureGrad(emissiveMap, atlasUv, atlasDx, atlasDy).rgb;",
+          "totalEmissiveRadiance *= textureGrad(emissiveMap, atlasUv, atlasDx, atlasDy).rgb * vLit;",
         );
     };
     this.roofMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -518,6 +523,11 @@ export class Buildings {
       } else parts.push([-hw, hw, -hd, hd, 0, full]);
 
       walls.cell = style.cell;
+      // Night: a few buildings dark, most a scatter of windows, offices and towers brightest.
+      const occ = hash(b.x, b.z, 80);
+      walls.occupancy = kind === "industrial" ? 0.25 + 0.4 * occ
+        : kind === "tower" ? 0.7 + 0.5 * occ
+        : occ < 0.14 ? 0.12 : 0.45 + 0.7 * hash(b.x, b.z, 81);
       const uScale = 10 / (style.bay * 4);
       const vScale = 10 / (style.floor * 4);
       const lift = (p, y) => [p[0], y, p[1]];

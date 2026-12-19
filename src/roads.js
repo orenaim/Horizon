@@ -8,8 +8,8 @@ import * as THREE from "three";
  * setting's reach are built on demand as one merged ribbon mesh draped on the
  * terrain, and disposed when the camera leaves. Marked roads get a dashed
  * centre line near the camera. Bridges are simple decks standing clear of the
- * water. At night streetlights are instanced points along the roads, and a
- * handful of headlight and tail-light dots drive the highways (not on Low).
+ * water. At night streetlights are points along the roads, each with a pool of
+ * warm light on the asphalt (not on Low). The cars are in traffic.js.
  *
  * Everything is cosmetic: roads, bridges and lights have no collision.
  *
@@ -126,8 +126,7 @@ export class Roads {
     this.metadata = null;
     this.dash = null;
     this.lampMaterial = null;
-    this.carMesh = null;
-    this.carState = [];
+    this.poolMaterial = null;
     this.pending = [];
   }
 
@@ -138,12 +137,6 @@ export class Roads {
     this.loaded = false;
     this.pending.length = 0;
     this.lastAt.set(1e9, 0, 1e9);
-    if (this.carMesh) {
-      this.group.remove(this.carMesh);
-      this.carMesh.geometry.dispose();
-      this.carMesh.material.dispose();
-      this.carMesh = null;
-    }
   }
 
   /** Graphics: `reach` in world units, `marks` for centre lines, `lamps` and `cars` 0..1. */
@@ -206,7 +199,7 @@ export class Roads {
   }
 
   dropTile(tile, keepLines = false) {
-    for (const key of ["mesh", "marks", "lamps", "bridges"]) {
+    for (const key of ["mesh", "marks", "lamps", "pools", "bridges"]) {
       const object = tile[key];
       if (!object) continue;
       this.group.remove(object);
@@ -263,7 +256,7 @@ export class Roads {
           const level = THREE.MathUtils.lerp(hA, hB, t);
           return [x, Math.max(level + LIFT, THREE.MathUtils.lerp(level + LIFT, clearance, ramp)), z];
         });
-        if (deck.some(([x, , z]) => own(x, z))) decks.push({ points: deck, width: WIDTH[line.c] * 1.1, colour: COLOUR[line.c].clone().lerp(new THREE.Color(0x8a8d90), 0.35), drop: 0.18 });
+        if (deck.some(([x, , z]) => own(x, z))) decks.push({ points: deck, cls: line.c, width: WIDTH[line.c] * 1.1, colour: COLOUR[line.c].clone().lerp(new THREE.Color(0x8a8d90), 0.35), drop: 0.18 });
         continue;
       }
       // Break the line wherever it would cross water or airport ground.
@@ -381,10 +374,23 @@ export class Roads {
         tile.lamps.frustumCulled = true;
         tile.lamps.visible = false;
         this.group.add(tile.lamps);
+        if (this.lamps >= 0.5) {
+          // A pool of light on the road under each lamp: from above, the road itself glows.
+          const pools = [];
+          for (let i = 0; i < lampPositions.length; i += 3) pools.push(lampPositions[i], lampPositions[i + 1] - 0.55, lampPositions[i + 2]);
+          const poolGeometry = new THREE.BufferGeometry();
+          poolGeometry.setAttribute("position", new THREE.Float32BufferAttribute(pools, 3));
+          tile.pools = new THREE.Points(poolGeometry, this.poolPoints());
+          tile.pools.frustumCulled = true;
+          tile.pools.visible = false;
+          tile.pools.renderOrder = 4;
+          this.group.add(tile.pools);
+        }
       }
     }
     tile.built = majorOnly ? 2 : 1;
-    tile.drive = majorOnly ? [] : flat.filter((part) => part.cls <= 1);
+    // What the traffic may drive: every ribbon of the car classes, bridge decks included.
+    tile.lanes = majorOnly ? [] : [...flat, ...bridges].filter((part) => (part.cls ?? 0) <= 3);
     void centre;
   }
 
@@ -405,6 +411,30 @@ export class Roads {
       polygonOffsetUnits: -3,
     });
     return this.markMat;
+  }
+
+  /** The soft warm pool under a streetlamp, sized in the world so a street reads as a lit ribbon. */
+  poolPoints() {
+    if (this.poolMaterial) return this.poolMaterial;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 64;
+    const context = canvas.getContext("2d");
+    const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gradient.addColorStop(0, "rgba(255,206,130,0.55)");
+    gradient.addColorStop(0.5, "rgba(255,180,90,0.2)");
+    gradient.addColorStop(1, "rgba(255,160,70,0)");
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, 64, 64);
+    this.poolMaterial = new THREE.PointsMaterial({
+      size: 3.2,
+      sizeAttenuation: true,
+      map: new THREE.CanvasTexture(canvas),
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      fog: false,
+    });
+    return this.poolMaterial;
   }
 
   lampPoints() {
@@ -466,80 +496,11 @@ export class Roads {
     const night = this.world.nightLevel ?? 0;
     const lit = night > 0.05;
     if (this.lampMaterial) this.lampMaterial.opacity = Math.min(1, night * 1.3);
-    for (const tile of this.tiles.values()) if (tile.lamps) tile.lamps.visible = lit;
-    this.updateCars(dt, camera, night);
-  }
-
-  /** A few headlights and tail-lights on the highways near the camera, at dusk and after. */
-  updateCars(dt, camera, night) {
-    const count = Math.round(140 * this.cars);
-    if (!count || night < 0.12) {
-      if (this.carMesh) this.carMesh.visible = false;
-      return;
-    }
-    if (!this.carMesh) {
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(160 * 3), 3));
-      geometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(160 * 3), 3));
-      this.carMesh = new THREE.Points(
-        geometry,
-        new THREE.PointsMaterial({ size: 3.4, sizeAttenuation: false, vertexColors: true, map: this.lampPoints().map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }),
-      );
-      this.carMesh.frustumCulled = false;
-      this.group.add(this.carMesh);
-      this.carState = [];
-    }
-    this.carMesh.visible = true;
-    this.carMesh.material.opacity = Math.min(1, night * 1.4);
-    const near = [];
+    if (this.poolMaterial) this.poolMaterial.opacity = Math.min(1, night * 1.2);
     for (const tile of this.tiles.values()) {
-      if (!tile.built || !tile.drive?.length) continue;
-      const d = Math.hypot((tile.tx + 0.5) * TILE - camera.x, (tile.tz + 0.5) * TILE - camera.z);
-      if (d < 330) near.push(tile);
+      if (tile.lamps) tile.lamps.visible = lit;
+      if (tile.pools) tile.pools.visible = lit;
     }
-    if (!near.length) {
-      this.carMesh.visible = false;
-      return;
-    }
-    const positions = this.carMesh.geometry.attributes.position;
-    const colours = this.carMesh.geometry.attributes.color;
-    for (let i = 0; i < count; i += 1) {
-      let car = this.carState[i];
-      const stale = !car || car.done || Math.hypot(car.x - camera.x, car.z - camera.z) > 360;
-      if (stale) {
-        const tile = near[Math.floor(Math.random() * near.length)];
-        const part = tile.drive[Math.floor(Math.random() * tile.drive.length)];
-        const forward = Math.random() < 0.5;
-        const points = forward ? part.points : [...part.points].reverse();
-        car = this.carState[i] = { points, seg: 0, t: Math.random(), speed: 2.2 + Math.random() * 1.2, forward, x: points[0][0], z: points[0][2], done: false };
-        car.seg = Math.floor(Math.random() * (points.length - 1));
-      }
-      const a = car.points[car.seg];
-      const b = car.points[car.seg + 1];
-      const length = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1e-6;
-      car.t += (car.speed * dt) / length;
-      while (car.t >= 1 && car.seg < car.points.length - 2) {
-        car.t -= 1;
-        car.seg += 1;
-      }
-      if (car.t >= 1) car.done = true;
-      const p = car.points[car.seg];
-      const q = car.points[Math.min(car.seg + 1, car.points.length - 1)];
-      const t = Math.min(1, car.t);
-      const dx = (q[0] - p[0]) / (Math.hypot(q[0] - p[0], q[2] - p[2]) || 1);
-      const dz = (q[2] - p[2]) / (Math.hypot(q[0] - p[0], q[2] - p[2]) || 1);
-      // Drive on the right: lane offset to the right of travel.
-      const lane = car.forward ? 0.38 : -0.38;
-      car.x = p[0] + (q[0] - p[0]) * t + -dz * lane;
-      car.z = p[2] + (q[2] - p[2]) * t + dx * lane;
-      positions.setXYZ(i, car.x, p[1] + (q[1] - p[1]) * t + 0.12, car.z);
-      // Headlights white, tail-lights red.
-      if (car.forward) colours.setXYZ(i, 1, 0.95, 0.8);
-      else colours.setXYZ(i, 0.9, 0.1, 0.08);
-    }
-    for (let i = count; i < 160; i += 1) positions.setXYZ(i, 0, -1e5, 0);
-    positions.needsUpdate = true;
-    colours.needsUpdate = true;
-    this.carMesh.geometry.setDrawRange(0, count);
+    void dt;
   }
 }

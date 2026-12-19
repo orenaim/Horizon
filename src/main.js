@@ -26,6 +26,8 @@ import { AIR_GLSL, AirFog, CLOUD_SHADE_GLSL, CLOUD_SHADE_UNIFORMS, installAtmosp
 installAtmosphere();
 import { Buildings } from "./buildings.js";
 import { Solids } from "./solids.js";
+import { Traffic } from "./traffic.js";
+import { CityGlow } from "./city-glow.js";
 import { Wingman } from "./wingman.js";
 import { PerfOverlay, perfRequested } from "./perf.js";
 import { LEVELS, MODES, QualityManager } from "./quality.js";
@@ -1125,7 +1127,8 @@ const REGIONS = [
     conditions: "Clear · 21°C · Wind 250° / 8 kt",
     heading: "The Hudson corridor",
     blurb: "Take off from Teterboro or Newark, or start over Lady Liberty, and follow the Hudson past the Manhattan skyline to the George Washington Bridge.",
-    scenic: { lat: 40.6892, lon: -74.0445, altitudeFt: 1100, heading: 8, place: "Statue of Liberty", line: "Over the Statue of Liberty with the Hudson and Manhattan ahead" },
+    // Start 1.2 km south and a little west, so the statue is ahead on the nose and not under the wing.
+    scenic: { lat: 40.6785, lon: -74.0465, altitudeFt: 1100, heading: 8, place: "Statue of Liberty", line: "South of the Statue of Liberty with the statue ahead and Manhattan beyond" },
   },
 ];
 
@@ -2313,8 +2316,10 @@ class FlightWorld {
     this.groundDetail = new GroundDetail();
     this.trees = new Trees(this);
     this.roads = new Roads(this);
+    this.traffic = new Traffic(this, this.roads);
     this.rivers = new Rivers(this);
     this.buildings = new Buildings(this);
+    this.cityGlow = new CityGlow(this);
     this.wingman = new Wingman(this, (id) => this.buildAircraft(AIRCRAFT[id]));
     this.recorder = new FlightRecorder();
     this.ghost = new GhostFlight(this, (id) => this.buildAircraft(AIRCRAFT[id]));
@@ -2562,6 +2567,8 @@ class FlightWorld {
       this.helipads.setLevel(this.nightLevel ?? 0);
       this.trees.setBlockers(airportData?.airports, this.helipads.pads);
       this.roads.load(asset(`/land/${region.id}-land.json`));
+      this.traffic.clear();
+      this.traffic.taxis = region.id === "new-york" ? 0.22 : 0.015;
       this.rivers.load(asset(`/land/${region.id}-land.json`));
       this.buildings.load(region, asset(`/land/${region.id}-land.json`));
       this.life.build(region, airportData?.airports ?? []);
@@ -4434,6 +4441,8 @@ class FlightWorld {
     this.trees.setLevel(level.trees ?? 1, level.treeReach ?? 1);
     this.buildings.setLevel({ reach: level.buildingReach ?? 400, keep: level.buildingKeep ?? 1 });
     this.roads.setLevel({ reach: level.roadReach ?? 500, marks: level.roadMarks ?? true, lamps: level.roadLamps ?? 1, cars: level.roadCars ?? 1 });
+    this.traffic.setLevel(level.roadCars ?? 1);
+    this.cityGlow.setLevel(level.nightLights ?? 1);
     this.rivers.setLevel({ reach: level.riverReach ?? 1500, banks: level.riverBanks ?? true });
     this.graphicsLevel = level;
     this.airports?.setClutter(level.apronClutter ?? true);
@@ -6340,8 +6349,10 @@ class FlightWorld {
     this.nyScenery.update(this.clock?.elapsedTime ?? performance.now() / 1000);
     this.trees.update(this.paused ? 0 : dt);
     this.roads.update(this.paused ? 0 : dt);
+    this.traffic.update(this.paused ? 0 : dt);
     this.rivers.update();
     this.buildings.update(this.paused ? 0 : dt);
+    this.cityGlow.update();
     if (this.wingman.active) {
       if (!this.running) this.wingman.end();
       else if (!this.paused) this.wingman.update(dt);

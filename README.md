@@ -1695,3 +1695,27 @@ Flying into a building, a skyline block, a bridge tower or the crown of the Empi
 - **Tolerance**: footprints are pulled in 1 m and tops lowered 1.2 m, so a wingtip grazing a wall or skimming a roof is not a crash. A slow, gentle arrival on a roof (under 20 kt and 3 m/s down, within 2 m of the roof) is a landing rather than a collision. Both numbers are `ROOF_*` constants in `main.js`.
 - **Not solid**: trees, bridge decks and cables, hand-built landmarks other than the above. Flying under a bridge stays safe.
 - **Pads and airports** are unaffected: buildings already keep clear of every helipad and airfield, and there are no rooftop helipads in the game. Ghosts, missions and the wingman do not collide.
+
+## Realism 7: living cities
+
+### Road traffic (`src/traffic.js`)
+
+Cars drive the road ribbons the roads module already built, so they sit on bridges and hills exactly as the asphalt does. Cosmetic only: no collision, and nothing reads them back.
+
+- **By day**: one InstancedMesh (body plus cabin, tinted per car; a taxi share in New York, a few long vans). Cars are drawn about twice true size, because a real 4.5 m car is a speck from 500 ft.
+- **At night**: the bodies fade out (night level 0.55 to 0.85) and each car becomes a white point at the nose and a red one at the tail, drawn additively. The lights come on from 0.08 to 0.45, so dusk shows both.
+- **Where**: only within about 3 km of the player and below about 3,000 ft above the ground. Above that the traffic is not simulated or drawn. Cars are recycled onto a random road as the player moves, weighted toward the roads near them.
+- **Mix**: motorways carry the most traffic and the fastest (about 85–110 km/h), then primaries, secondaries and finally local streets (sparse, 25–45 km/h). Driving on the right.
+- **Graphics**: High runs up to 360 cars, Medium about half, Low about 15% (the `roadCars` setting).
+- This replaces the old night-only highway dots in `roads.js`.
+
+### Night city lights
+
+- **Windows** (`buildings.js`): each building has an occupancy at night: about one in seven is dark, most show a scatter of windows, and offices and towers blaze brightest. Industrial sheds are dim. The window pattern itself already varies by wall material and by where in the texture each wall starts.
+- **Street lamps** (`roads.js`): each lamp now has a pool of warm light on the asphalt, so a street reads as a lit ribbon from above (not on Low).
+- **City haze** (`city-glow.js`): a soft warm additive sprite over every built-up kilometre near the player, strength from the number of buildings. Count follows the night-lights setting (High 140, Medium 84, Low 49).
+- All of it follows `world.nightLevel`, so it follows the time of day and the Light presets, and daytime is unchanged.
+
+### Scenic start
+
+The New York scenic start was directly over the Statue of Liberty. It is now 1.2 km south and a little west of it, heading 8°, so the statue is ahead on the nose with Manhattan beyond.
