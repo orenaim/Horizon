@@ -1521,6 +1521,15 @@ document.querySelector("#app").innerHTML = `
             contributors, licensed ODbL 1.0. The derived data in <code>public/land</code> stays under that licence.
           </dd>
 
+          <dt>Statue of Liberty</dt>
+          <dd>
+            <a href="https://sketchfab.com/3d-models/statue-of-liberty-84094e8d5e724b5c882cf576ca12e44e" target="_blank" rel="noopener">“Statue Of Liberty”</a>
+            by Gravity Jack, licensed
+            <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.
+            Adapted with new shading, torch lighting and distance detail, mounted on the pedestal and Fort Wood from
+            <a href="https://immersivemap.dev/models/9644/12322/statue-of-liberty/" target="_blank" rel="noopener">ImmersiveMap contributors</a> (CC0).
+          </dd>
+
           <dt>Cessna 172</dt>
           <dd>
             <a href="https://skfb.ly/pwATP" target="_blank" rel="noopener">“FREE Cessna 172SP”</a>

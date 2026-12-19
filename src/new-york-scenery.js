@@ -11,6 +11,7 @@ import {
   solid,
   tube,
 } from "./bay-scenery.js";
+import { Liberty } from "./liberty.js";
 import { BuildingTextures } from "./airport-buildings.js";
 
 /**
@@ -21,7 +22,7 @@ import { BuildingTextures } from "./airport-buildings.js";
  * and the Intrepid).
  *
  * Baked data is `scripts/build-ny-scenery.mjs` (© OpenStreetMap contributors,
- * ODbL): bridge axes and tall footprints. Everything else is procedural.
+ * ODbL): bridge axes and tall footprints. Liberty uses two local GLBs.
  * Heights of 60 m and under are the streamed town tiles' job (`buildings.js`).
  * One world unit is ten metres.
  */
@@ -45,8 +46,6 @@ const CROWNS = [
   { id: "chrysler", lat: 40.7516, lon: -73.9755, roofM: 244 },
   { id: "wtc", lat: 40.7127, lon: -74.0134, roofM: 417 },
 ];
-
-const COPPER_GREEN = 0x78ab9c;
 
 /** A window grid that matches the lit one, so the glow lands in the panes. */
 function windowTextures() {
@@ -102,6 +101,8 @@ export class NewYorkScenery extends BayScenery {
   }
 
   disposeGroup() {
+    this.liberty?.dispose();
+    this.liberty = null;
     super.disposeGroup();
     this.towerMaterial = null;
     this.windows?.map.dispose();
@@ -131,7 +132,8 @@ export class NewYorkScenery extends BayScenery {
     this.hangers(hang);
     this.buildSkyline();
     this.crowns(lamps);
-    this.liberty(lamps);
+    this.liberty = new Liberty(this, lamps);
+    this.group.add(this.liberty);
     this.smallPlaces(lamps);
     this.buildLamps(lamps);
   }
@@ -339,40 +341,6 @@ export class NewYorkScenery extends BayScenery {
     this.mesh(merge(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.55 }), "ny-crowns");
   }
 
-  // -- Lady Liberty ---------------------------------------------------------------
-
-  /** The statue is drawn half again too big: at 93 m it would be a speck from the Hudson. */
-  liberty(lamps) {
-    const S = 1.5;
-    const [x, z] = this.at(40.6892, -74.0445);
-    const base = Math.max(this.world.getTerrainHeight(x, z), 0.2) - 0.1;
-    const parts = [];
-    const stone = 0xbfb6a2;
-    const green = COPPER_GREEN;
-    const y = (metres) => base + metres * M * S;
-    // Fort Wood, the eleven-pointed star, as a low octagon of walls.
-    parts.push(solid(new THREE.CylinderGeometry(3.3 * S, 3.7 * S, 1.2 * S, 11), 0xa79d89, x, y(0.6), z));
-    parts.push(solid(new THREE.CylinderGeometry(2.5 * S, 3 * S, 0.8 * S, 11), 0x9c9380, x, y(1.4), z, 0, 0.2));
-    // The pedestal, 47 m, tapering.
-    parts.push(solid(new THREE.BoxGeometry(1, 1, 1), stone, x, y(8) + 2.35 * S, z, 0, 0.2, 0, 2.6 * S, 4.7 * S, 2.6 * S));
-    parts.push(solid(new THREE.BoxGeometry(1, 1, 1), stone, x, y(37), z, 0, 0.2, 0, 1.9 * S, 1.8 * S, 1.9 * S));
-    // The robe, the tablet, the head with its crown, the raised arm and the torch.
-    const feet = y(47);
-    parts.push(solid(new THREE.CylinderGeometry(0.85 * S, 1.2 * S, 2.4 * S, 10), green, x, feet + 1.2 * S, z));
-    parts.push(solid(new THREE.CylinderGeometry(0.65 * S, 0.85 * S, 1.2 * S, 10), green, x, feet + 3 * S, z));
-    parts.push(solid(new THREE.SphereGeometry(0.42 * S, 8, 6), green, x, feet + 3.9 * S, z));
-    for (let k = 0; k < 7; k += 1) {
-      const a = (k / 7) * Math.PI * 0.9 + Math.PI * 0.05;
-      parts.push(solid(new THREE.CylinderGeometry(0.02 * S, 0.04 * S, 0.5 * S, 3), green, x + Math.cos(a) * 0.4 * S, feet + 4.3 * S, z - Math.sin(a) * 0.4 * S, -Math.sin(a) * 0.5, 0, Math.cos(a) * 0.5));
-    }
-    parts.push(solid(new THREE.CylinderGeometry(0.1 * S, 0.14 * S, 2.3 * S, 6), green, x + 0.45 * S, feet + 4.5 * S, z, 0, 0, -0.12));
-    parts.push(solid(new THREE.CylinderGeometry(0.25 * S, 0.15 * S, 0.3 * S, 8), 0xd8b24a, x + 0.7 * S, feet + 5.8 * S, z));
-    parts.push(solid(new THREE.SphereGeometry(0.2 * S, 6, 5), 0xf2c94c, x + 0.7 * S, feet + 6.1 * S, z));
-    parts.push(solid(new THREE.BoxGeometry(1, 1, 1), green, x - 0.55 * S, feet + 2.6 * S, z, 0, 0, 0.2, 0.2 * S, 0.9 * S, 0.7 * S));
-    this.mesh(merge(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.1 }), "ny-liberty");
-    lamps.push([x + 0.7 * S, feet + 6.1 * S, z, 1, 0.78, 0.3, "lamp"]);
-  }
-
   // -- Small places ---------------------------------------------------------------
 
   smallPlaces(lamps) {
@@ -420,6 +388,7 @@ export class NewYorkScenery extends BayScenery {
 
   update(time) {
     super.update(time);
+    this.liberty?.update(this.world.camera, this.world.nightLevel ?? 0);
     if (this.towerMaterial) {
       const night = this.world.nightLevel ?? 0;
       this.towerMaterial.emissiveIntensity = night > 0.05 ? Math.min(1, night * 1.1) * 0.7 : 0;

@@ -315,11 +315,18 @@ axes to `public/scenery/new-york-scenery.json`, and `src/new-york-scenery.js`
 extrudes them as two merged meshes with a window facade whose panes are lit at night.
 It also builds the six bridges (Brooklyn, Manhattan, Williamsburg, Queensboro,
 George Washington, Verrazzano) from the real axes with published span and height
-figures, using the San Francisco bridge helpers; the Empire State, Chrysler and One
-World Trade crowns; the Statue of Liberty on Fort Wood (drawn 1.5 times true size so
-it reads from the Hudson); and small places: the Unisphere, the Little Red and
-Robbins Reef lighthouses, Yankee Stadium and the Intrepid. Central Park, Liberty
-and Governors Island are in the orthophoto rather than modelled.
+figures, using the San Francisco bridge helpers. Other landmarks include the
+Empire State, Chrysler and One World Trade crowns, the Unisphere, the Little Red
+and Robbins Reef lighthouses, Yankee Stadium and the Intrepid.
+
+**[Statue of Liberty](docs/new-york/liberty.jpg).** The [sculpture](docs/new-york/liberty-detail.jpg),
+pedestal and [Fort Wood](docs/new-york/liberty-aerial.jpg) share a pair of
+[credited models](public/models/CREDITS.md). The 5,196-triangle model loads
+with New York. Within 3.5 km, `src/liberty.js` starts loading the textured
+143,616-triangle model for passes inside 1.8 km. The monument retains the
+1.5× scale for visibility from the Hudson. At [dusk](docs/new-york/liberty-dusk.jpg)
+the floodlights come on and the flame brightens. The rest of Liberty Island,
+Central Park and Governors Island use the orthophoto.
 
 **Flying it.** Scenic air start over the Statue of Liberty heading up the Hudson;
 six missions (Hudson River tour, Skyscraper tour, KTEB to KJFK delivery, night
