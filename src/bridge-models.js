@@ -664,7 +664,41 @@ class BridgeModel {
   }
 }
 
+/** How far past a bridge's ends the approach road climbs or falls to meet the deck, in metres. */
+const APPROACH_M = 350;
+
 export class LandmarkBridges extends THREE.Group {
+  /**
+   * The height of the roadway at a world point, in world units, or null when the point is not
+   * on or just beside a bridge. On the deck it is the model's own deck height; on the approach
+   * it blends from the deck's end down to the ground, so a road meets the bridge instead of
+   * running underneath it.
+   */
+  deckAt(x, z) {
+    for (const { spec, route, close } of this.decks) {
+      const hit = route.project([x, z]);
+      const half = spec.width / 2 + 4;
+      if (hit.station > 1 && hit.station < route.total - 1) {
+        if (hit.distance <= half) return { y: close.height(hit.station) * SCALE + 0.02, on: true };
+        continue;
+      }
+      if (hit.distance > half + APPROACH_M) continue;
+      const end = hit.station <= 1 ? 0 : route.total;
+      const e = route.point(end, 0, 0);
+      const f = route.point(end === 0 ? 5 : end - 5, 0, 0);
+      const length = Math.hypot(e[0] - f[0], e[2] - f[2]) || 1;
+      const out = [(e[0] - f[0]) / length, (e[2] - f[2]) / length];
+      const q = [(x - route.origin[0]) / SCALE - e[0], (z - route.origin[1]) / SCALE - e[2]];
+      const along = q[0] * out[0] + q[1] * out[1];
+      const lateral = Math.abs(q[0] * out[1] - q[1] * out[0]);
+      if (along < 0 || along >= APPROACH_M || lateral > half) continue;
+      const t = THREE.MathUtils.smoothstep(along / APPROACH_M, 0, 1);
+      const top = close.height(end) * SCALE + 0.02;
+      return { y: THREE.MathUtils.lerp(top, this.scenery.ground(x, z) + 0.07, t), on: false };
+    }
+    return null;
+  }
+
   constructor(scenery, area, lamps) {
     super(); this.name = "landmark-bridges";
     this.textures = surfaceTextures();
@@ -677,6 +711,9 @@ export class LandmarkBridges extends THREE.Group {
       marking: make("Bridge road paint", .87, 0, null),
     };
     this.night = { value: 0 };
+    // What the road system needs to put its roadway and traffic on the deck.
+    this.decks = [];
+    this.scenery = scenery;
     // Architectural uplighting shares one uniform, with no light per tower.
     for (const mat of [this.materials.paint, this.materials.stone]) {
       mat.onBeforeCompile = shader => {
@@ -703,6 +740,7 @@ export class LandmarkBridges extends THREE.Group {
       model.userData = { spec, lengthM: route.total, towers: [], origin: route.origin };
       const close = new BridgeModel(spec, route, scenery, true);
       const near = close.build(lamps).finish(this.materials, "full");
+      this.decks.push({ spec, route, close });
       model.userData.towers = close.towers.map(s => close.p(s, 0, spec.height));
       const distant = new BridgeModel(spec, route, scenery, false);
       const far = distant.build(null).finish(this.materials, "distant");

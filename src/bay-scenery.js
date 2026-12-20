@@ -118,6 +118,8 @@ export class BayScenery {
     const lamps = [];
     this.bridges = new LandmarkBridges(this, "sf-bay", lamps);
     this.group.add(this.bridges);
+    // Roads built before the bridges existed are rebuilt on the decks.
+    this.world.roads?.rebuild();
     this.towers = new LandmarkTowers(this, "sf-bay", lamps);
     this.group.add(this.towers);
     this.alcatraz();

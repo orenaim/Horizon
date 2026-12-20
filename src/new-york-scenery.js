@@ -103,6 +103,8 @@ export class NewYorkScenery extends BayScenery {
     const lamps = [];
     this.bridges = new LandmarkBridges(this, "new-york", lamps);
     this.group.add(this.bridges);
+    // Roads built before the bridges existed are rebuilt on the decks.
+    this.world.roads?.rebuild();
     this.towers = new LandmarkTowers(this, "new-york", lamps);
     this.group.add(this.towers);
     this.buildSkyline();
