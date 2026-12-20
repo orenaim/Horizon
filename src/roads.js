@@ -264,18 +264,31 @@ export class Roads {
         // On a landmark bridge the model's own deck sets the height (and draws the roadway),
         // so the road and its traffic ride on it rather than on a floor beneath it.
         let onModel = 0;
-        const deck = out.map(([x, z], i) => {
+        const open = (k) => !models[k] && (world.waterAt?.(out[k][0], out[k][1]) != null || world.getTerrainHeight(out[k][0], out[k][1]) < 0.2);
+        // The mapped bridge can run on past the model's ends: over open water nothing holds it up,
+        // so those stretches are dropped; over land it settles onto the ground.
+        const segments = [[]];
+        out.forEach(([x, z], i) => {
           const model = follows ? models[i] : null;
           if (model) {
             if (model.on) onModel += 1;
-            return [x, model.y, z];
+            segments.at(-1).push([x, model.y, z]);
+            return;
+          }
+          if (follows) {
+            if (open(i)) {
+              if (segments.at(-1).length) segments.push([]);
+            } else segments.at(-1).push([x, world.getTerrainHeight(x, z) + LIFT, z]);
+            return;
           }
           const t = i / Math.max(1, out.length - 1);
           const ramp = Math.min(1, Math.min(t, 1 - t) * 8);
           const level = THREE.MathUtils.lerp(hA, hB, t);
-          return [x, Math.max(level + LIFT, THREE.MathUtils.lerp(level + LIFT, clearance, ramp)), z];
+          segments.at(-1).push([x, Math.max(level + LIFT, THREE.MathUtils.lerp(level + LIFT, clearance, ramp)), z]);
         });
-        if (deck.some(([x, , z]) => own(x, z))) decks.push({ points: deck, cls: line.c, width: WIDTH[line.c] * 1.1, colour: COLOUR[line.c].clone().lerp(new THREE.Color(0x8a8d90), 0.35), drop: 0.18, hidden: onModel > deck.length * 0.5 });
+        for (const kept of segments) {
+          if (kept.length > 1 && kept.some(([x, , z]) => own(x, z))) decks.push({ points: kept, cls: line.c, width: WIDTH[line.c] * 1.1, colour: COLOUR[line.c].clone().lerp(new THREE.Color(0x8a8d90), 0.35), drop: 0.18, hidden: follows && onModel > out.length * 0.5 });
+        }
         continue;
       }
       // Break the line wherever it would cross water or airport ground.

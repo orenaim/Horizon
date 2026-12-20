@@ -691,7 +691,8 @@ export class LandmarkBridges extends THREE.Group {
       const q = [(x - route.origin[0]) / SCALE - e[0], (z - route.origin[1]) / SCALE - e[2]];
       const along = q[0] * out[0] + q[1] * out[1];
       const lateral = Math.abs(q[0] * out[1] - q[1] * out[0]);
-      if (along < 0 || along >= APPROACH_M || lateral > half) continue;
+      // A cone rather than a strip: the road bends away from the straight line of the deck.
+      if (along < 0 || along >= APPROACH_M || lateral > half + along * 0.3) continue;
       const t = THREE.MathUtils.smoothstep(along / APPROACH_M, 0, 1);
       const top = close.height(end) * SCALE + 0.02;
       return { y: THREE.MathUtils.lerp(top, this.scenery.ground(x, z) + 0.07, t), on: false };
