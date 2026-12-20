@@ -155,6 +155,7 @@ export class Roads {
   /** Throws away what is drawn so the next frames rebuild it, keeping the loaded lines. */
   rebuild() {
     this.lastAt.set(1e9, 0, 1e9);
+    this.generation = (this.generation ?? 0) + 1;
     for (const tile of this.tiles.values()) this.dropTile(tile, true);
   }
 
@@ -245,6 +246,10 @@ export class Roads {
         for (let s = 0; s < steps; s += 1) out.push([ax + ((bx - ax) * s) / steps, az + ((bz - az) * s) / steps]);
       }
       out.push(pts[pts.length - 1]);
+      // A road that runs along a landmark bridge (its deck or approach) takes the model's height.
+      // A street that only crosses under it, or a bridge of another road, keeps its own.
+      const models = out.map(([x, z]) => world.bridgeDeckAt?.(x, z) ?? null);
+      const follows = models.filter(Boolean).length >= 8;
       if (line.bridge) {
         // A deck at a steady grade between the two ends, standing clear of the water.
         const [ax, az] = out[0];
@@ -260,7 +265,7 @@ export class Roads {
         // so the road and its traffic ride on it rather than on a floor beneath it.
         let onModel = 0;
         const deck = out.map(([x, z], i) => {
-          const model = world.bridgeDeckAt?.(x, z);
+          const model = follows ? models[i] : null;
           if (model) {
             if (model.on) onModel += 1;
             return [x, model.y, z];
@@ -310,7 +315,8 @@ export class Roads {
           flush();
           continue;
         }
-        run.push([x, world.bridgeDeckAt?.(x, z)?.y ?? world.getTerrainHeight(x, z) + LIFT, z]);
+        const model = follows ? models[i] : null;
+        run.push([x, model ? model.y : world.getTerrainHeight(x, z) + LIFT, z]);
       }
       flush();
       void wet;
