@@ -35,6 +35,10 @@ import {
 //   rescue:   { start: {pad} | {lat, lon, agl, heading}, stages: [{kind: "hover", name, lat, lon,
 //               holdSec, radiusM} | {kind: "land", name, pad, loadSec}], parSec, brief, arrival }
 //               A helicopter mission: hover over a spot for the winch, or land on a named helipad.
+//   engineout: { start: {lat, lon, altitudeFt (above ground), heading}, failSec: [earliest, latest] (omit for
+//               an aircraft that is always engine-out), sites: [{code, runway} | {name, kind, lat, lon}], brief }
+//               Emergency training: the engine quits at a moment the game picks inside the window, and the
+//               goal is to choose a site and put the aircraft down survivably.
 // `rank` is the ladder tier (1 Private, 2 Commercial, 3 Captain, 4 Ace): a recommendation, never a lock.
 // `aircraft` is an AIRCRAFT id and `light` a Light preset id. `weather` is
 // optional (a Weather preset id, clear when absent) and `windFrom` turns its
@@ -631,6 +635,121 @@ export const MISSIONS = [
     route: ["Statue of Liberty", "One World Trade Center", "Intrepid", "George Washington Bridge"],
     formation: { loose: 350, tight: 200, looseShare: 0.6, tightShare: 0.5 },
   },
+  // -------------------------------------------------------------------------
+  // Emergency training: the engine quits and you choose where to land.
+  // -------------------------------------------------------------------------
+  {
+    id: "eo-kalaeloa",
+    rank: 1,
+    area: "hawaii",
+    type: "engineout",
+    title: "Engine out: runway in reach",
+    pitch: "Training: the engine quits over the Ewa plain. Fly best glide and work out which runway you can make.",
+    aircraft: "c172",
+    light: "midday",
+    start: { lat: 21.325, lon: -158.035, altitudeFt: 3000, heading: 250 },
+    failSec: [25, 50],
+    sites: [{ code: "PHJR", runway: "04R" }],
+    brief: "Training flight. When the engine quits: pitch for best glide, pick one site, and commit to it.",
+  },
+  {
+    id: "eo-wahiawa-field",
+    rank: 1,
+    area: "hawaii",
+    type: "engineout",
+    title: "Engine out: no airport, only fields",
+    pitch: "Training: the engine quits over central Oahu with no runway in range. Choose a field and land straight in.",
+    aircraft: "c172",
+    light: "morning",
+    start: { lat: 21.515, lon: -158.03, altitudeFt: 2500, heading: 180 },
+    failSec: [20, 45],
+    sites: [{ name: "The open field", kind: "field", lat: 21.4879, lon: -158.0329 }],
+    brief: "No runway is within glide. Pick the longest open ground, line up into the wind and keep the speed up until the flare.",
+  },
+  {
+    id: "eo-dillingham-turbo",
+    rank: 2,
+    area: "hawaii",
+    type: "engineout",
+    title: "Engine out: turboprop on the north shore",
+    pitch: "Training: a fast aircraft glides a long way, but only if you hold the speed. Make Dillingham from 4,000 ft.",
+    aircraft: "tbm",
+    light: "default",
+    start: { lat: 21.6, lon: -158.15, altitudeFt: 4000, heading: 260 },
+    failSec: [25, 50],
+    sites: [{ code: "PHDH", runway: "08" }],
+    brief: "Hold best glide, then plan a downwind and base. The turbine spools down quickly, so do not wait for it.",
+  },
+  {
+    id: "eo-teton-valley",
+    rank: 2,
+    area: "grand-teton",
+    type: "engineout",
+    title: "Engine out: Jackson Hole valley",
+    pitch: "Training: the engine quits over the valley floor. One runway is in range, and so is open sagebrush.",
+    aircraft: "tbm",
+    light: "midday",
+    start: { lat: 43.7, lon: -110.75, altitudeFt: 4000, heading: 180 },
+    failSec: [25, 50],
+    sites: [{ code: "KJAC", runway: "19" }, { name: "The sagebrush flat", kind: "field", lat: 43.6425, lon: -110.7922 }],
+    brief: "A runway is the best surface, but only if you can reach it with energy to spare. Otherwise take the open ground.",
+  },
+  {
+    id: "eo-tahoe-climbout",
+    rank: 2,
+    area: "tahoe",
+    type: "engineout",
+    title: "Engine out: low after takeoff",
+    pitch: "Training: the engine quits just after takeoff. Turning back is the trap. Learn to land straight ahead.",
+    aircraft: "c172",
+    light: "morning",
+    start: { lat: 38.905, lon: -119.9953, altitudeFt: 700, heading: 0 },
+    failSec: [3, 7],
+    sites: [{ name: "The meadow ahead", kind: "field", lat: 38.917, lon: -119.9898 }],
+    trap: true,
+    brief: "Below about 1,000 ft there is not enough height to turn back. Lower the nose, then choose a spot within thirty degrees of straight ahead.",
+  },
+  {
+    id: "eo-moab-mesa",
+    rank: 2,
+    area: "moab",
+    type: "engineout",
+    title: "Engine out: canyon country",
+    pitch: "Training: the engine quits over broken desert. The runway is close, but the ground between is rough.",
+    aircraft: "c172",
+    light: "golden",
+    start: { lat: 38.71, lon: -109.7, altitudeFt: 3500, heading: 320 },
+    failSec: [25, 55],
+    sites: [{ code: "KCNY", runway: "03" }],
+    brief: "Keep the glide steady and avoid the ridges. If the runway is out of reach, a flat dry wash is better than rock.",
+  },
+  {
+    id: "eo-redwood-city",
+    rank: 3,
+    area: "sf-bay",
+    type: "engineout",
+    title: "Engine out: hills and a bay",
+    pitch: "Training: the engine quits west of the bay with water on one side and hills on the other. Choose your ground.",
+    aircraft: "c172",
+    light: "midday",
+    start: { lat: 37.48, lon: -122.28, altitudeFt: 3000, heading: 90 },
+    failSec: [25, 50],
+    sites: [{ code: "KSQL", runway: "30" }],
+    brief: "Water and buildings are not landing sites. Keep the runway in range, or head for the open ground beside it.",
+  },
+  {
+    id: "eo-glider-spot",
+    rank: 2,
+    area: "tahoe",
+    type: "engineout",
+    title: "Dead stick: the spot landing",
+    pitch: "Training: a glider is always engine-out. Judge your height and land on the runway with the airbrakes.",
+    aircraft: "glider",
+    light: "midday",
+    start: { lat: 39.3, lon: -120.075, altitudeFt: 3000, heading: 290 },
+    sites: [{ code: "KTRK", runway: "20" }],
+    brief: "No engine to save you. Hold your best glide, fly a pattern, and use the airbrakes to place the touchdown.",
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -1110,7 +1229,139 @@ class FollowGoal {
   }
 }
 
-const GOALS = { tour: TourGoal, delivery: DeliveryGoal, soar: SoarGoal, rescue: RescueGoal, follow: FollowGoal };
+
+/**
+ * Emergency training: engine out. The engine quits at a moment inside the
+ * mission's window (seeded for the daily flight), and the goal is to choose a
+ * site and put the aircraft down survivably. Stars: walked away, came down on a
+ * runway or one of the named sites, and a gentle touchdown.
+ */
+const GLIDE_MARGIN = 0.8;
+
+/** A repeatable roll in [0, 1) from a text seed, so a date always gives the same failure time. */
+function seedRoll(text) {
+  let h = 1779033703 ^ text.length;
+  for (let i = 0; i < text.length; i += 1) {
+    h = Math.imul(h ^ text.charCodeAt(i), 3432918353);
+    h = (h << 13) | (h >>> 19);
+  }
+  h = Math.imul(h ^ (h >>> 16), 2246822507);
+  h = Math.imul(h ^ (h >>> 13), 3266489909);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+const SITE_RADIUS_M = 600;
+const GENTLE_FPM = 300;
+
+class EngineOutGoal {
+  constructor({ failSec, noFail, failEngine, sites, glide, assist, flatAt, brief, trap, daily, seed }) {
+    this.noFail = noFail || !failSec;
+    this.failEngine = failEngine;
+    this.sites = sites;
+    this.glide = glide;
+    this.assist = assist;
+    this.flatAt = flatAt;
+    this.brief = brief;
+    this.trap = trap;
+    const roll = daily ? seedRoll(String(seed)) : Math.random();
+    this.failAt = this.noFail ? 0 : failSec[0] + roll * (failSec[1] - failSec[0]);
+    this.failedAt = null;
+    this.settled = 0;
+  }
+
+  rewound(flight) {
+    // A rewind to before the failure plays the moment again a little later.
+    if (this.failedAt != null && !this.noFail && flight.engineRunning) {
+      this.failedAt = null;
+      this.failAt = flight.elapsed + 3;
+    }
+    this.settled = 0;
+  }
+
+  /** The nearest site the aircraft can reach from its height, else the nearest of all. */
+  pick(flight) {
+    const rangeM = (flight.agl / FEET_PER_METRE) * this.glide.ratio * GLIDE_MARGIN;
+    let best = null;
+    for (const site of this.sites) {
+      const metres = Math.hypot(flight.x - site.x, flight.z - site.z) * METRES_PER_UNIT;
+      const reachable = metres <= rangeM;
+      if (!best || (reachable && !best.reachable) || (reachable === best.reachable && metres < best.metres)) {
+        best = { site, metres, reachable };
+      }
+    }
+    return best ? { ...best, rangeM } : null;
+  }
+
+  update(dt, flight) {
+    const keys = controlNames();
+    if (this.failedAt == null) {
+      if (flight.elapsed >= this.failAt) {
+        this.failedAt = flight.elapsed;
+        this.failEngine?.();
+      } else {
+        return {
+          line: flight.elapsed < 12 ? this.brief : "Keep flying normally. Check your fuel, your engine gauges and your options.",
+          label: "Emergency training",
+          value: `${Math.round(flight.agl).toLocaleString("en-US")} ft`,
+          progress: 0,
+        };
+      }
+    }
+
+    const td = flight.touchdown?.t >= this.failedAt ? flight.touchdown : null;
+    if (td) {
+      this.settled = flight.airborne ? 0 : this.settled + dt;
+      if (this.settled >= 3) {
+        const near = this.sites.some((site) => Math.hypot(td.x - site.x, td.z - site.z) * METRES_PER_UNIT < SITE_RADIUS_M);
+        const prepared = td.onPavement || near || Boolean(this.flatAt?.(td.x, td.z));
+        const gentle = td.sinkFpm < GENTLE_FPM;
+        const stars = [true, prepared, gentle];
+        const surface = td.onPavement ? "a runway" : near ? "the site you chose" : prepared ? "flat open ground" : "rough ground";
+        const bits = [
+          `Touchdown at ${feet(Math.round(td.sinkFpm / 10) * 10)} ft/min on ${surface}.`,
+          prepared ? "A runway or flat open ground: the easiest place to stop." : "Rough ground works, but a runway or a flat field is the safer choice.",
+          gentle ? "A gentle touchdown." : `Aim for under ${GENTLE_FPM} ft/min: hold the speed, then flare late and smoothly.`,
+        ];
+        return { pass: true, stars, detail: `You walked away. ${bits.join(" ")}` };
+      }
+      return {
+        line: "Down. Hold it straight and let it roll out.",
+        label: "Rolling out",
+        value: `${Math.round(flight.speed)} kt`,
+        progress: this.settled / 3,
+      };
+    }
+
+    const assist = this.assist?.() ?? false;
+    const pick = this.sites.length ? this.pick(flight) : null;
+    const best = this.glide.bestKt;
+    const speed = flight.speed > best + 10 ? "fast" : flight.speed < best - 8 ? "slow" : "good";
+    let line;
+    if (this.trap && flight.agl < 1000) {
+      line = `Low. Do not turn back. Nose down to ${best} kt and land within thirty degrees of straight ahead.`;
+    } else if (flight.agl < 60) {
+      line = `Flare. Ease the nose up (${keys.back}) and hold it off.`;
+    } else if (speed !== "good") {
+      line = `Pitch for best glide, ${best} kt. ${speed === "fast" ? "Ease the nose up" : "Lower the nose"}.`;
+    } else if (pick) {
+      line = pick.reachable
+        ? `Best glide, ${best} kt. ${pick.site.name} is in reach. Plan your approach and commit.`
+        : `Best glide, ${best} kt. ${pick.site.name} is out of reach: choose open ground ahead.`;
+    } else {
+      line = `Best glide, ${best} kt. Choose the longest, flattest ground ahead and commit.`;
+    }
+    const near = pick && assist;
+    return {
+      line,
+      label: near ? `${pick.site.name}${pick.reachable ? "" : " · out of reach"}` : "Engine out",
+      value: near ? `${(pick.metres / 1000).toFixed(1)} km` : `${Math.round(flight.agl).toLocaleString("en-US")} ft`,
+      progress: Math.max(0, Math.min(1, 1 - flight.agl / (this.startAgl ??= Math.max(flight.agl, 1)))),
+      marker: near && pick.reachable ? { x: pick.site.x, z: pick.site.z } : null,
+      coach: assist ? { speed, prompt: pick ? (pick.reachable ? "In glide range" : "Out of range · pick a field") : null } : null,
+    };
+  }
+}
+
+const GOALS = { tour: TourGoal, delivery: DeliveryGoal, soar: SoarGoal, rescue: RescueGoal, follow: FollowGoal, engineout: EngineOutGoal };
 
 // ---------------------------------------------------------------------------
 // Runtime
@@ -1187,6 +1438,7 @@ export class MissionRunner {
       outcome: impact.outcome,
       sinkFpm: impact.normalSpeed * FPM_PER_MPS,
       onPavement: impact.surface === "pavement",
+      surface: impact.surface,
       x: position.x,
       z: position.z,
       t: this.elapsed,
@@ -1257,6 +1509,7 @@ export class MissionRunner {
       heading: wrap360(state.heading * degrees),
       bank: state.roll * degrees,
       throttle: state.throttle,
+      engineRunning: state.engineRunning,
       airborne: this.world.airborne,
       altFt: state.position.y * FEET_PER_UNIT,
       lift: this.world.liftNow ?? 0,

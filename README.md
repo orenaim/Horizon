@@ -118,6 +118,23 @@ delivery, and an Icon A5 bush strip among them).
   centreline, under 300 ft/min (2), within par time (3). A landing at the
   wrong field, or a hard one, is a retry rather than a star. The final-approach
   cue from lesson 5 appears within 6 km of the destination.
+- **Emergency training** (`type: "engineout"`, listed under its own heading on the
+  Missions screen) puts you at 700 to 4,000 ft above the ground on a scripted
+  scenario. At a moment the game picks inside the mission's window (seeded when a
+  daily flight uses one) the engine quits: the sound winds down through the usual
+  engine-off path, the propeller windmills, the fuel gauge goes red and an "Engine
+  failure" caption appears. The goal is to pick a landing site and put the aircraft
+  down. Eight scenarios on the C172 and the TBM cover a runway in reach, only
+  fields, a runway you can only just make, rough country, and a low "turn back"
+  trap right after takeoff; a glider variant is always engine-out and asks for a
+  spot landing. The coaching line gives best-glide speed (80 kt C172, 105 kt TBM,
+  55 kt glider, taken from each aircraft's own drag model, so they differ from the
+  real aircraft's handbook numbers). With **Landing assist** on, the strip also
+  names the nearest reachable site and its distance (glide range is height times the
+  glide ratio, with a 20% margin), the Nav map marks it, and a speed chip shows
+  fast, good or slow against best glide. Stars: walked away (1), came down on a
+  runway or flat open ground (2), touchdown under 300 ft/min (3). A crash shows the
+  usual crash panel with its cause.
 
 Finishing shows a result card in the flight-school style: stars with what earned
 them, your time and best, and Next mission / Fly again / Free flight from here.

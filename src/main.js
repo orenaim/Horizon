@@ -1308,14 +1308,12 @@ document.querySelector("#app").innerHTML = `
             </label>
             <p class="recommended-row" id="recommendedRow"></p>
             <div class="lesson-list">
-              ${RANKS.slice(1).map((rank, tier) => {
-                const group = MISSIONS.filter((mission) => mission.rank === tier + 1);
-                if (!group.length) return "";
-                return `<p class="tier-label"><span>${rank.name} tier</span></p>${group.map((mission) => `
+              ${(() => {
+                const row = (mission) => `
                 <label class="choice">
                   <input type="radio" name="mission" value="${mission.id}" ${MISSIONS.indexOf(mission) === 0 ? "checked" : ""} />
                   <span class="lesson-option mission-option">
-                    <span class="lesson-number" aria-hidden="true">${{ tour: "◎", delivery: "▲", soar: "↗", rescue: "✚", follow: "⇉" }[mission.type]}</span>
+                    <span class="lesson-number" aria-hidden="true">${{ tour: "◎", delivery: "▲", soar: "↗", rescue: "✚", follow: "⇉", engineout: "!" }[mission.type]}</span>
                     <span class="lesson-copy">
                       <strong class="lesson-title">${mission.title}<span class="mission-chip" data-mission-chip="${mission.id}" hidden>Recommended next</span></strong>
                       <span class="lesson-summary">${mission.pitch}</span>
@@ -1324,8 +1322,14 @@ document.querySelector("#app").innerHTML = `
                     </span>
                     <span class="lesson-status mission-stars" data-mission-stars="${mission.id}"></span>
                   </span>
-                </label>`).join("")}`;
-              }).join("")}
+                </label>`;
+                const tiers = RANKS.slice(1).map((rank, tier) => {
+                  const group = MISSIONS.filter((mission) => mission.type !== "engineout" && mission.rank === tier + 1);
+                  return group.length ? `<p class="tier-label"><span>${rank.name} tier</span></p>${group.map(row).join("")}` : "";
+                });
+                const drills = MISSIONS.filter((mission) => mission.type === "engineout");
+                return [...tiers, drills.length ? `<p class="tier-label"><span>Emergency training</span></p>${drills.map(row).join("")}` : ""].join("");
+              })()}
             </div>
           </fieldset>
 
@@ -4711,6 +4715,7 @@ class FlightWorld {
     this.state.velocity = airStart ? AIRCRAFT[this.aircraftId].takeoff * 0.55 : 0;
     this.state.fuel = spec.fuelCapacity * this.startFuelFraction;
     this.state.engineRunning = this.state.fuel > 0;
+    this.state.engineFailed = false;
     this.state.throttle = airStart && this.state.engineRunning ? 0.68 : 0;
     this.state.gear = spec.code === "C172" || spec.fixedGear || !airStart;
     // Start with the undercarriage already where the switch says, rather than
@@ -5412,6 +5417,9 @@ class FlightWorld {
       if (controls.slatR) controls.slatR.rotation.x = -flapAngle * 0.75;
       if (controls.propeller && this.state.engineRunning) {
         controls.propeller.rotation.z += dt * (12 + this.state.throttle * 95);
+      } else if (controls.propeller && this.state.engineFailed) {
+        // A dead engine's propeller windmills in the airstream, slower as the speed falls.
+        controls.propeller.rotation.z += dt * this.state.velocity * 0.3;
       }
       if (controls.yokeL) controls.yokeL.rotation.z = this.state.roll * 0.72;
       if (controls.yokeR) controls.yokeR.rotation.z = this.state.roll * 0.72;
@@ -8036,7 +8044,15 @@ function updateSchoolLaunch() {
   document.querySelector("#launchLabel").textContent = ready
     ? `Start lesson ${selectedLesson().number}`
     : "Loading Honolulu…";
+  updateContinueLesson();
+  if (ready && pendingContinue === "lesson") {
+    pendingContinue = null;
+    startLesson(selectedLesson());
+  }
 }
+
+/** A Continue pressed while its scenery was still loading; it starts once the area is ready. */
+let pendingContinue = null;
 
 /** One shortcut above the school list: the next lesson in order, started directly. */
 function updateContinueLesson() {
@@ -8045,10 +8061,13 @@ function updateContinueLesson() {
   const finished = required.every(({ id }) => school.passed(id));
   const next = school.nextUp();
   const started = required.some(({ id }) => school.passed(id));
+  const ready = activeRegion().id === "hawaii" && schoolAirportIndex() !== -1;
   button.dataset.replay = String(finished);
+  // A lesson cannot start until Honolulu has loaded; say so rather than doing nothing.
   button.textContent = finished
     ? "Replay a lesson"
-    : `${started ? "Continue" : "Start"}: Lesson ${next.number} – ${next.title}`;
+    : !ready ? "Loading Honolulu…"
+      : `${started ? "Continue" : "Start"}: Lesson ${next.number} – ${next.title}`;
   button.title = button.textContent;
 }
 
@@ -8058,8 +8077,11 @@ function updateContinueMission() {
   const next = career.recommended() ?? missions.nextUp();
   const started = MISSIONS.some(({ id }) => missions.done(id));
   const replay = finished && !career.recommended();
+  const ready = missionReady(next);
   button.dataset.replay = String(replay);
-  button.textContent = replay ? "Replay a mission" : `${started ? "Continue" : "Start"}: ${next.title}`;
+  button.textContent = replay ? "Replay a mission"
+    : !ready ? `Loading ${REGIONS.find(({ id }) => id === next.area).name}…`
+      : `${started ? "Continue" : "Start"}: ${next.title}`;
   button.title = button.textContent;
 }
 
@@ -8072,7 +8094,9 @@ document.querySelector("#continueLesson").addEventListener("click", (event) => {
   }
   const input = document.querySelector(`input[name="lesson"][value="${lesson.id}"]`);
   if (input) input.checked = true;
+  // Still loading: start the moment Honolulu is ready.
   if (!document.querySelector("#launchButton").disabled) startLesson(lesson);
+  else pendingContinue = "lesson";
 });
 
 document.querySelector("#continueMission").addEventListener("click", (event) => {
@@ -8087,7 +8111,9 @@ document.querySelector("#continueMission").addEventListener("click", (event) => 
     input.checked = true;
     input.dispatchEvent(new Event("change", { bubbles: true }));
   }
+  // Another area, or still loading: start the moment the scenery is ready.
   if (!document.querySelector("#launchButton").disabled) startMission(selectedMission());
+  else pendingContinue = "mission";
 });
 
 function refreshLessonList({ pickNext = false } = {}) {
@@ -8125,6 +8151,7 @@ for (const input of document.querySelectorAll('input[name="light"]')) {
 
 function setMode(next) {
   mode = next;
+  pendingContinue = null;
   syncLight();
   const schoolMode = mode === "school";
   const missionMode = mode === "missions";
@@ -8706,11 +8733,12 @@ function missionField(spec) {
   return { ...found, end };
 }
 
-const missionNoun = (mission) => ({ tour: "tour", delivery: "delivery", soar: "soaring flight", rescue: "rescue", follow: "formation flight" })[mission.type];
+const missionNoun = (mission) => ({ tour: "tour", delivery: "delivery", soar: "soaring flight", rescue: "rescue", follow: "formation flight", engineout: "emergency drill" })[mission.type];
 
 function missionReady(mission) {
   if (activeRegion().id !== mission.area || !activeRegion().built || !world.terrainMetadata) return false;
   if (mission.type === "tour" || mission.type === "soar" || mission.type === "follow") return true;
+  if (mission.type === "engineout") return mission.sites.filter((site) => site.code).every((site) => missionField(site));
   if (mission.type === "rescue") {
     const pads = world.helipads;
     const needed = [mission.start.pad, ...mission.stages.map((stage) => stage.pad)].filter(Boolean);
@@ -8726,6 +8754,12 @@ function updateMissionLaunch() {
   document.querySelector("#launchLabel").textContent = ready
     ? `Start ${missionNoun(mission)}`
     : `Loading ${REGIONS.find(({ id }) => id === mission.area).name}…`;
+  updateContinueMission();
+  if (ready && pendingContinue === "mission") {
+    pendingContinue = null;
+    startMission(mission);
+    return;
+  }
   const code = document.querySelector("#airportCode");
   const name = document.querySelector("#airportName");
   if (mission.type === "delivery") {
@@ -8734,6 +8768,9 @@ function updateMissionLaunch() {
   } else if (mission.type === "rescue") {
     code.textContent = mission.start.pad ? `Helipad · ${mission.start.pad}` : `Hover start · ${REGIONS.find(({ id }) => id === mission.area)?.place ?? "air"}`;
     name.textContent = `${mission.stages.length} stages · ${mission.stages.at(-1).name}`;
+  } else if (mission.type === "engineout") {
+    code.textContent = `Emergency training · ${AIRCRAFT[mission.aircraft].name}`;
+    name.textContent = mission.failSec ? "The engine quits without warning" : "No engine: spot landing";
   } else if (mission.type === "soar") {
     code.textContent = `Soaring start · ${AIRCRAFT[mission.aircraft].name}`;
     name.textContent = mission.aloftSec ? "Stay aloft, no engine" : mission.targetAltFt || mission.climbFt ? "Climb on thermals" : `Glide to ${mission.target}`;
@@ -8832,6 +8869,22 @@ function leadFlight(mission, aircraftId) {
   return world.wingman.formPose();
 }
 
+/** Best-glide speed (knots) and glide ratio, for the engine-out coaching and the reachable-site cue. */
+const GLIDE = {
+  // Worked out from each aircraft's own drag model, so the hint is the speed that really glides furthest here.
+  c172: { bestKt: 80, ratio: 9 },
+  tbm: { bestKt: 105, ratio: 11 },
+  glider: { bestKt: 55, ratio: 27 },
+};
+
+/** The engine quits: it winds down through the usual engine-off path, the prop windmills, and a calm caption says so. */
+function failEngine() {
+  world.state.engineRunning = false;
+  world.state.engineFailed = true;
+  world.state.throttle = 0;
+  showToast("Engine failure");
+}
+
 function startMission(mission, options = {}) {
   if (!missionReady(mission)) return;
   world.wingman.end();
@@ -8872,6 +8925,48 @@ function startMission(mission, options = {}) {
     if (destination && mission.start.mode === "fixed") pose.heading = (Math.atan2(destination.x - pose.x, -(destination.z - pose.z)) * 180 / Math.PI + 360) % 360;
     world.startTrimmed(0, pose, 1);
     setup = { destination, targetName: mission.target, targetSpeed };
+  } else if (mission.type === "engineout") {
+    const spot = landmarkToWorld(world.terrainMetadata, mission.start);
+    const glide = GLIDE[aircraftId];
+    const sites = mission.sites.map((site) => {
+      if (site.code) {
+        const field = missionField(site);
+        return { name: `${field.airport.code} runway ${site.runway}`, x: field.end.position.x, z: field.end.position.z };
+      }
+      const at = landmarkToWorld(world.terrainMetadata, site);
+      return { name: site.name, x: at.x, z: at.z };
+    });
+    world.startTrimmed(0, {
+      x: spot.x,
+      z: spot.z,
+      y: world.getTerrainHeight(spot.x, spot.z) + mission.start.altitudeFt / FEET_PER_UNIT,
+      heading: mission.start.heading,
+      speed: glide.bestKt + 15,
+    }, 1);
+    setup = {
+      targetSpeed,
+      sites,
+      glide,
+      noFail: !mission.failSec,
+      failEngine: mission.failSec ? () => failEngine() : null,
+      assist: () => landingAssist,
+      // Flat enough to land on: little relief within a couple of hundred metres, and not water.
+      flatAt: (x, z) => {
+        if (world.surfaceAt(x, z) === "water") return false;
+        let low = Infinity;
+        let high = -Infinity;
+        for (let i = 0; i < 8; i += 1) {
+          const angle = (i / 8) * Math.PI * 2;
+          for (const ring of [8, 16]) {
+            const h = world.getTerrainHeight(x + Math.cos(angle) * ring, z + Math.sin(angle) * ring);
+            low = Math.min(low, h);
+            high = Math.max(high, h);
+          }
+        }
+        return high - low < 0.6;
+      },
+      seed: `${mission.id}:${mission.date ?? ""}`,
+    };
   } else if (mission.type === "rescue") {
     const pads = world.helipads;
     const stages = mission.stages.map((stage) => {
@@ -8947,7 +9042,7 @@ function startMission(mission, options = {}) {
   if (mission.daily) missions.kicker.textContent = `Today's flight · ${mission.title}`;
   updatePauseLabels();
   chooseChallenge(mission, options.challenge);
-  enterFlight(aircraftId, { tour: "TOUR", delivery: "DELIVERY", soar: "SOARING", rescue: "RESCUE", follow: "WINGMAN" }[mission.type], mission.brief && (mission.type === "soar" || mission.type === "rescue") ? mission.brief : undefined);
+  enterFlight(aircraftId, { tour: "TOUR", delivery: "DELIVERY", soar: "SOARING", rescue: "RESCUE", follow: "WINGMAN", engineout: "EMERGENCY" }[mission.type], mission.brief && (mission.type === "soar" || mission.type === "rescue" || mission.type === "engineout") ? mission.brief : undefined);
   syncLight();
 }
 
@@ -8964,6 +9059,8 @@ function showMissionPassed(mission, { time, best, newBest, stars, count, detail 
   const next = mission.daily ? null : MISSIONS[MISSIONS.indexOf(mission) + 1];
   const labels = mission.type === "follow"
     ? ["Flew the line with the lead", `Within ${mission.formation.loose} m for ${Math.round(mission.formation.looseShare * 100)}% of it`, `Within ${mission.formation.tight} m for ${Math.round(mission.formation.tightShare * 100)}% of it`]
+    : mission.type === "engineout"
+    ? ["Walked away", "Landed on a runway or flat open ground", "Gentle touchdown"]
     : mission.type === "tour"
     ? ["Finished the tour", "Within par time", "Kept clear of the terrain"]
     : mission.type === "rescue"
@@ -8991,7 +9088,7 @@ function showMissionPassed(mission, { time, best, newBest, stars, count, detail 
   const race = ghostComparison(mission, time, count);
   rememberBest(mission, time, count);
   openLessonCard({
-    kicker: `${mission.daily ? "Today's flight" : { tour: "Tour", delivery: "Delivery", soar: "Flight", rescue: "Rescue", follow: "Formation" }[mission.type]} complete · ${starText(count)}`,
+    kicker: `${mission.daily ? "Today's flight" : { tour: "Tour", delivery: "Delivery", soar: "Flight", rescue: "Rescue", follow: "Formation", engineout: "Emergency" }[mission.type]} complete · ${starText(count)}`,
     tone: "survived",
     title: mission.title,
     cause: `${missionStars(stars, labels)}\n${detail}${race ? `\n${race}` : ""}${daily ? `\n${daily.first ? `Today's flight done: +${daily.award} points, ${daily.streak}-day streak.` : "Today's flight was already done. No new points, but the stars are yours."}` : ""}`,
@@ -9021,7 +9118,7 @@ function myRunGhost(time, count) {
 
 function showMissionFailed(mission, reason) {
   openLessonCard({
-    kicker: `${{ tour: "Tour", delivery: "Delivery", soar: "Flight", rescue: "Rescue", follow: "Formation" }[mission.type]} · Not quite`,
+    kicker: `${{ tour: "Tour", delivery: "Delivery", soar: "Flight", rescue: "Rescue", follow: "Formation", engineout: "Emergency" }[mission.type]} · Not quite`,
     tone: "retry",
     title: mission.title,
     cause: reason,
