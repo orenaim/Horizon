@@ -195,10 +195,20 @@ export class Traffic {
     const night = world.nightLevel ?? 0;
 
     const moved = Math.hypot(camera.x - this.lastAt.x, camera.z - this.lastAt.z);
-    if (moved > 30 || this.laneToken !== this.roads.token) {
+    // Roads redrawn at new heights (a bridge model arrived): cars on the old lanes start over,
+    // and the lanes are gathered again until the new tiles are in.
+    const redrawn = this.generation !== (this.roads.generation ?? 0);
+    if (redrawn) {
+      this.generation = this.roads.generation ?? 0;
+      this.settle = 6;
+      for (const car of this.cars) car.done = true;
+    }
+    this.settle = (this.settle ?? 0) - dt;
+    if (moved > 30 || redrawn || this.settle > 0 || this.laneToken !== this.roads.token) {
       this.lastAt.copy(camera);
       this.laneToken = this.roads.token;
       this.gatherLanes(camera);
+
     }
     const wanted = Math.min(MAX_CARS, Math.round(MAX_CARS * this.scale), Math.floor(this.laneTotal * 0.1));
     while (this.cars.length < wanted) this.cars.push({ lane: null, done: true, x: 0, z: 0 });

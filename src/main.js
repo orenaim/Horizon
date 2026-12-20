@@ -3212,6 +3212,11 @@ class FlightWorld {
    * Open water at (x, z): the height of its surface, or null on land. The sea
    * is level at zero; a lake sits at its surveyed height.
    */
+  /** The roadway height on a landmark bridge's deck or approach, or null away from one. */
+  bridgeDeckAt(x, z) {
+    return this.bayScenery?.bridges?.deckAt(x, z) ?? this.nyScenery?.bridges?.deckAt(x, z) ?? null;
+  }
+
   waterAt(x, z) {
     const region = this.region;
     if (!region || !this.terrains.length) return null;
