@@ -3777,3 +3777,8 @@ h1 {
   outline: 0.1875rem solid var(--orange);
   outline-offset: 0.1875rem;
 }
+
+.continue-button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
